@@ -7,6 +7,51 @@
 #code::placeholder{color:transparent}</style></head><body>
 <main class="stage"><button id="guest" aria-label="遊客登入"></button><input id="code" aria-label="輸入備用碼以恢復進度" autocomplete="off" placeholder="輸入備用碼以恢復進度"></main>
 <script>
-document.getElementById('guest').onclick=()=>alert('下一步：創建角色');
+document.getElementById('guest').onclick=()=>{document.querySelector('.stage').classList.add('hidden');document.getElementById('charScreen').classList.remove('hidden')};
 document.getElementById('code').addEventListener('keydown',e=>{if(e.key==='Enter')alert('以備用碼登入：'+e.target.value.trim());});
+</script><main class="stage hidden" id="charScreen" style="background:#0d0722">
+<div class="charwrap">
+<h1>創建角色</h1>
+<canvas id="avatar" width="160" height="200"></canvas>
+<div class="seg"><button data-g="m" class="on">男生</button><button data-g="f">女生</button></div>
+<label>髮型</label><div class="opts" id="hairStyles"></div>
+<label>頭髮顏色</label><div class="opts colors" id="hairColors"></div>
+<label>衣服顏色</label><div class="opts colors" id="topColors"></div>
+<label>褲子顏色</label><div class="opts colors" id="pantsColors"></div>
+<input id="charName" placeholder="輸入角色名字" maxlength="12">
+<button id="createBtn">確認創建</button>
+</div></main>
+<style>
+.hidden{display:none!important}.charwrap{height:100%;display:flex;flex-direction:column;align-items:center;padding:14px 18px;gap:7px;color:#ffd75e;font-family:"DotGothic16",monospace;overflow:hidden}
+.charwrap h1{font-size:28px;letter-spacing:6px}#avatar{width:128px;height:160px;image-rendering:pixelated;background:#160b38;border:3px solid #f5c542;border-radius:10px}
+.seg{display:flex;gap:8px}.seg button,.opts button{background:#241257;color:#fff;border:2px solid #4a3680;border-radius:8px;padding:6px 14px;font-family:inherit;cursor:pointer}
+.seg button.on,.opts button.on{border-color:#ffd75e;background:#4a2c00}
+.charwrap label{font-size:13px;color:#cbb8ff;align-self:flex-start}
+.opts{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}.colors button{width:30px;height:30px;padding:0;border-radius:6px}
+#charName{width:100%;padding:11px;text-align:center;border-radius:10px;border:2px solid #f5c542;background:#0d0722;color:#fff;font-family:inherit;font-size:17px}
+#createBtn{width:100%;padding:14px;font-size:19px;font-weight:900;letter-spacing:4px;border-radius:12px;border:3px solid #fff3c4;background:linear-gradient(#ffe27a,#f5a623);color:#2a1500;cursor:pointer;font-family:inherit}
+</style>
+<script>
+const COLORS=['#1a1a1a','#6b3a1f','#c98a2d','#e8e8e8','#d33','#36c','#3a3','#93c'];
+const STYLES={m:['短髮','刺蝟','平頭','中分','捲髮','油頭'],f:['長髮','馬尾','包包頭','短髮','波浪','雙馬尾']};
+const sel={g:'m',style:0,hair:0,top:5,pants:0};
+function drawAvatar(){const c=document.getElementById('avatar'),x=c.getContext('2d');x.clearRect(0,0,160,200);
+const px=(a,b,w,h,col)=>{x.fillStyle=col;x.fillRect(a*8,b*8,w*8,h*8)};
+px(6,3,8,7,'#f2c79b'); // face
+const hc=COLORS[sel.hair];
+if(sel.g==='m'){px(6,2,8,2,hc);if(sel.style===1)px(7,1,6,1,hc);if(sel.style===3){px(6,2,3,3,hc);px(11,2,3,3,hc)}if(sel.style===4)px(5,2,10,2,hc)}
+else{px(5,2,10,3,hc);px(5,5,2,8,hc);px(13,5,2,8,hc);if(sel.style===1)px(14,4,2,9,hc);if(sel.style===2)px(8,0,4,2,hc);if(sel.style===5){px(3,4,2,7,hc);px(15,4,2,7,hc)}}
+px(8,6,1,1,'#222');px(11,6,1,1,'#222');px(9,8,2,1,'#c66');
+px(5,10,10,6,COLORS[sel.top]);px(3,10,2,6,COLORS[sel.top]);px(15,10,2,6,COLORS[sel.top]);
+px(3,16,2,2,'#f2c79b');px(15,16,2,2,'#f2c79b');
+px(6,16,3,7,COLORS[sel.pants]);px(11,16,3,7,COLORS[sel.pants]);
+px(6,23,3,1,'#222');px(11,23,3,1,'#222');}
+function renderOpts(){const hs=document.getElementById('hairStyles');hs.innerHTML='';
+STYLES[sel.g].forEach((s,i)=>{const b=document.createElement('button');b.textContent=s;if(i===sel.style)b.className='on';b.onclick=()=>{sel.style=i;renderOpts()};hs.appendChild(b)});
+[['hairColors','hair'],['topColors','top'],['pantsColors','pants']].forEach(([id,key])=>{const el=document.getElementById(id);el.innerHTML='';
+COLORS.forEach((col,i)=>{const b=document.createElement('button');b.style.background=col;if(i===sel[key])b.className='on';b.onclick=()=>{sel[key]=i;renderOpts()};el.appendChild(b)})});
+drawAvatar();}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{sel.g=b.dataset.g;sel.style=0;document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));renderOpts()});
+document.getElementById('createBtn').onclick=()=>{const n=document.getElementById('charName').value.trim();if(!n)return alert('請輸入角色名字');alert('角色創建完成：'+n+'（下一步：大廳）')};
+renderOpts();
 </script></body></html>
