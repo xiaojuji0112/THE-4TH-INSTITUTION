@@ -11,7 +11,7 @@
 .gbtn.on{background:linear-gradient(#ffe27a,#e8a81c);color:#222}
 .preview{position:relative;border:2px solid #c9a227;background:repeating-linear-gradient(0deg,#111 0 1px,transparent 1px 18px),repeating-linear-gradient(90deg,#111 0 1px,transparent 1px 18px),#050505;display:flex;justify-content:center;padding:8px}
 .ptag{position:absolute;left:0;top:-12px;background:#c9a227;color:#111;padding:2px 8px;font-size:14px}
-#avatar{width:min(38vw,160px);height:auto;image-rendering:pixelated}
+#avatar{width:min(30vw,130px);height:auto;image-rendering:pixelated}
 .cw label{font-size:16px}
 .styles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 .styles button{aspect-ratio:1;background:#111;border:2px solid #c9a227;cursor:pointer;padding:2px;overflow:hidden}

@@ -19,5 +19,5 @@ const sr=document.getElementById('styleRow');sr.innerHTML='';
 for(let i=0;i<4;i++){const b=document.createElement('button');if(i===sel.style)b.className='sel';const cv=document.createElement('canvas');cv.width=200;cv.height=260;const old=sel.style;sel.style=i;drawChar(cv);sel.style=old;b.appendChild(cv);b.onclick=()=>{sel.style=i;buildChar()};sr.appendChild(b)}
 [['hairRow','hair'],['topRow','top'],['pantsRow','pants']].forEach(([id,key])=>{const el=document.getElementById(id);el.innerHTML='';PAL[key].forEach((col,i)=>{const b=document.createElement('button');b.style.background=col;if(i===sel[key])b.className='sel';b.onclick=()=>{sel[key]=i;buildChar()};el.appendChild(b)})});
 drawChar(document.getElementById('avatar'));}
-document.getElementById('createBtn2').onclick=()=>{const n=document.getElementById('charName2').value.trim();if(!n)return alert('請輸入角色名字');alert('角色創建完成：'+n+'（下一步：大廳）')};
+document.getElementById('createBtn2').onclick=()=>{const n=document.getElementById('charName2').value.trim();if(!n)return document.getElementById('charName2').focus();document.getElementById('createBtn2').textContent='創建完成：'+n};
 buildChar();
