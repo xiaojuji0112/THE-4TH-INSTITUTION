@@ -1,3 +1,4 @@
+const sel={g:'m',style:0,hair:0,top:0,pants:0};
 
 document.getElementById('guest').onclick=()=>{document.querySelector('.stage').classList.add('hidden');document.getElementById('charScreen').classList.remove('hidden')};
 document.getElementById('code').addEventListener('keydown',e=>{if(e.key==='Enter')alert('以備用碼登入：'+e.target.value.trim());});
