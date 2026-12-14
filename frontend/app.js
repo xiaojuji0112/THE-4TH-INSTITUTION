@@ -5,7 +5,7 @@ document.getElementById('code').addEventListener('keydown',e=>{if(e.key==='Enter
 
 
 const PAL={hair:['#4a2c17','#111','#ffd94d','#f08a24','#d33','#36c','#93c','#3a3'],top:['#1b2452','#777','#fff','#e6d3ae','#2a2','#d33','#73c','#189'],pants:['#111','#333','#5a3a22','#d8c58a','#6a7a4a','#36c','#345','#722']};
-function drawChar(cv){const x=cv.getContext('2d');x.clearRect(0,0,200,260);const px=(a,b,w,hh,c)=>{x.fillStyle=c;x.fillRect(a*5,b*5,w*5,hh*5)};
+function drawChar(cv){if(cv.tagName==='IMG'){const hue=[0,0,45,20,0,220,270,120][sel.hair];cv.style.filter=`hue-rotate(${hue}deg) saturate(${sel.hair===1?0.2:1.2})`;cv.style.transform=sel.g==='f'?'scaleX(-1)':'none';return}const x=cv.getContext('2d');x.clearRect(0,0,200,260);const px=(a,b,w,hh,c)=>{x.fillStyle=c;x.fillRect(a*5,b*5,w*5,hh*5)};
 const hc=PAL.hair[sel.hair],tc=PAL.top[sel.top],pc=PAL.pants[sel.pants];
 px(14,40,5,9,pc);px(21,40,5,9,pc);px(13,49,6,3,'#5a3a22');px(21,49,6,3,'#5a3a22');
 px(11,27,18,14,tc);px(17,27,6,10,'#fff');px(19,28,2,7,'#d33');px(7,28,4,11,tc);px(29,28,4,11,tc);px(7,39,4,3,'#f2c79b');px(29,39,4,3,'#f2c79b');
