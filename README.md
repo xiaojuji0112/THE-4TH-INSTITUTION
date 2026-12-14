@@ -1,2 +1,6 @@
-# THE-4TH-INSTITUTION
+# 第四法人 THE 4TH INSTITUTION
+
 三大法人決定方向，第四法人決定命運。
+市場有風險，第四法人更危險。
+
+第二版開發中。新版介面與舊版《韭菜的逆襲》區分開來，架構見 ARCHITECTURE.md。
