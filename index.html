@@ -22,8 +22,8 @@ document.getElementById('code').addEventListener('keydown',e=>{if(e.key==='Enter
 <button id="createBtn">確認創建</button>
 </div></main>
 <style>
-.hidden{display:none!important}.charwrap{height:100%;display:flex;flex-direction:column;align-items:center;padding:14px 18px;gap:7px;color:#ffd75e;font-family:"DotGothic16",monospace;overflow:hidden}
-.charwrap h1{font-size:28px;letter-spacing:6px}#avatar{width:128px;height:160px;image-rendering:pixelated;background:#160b38;border:3px solid #f5c542;border-radius:10px}
+.hidden{display:none!important}.charwrap{height:100%;display:flex;flex-direction:column;align-items:center;padding:14px 18px;gap:7px;justify-content:space-evenly;color:#ffd75e;font-family:"DotGothic16",monospace;overflow:hidden}
+.charwrap h1{font-size:28px;letter-spacing:6px}#avatar{width:min(46vw,190px);height:auto;aspect-ratio:4/5;image-rendering:pixelated;background:#160b38;border:3px solid #f5c542;border-radius:10px}
 .seg{display:flex;gap:8px}.seg button,.opts button{background:#241257;color:#fff;border:2px solid #4a3680;border-radius:8px;padding:6px 14px;font-family:inherit;cursor:pointer}
 .seg button.on,.opts button.on{border-color:#ffd75e;background:#4a2c00}
 .charwrap label{font-size:13px;color:#cbb8ff;align-self:flex-start}
@@ -36,16 +36,33 @@ const COLORS=['#1a1a1a','#6b3a1f','#c98a2d','#e8e8e8','#d33','#36c','#3a3','#93c
 const STYLES={m:['短髮','刺蝟','平頭','中分','捲髮','油頭'],f:['長髮','馬尾','包包頭','短髮','波浪','雙馬尾']};
 const sel={g:'m',style:0,hair:0,top:5,pants:0};
 function drawAvatar(){const c=document.getElementById('avatar'),x=c.getContext('2d');x.clearRect(0,0,160,200);
-const px=(a,b,w,h,col)=>{x.fillStyle=col;x.fillRect(a*8,b*8,w*8,h*8)};
-px(6,3,8,7,'#f2c79b'); // face
-const hc=COLORS[sel.hair];
-if(sel.g==='m'){px(6,2,8,2,hc);if(sel.style===1)px(7,1,6,1,hc);if(sel.style===3){px(6,2,3,3,hc);px(11,2,3,3,hc)}if(sel.style===4)px(5,2,10,2,hc)}
-else{px(5,2,10,3,hc);px(5,5,2,8,hc);px(13,5,2,8,hc);if(sel.style===1)px(14,4,2,9,hc);if(sel.style===2)px(8,0,4,2,hc);if(sel.style===5){px(3,4,2,7,hc);px(15,4,2,7,hc)}}
-px(8,6,1,1,'#222');px(11,6,1,1,'#222');px(9,8,2,1,'#c66');
-px(5,10,10,6,COLORS[sel.top]);px(3,10,2,6,COLORS[sel.top]);px(15,10,2,6,COLORS[sel.top]);
-px(3,16,2,2,'#f2c79b');px(15,16,2,2,'#f2c79b');
-px(6,16,3,7,COLORS[sel.pants]);px(11,16,3,7,COLORS[sel.pants]);
-px(6,23,3,1,'#222');px(11,23,3,1,'#222');}
+const px=(a,b,w,hh,col)=>{x.fillStyle=col;x.fillRect(a*4,b*4,w*4,hh*4)};
+const hc=COLORS[sel.hair],tc=COLORS[sel.top],pc=COLORS[sel.pants];
+// legs/shoes
+px(13,40,5,8,pc);px(22,40,5,8,pc);px(12,48,6,2,'#222');px(22,48,6,2,'#222');
+// body suit + shirt + tie
+px(11,29,18,12,tc);px(17,29,6,8,'#fff');px(19,30,2,6,'#d33');px(11,29,4,12,tc);px(25,29,4,12,tc);
+// arms/hands
+px(7,30,4,10,tc);px(29,30,4,10,tc);px(7,40,4,3,'#f2c79b');px(29,40,4,3,'#f2c79b');
+// head big chibi
+px(9,8,22,20,'#f2c79b');px(7,15,2,5,'#f2c79b');px(31,15,2,5,'#f2c79b');
+// cheeks eyes mouth brows
+px(11,21,3,2,'#f5a');px(26,21,3,2,'#f5a');
+px(13,17,3,4,'#222');px(24,17,3,4,'#222');px(14,17,1,1,'#fff');px(25,17,1,1,'#fff');
+px(13,15,3,1,hc);px(24,15,3,1,hc);px(18,24,4,1,'#c66');
+// hair
+if(sel.g==='m'){px(8,5,24,5,hc);px(8,10,3,4,hc);px(29,10,3,4,hc);
+ if(sel.style===1){px(12,2,3,3,hc);px(18,1,3,4,hc);px(24,2,3,3,hc)}
+ if(sel.style===2)px(9,6,22,2,hc);
+ if(sel.style===3){px(8,5,8,6,hc);px(24,5,8,6,hc)}
+ if(sel.style===4){px(7,4,26,4,hc);px(9,8,4,3,hc);px(27,8,4,3,hc)}
+ if(sel.style===5){px(10,4,20,3,hc);px(26,7,5,3,hc)}}
+else{px(7,4,26,6,hc);px(7,10,4,18,hc);px(29,10,4,18,hc);
+ if(sel.style===1){px(30,8,4,20,hc);px(29,28,2,4,hc)}
+ if(sel.style===2){px(16,1,8,4,hc)}
+ if(sel.style===3){px(7,10,3,8,hc);px(30,10,3,8,hc)}
+ if(sel.style===4){px(6,12,3,4,hc);px(31,12,3,4,hc);px(6,20,3,4,hc);px(31,20,3,4,hc)}
+ if(sel.style===5){px(4,10,4,16,hc);px(32,10,4,16,hc)}}}
 function renderOpts(){const hs=document.getElementById('hairStyles');hs.innerHTML='';
 STYLES[sel.g].forEach((s,i)=>{const b=document.createElement('button');b.textContent=s;if(i===sel.style)b.className='on';b.onclick=()=>{sel.style=i;renderOpts()};hs.appendChild(b)});
 [['hairColors','hair'],['topColors','top'],['pantsColors','pants']].forEach(([id,key])=>{const el=document.getElementById(id);el.innerHTML='';
