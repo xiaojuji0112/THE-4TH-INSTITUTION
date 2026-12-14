@@ -22,3 +22,5 @@
 #charName2{padding:12px;background:#111;border:2px solid #c9a227;color:#ffd75e;font-family:inherit;font-size:18px}
 #createBtn2{padding:14px;font-size:22px;font-family:inherit;background:linear-gradient(#ffe27a,#e8a81c);border:2px solid #fff3c4;color:#222;cursor:pointer;letter-spacing:4px}
 .hidden{display:none!important}
+
+#charScreen{height:100dvh;width:min(100vw,calc(100dvh*1056/2208))}

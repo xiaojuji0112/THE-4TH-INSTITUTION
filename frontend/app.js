@@ -8,7 +8,7 @@ const PAL={hair:['#4a2c17','#111','#ffd94d','#f08a24','#d33','#36c','#93c','#3a3
 function drawChar(cv){
  if(cv.id==='avatar'){const img=document.getElementById('sprite');const x=cv.getContext('2d');
   const render=()=>{x.drawImage(img,0,0,232,464);const d=x.getImageData(0,0,232,464),a=d.data;
-   const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+   const hex=h=>{if(h.length===4)h='#'+h[1]+h[1]+h[2]+h[2]+h[3]+h[3];return[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]};
    const targets=[hex(PAL.hair[sel.hair]),hex(PAL.top[sel.top]),hex(PAL.pants[sel.pants])];
    for(let i=0;i<a.length;i+=4){const px=(i/4)%232,py=Math.floor(i/4/232);const r=a[i],g=a[i+1],b=a[i+2];
     let zone=-1;
