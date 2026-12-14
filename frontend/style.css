@@ -24,3 +24,8 @@
 .hidden{display:none!important}
 
 #charScreen{height:100dvh;width:min(100vw,calc(100dvh*1056/2208))}
+#avatar{width:min(24vw,105px)}
+.styles button{aspect-ratio:1.6}
+.cw{gap:5px;padding:8px 14px}
+.title{padding:6px}
+#createBtn2{padding:10px}
