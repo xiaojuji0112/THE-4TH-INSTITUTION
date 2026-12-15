@@ -329,10 +329,9 @@ function renderShop(){
  const av=localStorage.getItem('t4-avatar');
  const frames=FRAME_DEFS.map(([id,name,icon])=>{
   const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equipped===id;
-  const inner=av&&av.startsWith('data:')?'<img class="av-img" alt="" src="'+av+'">':'<span class="av-emoji">'+(av||'👤')+'</span>';
   const overlay=frameImg(id);
   const btn=eq?'<button data-shop="unequip" data-type="frame">卸下</button>':it.owned?'<button data-shop="equip" data-type="frame" data-id="'+id+'">裝上</button>':'<button data-shop="buy" data-type="frame" data-id="'+id+'">購買 🪙 0</button>';
-  return '<div class="shop-row'+(eq?' on':'')+'"><div class="shop-av frame-'+id+'">'+inner+overlay+'</div><div class="shop-main"><b>'+icon+' '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span></div>'+btn+'</div>';
+  return '<div class="shop-row'+(eq?' on':'')+'"><div class="shop-av frame-'+id+'">'+overlay+'</div><div class="shop-main"><b>'+icon+' '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span></div>'+btn+'</div>';
  }).join('');
  const bgs=BG_DEFS.map(([id,name])=>{
   const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equippedBg===id;
