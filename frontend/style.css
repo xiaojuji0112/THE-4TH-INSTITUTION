@@ -28,7 +28,7 @@ footer{text-align:center;color:#8fa0c2;font-size:12px}
 .topbar b{font-size:20px}.topbar span{display:block;color:#7aa2ff;font-size:10px;letter-spacing:3px}
 .homebox{justify-content:flex-start;gap:9px}
 .player{display:flex;gap:10px;align-items:center;background:#16223f;border-radius:14px;padding:11px;cursor:pointer;min-width:0}
-.avatar{width:46px;height:46px;flex:none;border-radius:12px;background:#2a2118;display:grid;place-items:center;font-size:23px}
+#homePage .avatar{width:46px;height:46px;flex:none;border-radius:12px;background:#2a2118;font-size:23px}
 .pinfo{flex:1;min-width:0}.pinfo b{font-size:15px;overflow-wrap:anywhere}
 .badge{color:#f5c542;font-size:11px;border:1px solid #f5c542;border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
 .lv{color:#aebbd6;font-size:12px;margin-top:4px}
@@ -164,9 +164,7 @@ footer{font-size:11px}
 
 #homePage .bottomnav{width:calc(100% + 32px);margin-left:-16px;margin-right:-16px;margin-bottom:-16px;border-radius:0 0 20px 20px;background:#0d1528}
 
-#pModal .pavatar{width:64px;height:64px;margin:0 auto 14px;border-radius:16px;background:#2a2118;display:grid;place-items:center;font-size:34px;overflow:hidden}
-#pModal .pavatar img,#homePage .avatar img{width:100%;height:100%;object-fit:cover;display:block}
-#homePage .avatar{overflow:hidden}
+#pModal .pavatar{width:64px;height:64px;margin:0 auto 14px;border-radius:16px;background:#2a2118;font-size:34px}
 #pModal .change-avatar{margin-top:16px;background:#16223f;border:1px solid #35508c;color:#7aa2ff}
 #avatarModal{z-index:60}
 #avatarModal .avatar-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
@@ -224,14 +222,12 @@ footer{font-size:11px}
 #homePage button:active,#tradePage button:active{transform:scale(.97)}
 #homePage button,#tradePage button{transition:transform .08s}
 #tradePage button:disabled{opacity:.55}
-#homePage .bv-av{width:40px;height:40px;flex:none;border-radius:11px;background:#2a2118;display:grid;place-items:center;font-size:22px;overflow:hidden}
-#homePage .bv-av img{width:100%;height:100%;object-fit:cover}
 #homePage .bv-tier{color:#7aa2ff;border:1px solid #35508c;border-radius:6px;font-size:11px;padding:1px 6px;margin-left:6px;white-space:nowrap}
 #homePage .bv-title{color:#f5c542;border:1px solid #f5c542;border-radius:6px;font-size:11px;padding:1px 6px;margin-left:5px;white-space:nowrap}
 /* 排行榜欄位縮小完整顯示 */
 #homePage .bv-row{gap:7px;padding:8px 10px}
 #homePage .bv-rank{width:26px;font-size:14px}
-#homePage .bv-av{width:34px;height:34px;font-size:19px;border-radius:9px}
+#homePage .bv-av{width:34px;height:34px;flex:none;font-size:19px;border-radius:9px;background:#2a2118}
 #homePage .bv-name{font-size:14px}
 #homePage .bv-tier,#homePage .bv-title{font-size:10px;padding:0 5px;margin-left:4px}
 #homePage .bv-val{font-size:14px}
@@ -266,6 +262,18 @@ footer{font-size:11px}
 
 #settlePage .st-motto{text-align:center;color:#c7d2ea;font-size:14px;line-height:1.6;padding:4px 8px}
 
+/* 頭像與頭像框（單一權威設定：主頁/個人資料/排行榜同中心、圖層明確、父層不裁切） */
+#homePage .player,#homePage .bv-row,#pModal .modalcard{overflow:visible}
+#homePage .avatar,#homePage .bv-av,#pModal .pavatar{position:relative;box-sizing:border-box;overflow:visible}
+#homePage .avatar .av-img,#homePage .bv-av .av-img,#pModal .pavatar .av-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:100%;height:100%;margin:0;border-radius:inherit;object-fit:cover;display:block;z-index:1}
+#homePage .avatar .av-emoji,#homePage .bv-av .av-emoji,#pModal .pavatar .av-emoji{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);line-height:1;z-index:1}
+#homePage .avatar[class*="frame-"],#homePage .bv-av[class*="frame-"],#pModal .pavatar[class*="frame-"]{background:transparent;border:0;box-shadow:none;border-radius:50%}
+#homePage .avatar[class*="frame-"] .av-img,#homePage .bv-av[class*="frame-"] .av-img,#pModal .pavatar[class*="frame-"] .av-img{width:94%;height:94%;border-radius:50%}
+#homePage .avatar[class*="frame-"] .av-emoji{font-size:17px}
+#homePage .bv-av[class*="frame-"] .av-emoji{font-size:14px}
+#pModal .pavatar[class*="frame-"] .av-emoji{font-size:24px}
+#homePage .avatar .frame-img,#homePage .bv-av .frame-img,#pModal .pavatar .frame-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:148%;height:148%;max-width:none;object-fit:contain;pointer-events:none;z-index:2}
+
 /* 商店列表式 v67（第一代一列一商品；#homePage 命名空間） */
 #homePage .shop-grid{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding:2px}
 #homePage .shop-row{background:#16223f;border:1px solid #26365e;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:12px;flex:none}
@@ -275,14 +283,6 @@ footer{font-size:11px}
 #homePage .shop-main span{color:#f5c542;font-size:13px}
 #homePage .shop-row button{flex:none;background:#2f6bff;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:700;cursor:pointer}
 #homePage .shop-av{width:54px;height:54px;flex:none;border-radius:50%;background:transparent;display:grid;place-items:center;font-size:28px;position:relative;box-sizing:border-box;margin:8px}
-#homePage .avatar,#homePage .bv-av,#pModal .pavatar{position:relative;box-sizing:border-box}
-#homePage .av-img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
-#homePage .av-emoji{line-height:1}
-#homePage .frame-img{position:absolute;inset:-24%;width:148%;height:148%;object-fit:contain;pointer-events:none;z-index:2}
-#homePage .frame-gold,#homePage .frame-diamond,#homePage .frame-titanium,#homePage .frame-king{border:0;box-shadow:none;overflow:visible}
-#pModal .frame-img{position:absolute;inset:-24%;width:148%;height:148%;object-fit:contain;pointer-events:none;z-index:2}
-#pModal .pavatar{position:relative;overflow:visible}
-#pModal .frame-gold,#pModal .frame-diamond,#pModal .frame-titanium,#pModal .frame-king{border:0;box-shadow:none}
 
 /* 名片背景 v66（只換玩家卡/個人資料卡） */
 #homePage .shop-sec{flex:none;color:#f5c542;font-weight:700;font-size:15px;padding:2px}
@@ -309,23 +309,12 @@ footer{font-size:11px}
 #shopPv .shop-pv-bg{height:110px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f5c542;margin:10px 0}
 #shopPv .shop-rar{font-size:12px;border:1px solid;border-radius:6px;padding:1px 7px}
 
-/* 頭像完整包進框內 v71：頭像縮小置中圓形，框疊外層 */
-#homePage .avatar[class*="frame-"] .av-img,#homePage .bv-av[class*="frame-"] .av-img,#pModal .pavatar[class*="frame-"] .av-img{width:74%;height:74%;border-radius:50%;margin:auto}
-#homePage .avatar[class*="frame-"] .av-emoji{font-size:17px}
-#homePage .bv-av[class*="frame-"] .av-emoji{font-size:14px}
-#pModal .pavatar[class*="frame-"] .av-emoji{font-size:24px}
-#homePage .avatar[class*="frame-"],#homePage .bv-av[class*="frame-"],#pModal .pavatar[class*="frame-"]{background:transparent;border-radius:50%}
-#homePage .avatar img.frame-img,#homePage .bv-av img.frame-img,#pModal .pavatar img.frame-img{position:absolute;inset:-24%;width:148%;height:148%;object-fit:contain;pointer-events:none;z-index:2}
 
 /* 個人背景圖 v73 */
 #homePage .cardbg-bg_navy,#pModal .cardbg-bg_navy{background:linear-gradient(rgba(5,10,25,.45),rgba(5,10,25,.45)),var(--t4-bg-navy) center/cover;border:1px solid rgba(245,197,66,.55)}
 #homePage .cardbg-bg_blackgold,#pModal .cardbg-bg_blackgold{background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),var(--t4-bg-blackgold) center/cover;border:1px solid rgba(245,197,66,.7)}
 #homePage .cardbg-bg_king,#pModal .cardbg-bg_king{background:linear-gradient(rgba(10,5,20,.4),rgba(10,5,20,.4)),var(--t4-bg-king) center/cover;border:1px solid #f5c542}
 
-/* 頭像框內置中 v75：頭像與框同中心點（主頁/個人資料/排行榜） */
-#homePage .avatar[class*="frame-"] .av-img,#homePage .bv-av[class*="frame-"] .av-img,#pModal .pavatar[class*="frame-"] .av-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:94%;height:94%;margin:0;border-radius:50%;object-fit:cover}
-#homePage .avatar[class*="frame-"] .av-emoji,#homePage .bv-av[class*="frame-"] .av-emoji,#pModal .pavatar[class*="frame-"] .av-emoji{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);line-height:1}
-#homePage .avatar img.frame-img,#homePage .bv-av img.frame-img,#pModal .pavatar img.frame-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);inset:auto;width:148%;height:148%;object-fit:contain;pointer-events:none;z-index:2}
 
 /* 鈴鐺旁在線人數 v76 */
 #homePage .topicons{align-items:center}
