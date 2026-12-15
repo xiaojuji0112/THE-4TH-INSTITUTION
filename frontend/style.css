@@ -56,3 +56,5 @@ footer{margin-top:0}
 
 .asset4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
 .asset4 span{color:#8fa0c2;font-size:11px;display:block}.asset4 b{font-size:17px}
+
+.micon{color:#f5c542;font-size:22px}
