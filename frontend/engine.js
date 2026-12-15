@@ -47,6 +47,16 @@ function normSt(st){return{cash:st.cash,qty:st.qty||0,avgCost:st.avgCost||0,loan
 function equityOf(st,price,mode,contract){st=normSt(st);
  if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF;return Math.round(st.cash+(st.qty?Math.round((price-st.avgCost)*st.qty*c.point):0))}
  return Math.round(st.cash+(st.qty>0?st.qty*price-st.loan:0)+(st.qty<0?st.shortCollateral+st.shortProceeds+st.qty*price:0))}
+// 未實現損益＝現在全部平倉的淨損益，先扣除手續費與稅：多單買進費已含 avgCost，再扣賣出費稅；空單扣開倉費稅＋回補費；期貨扣開倉＋平倉費稅
+function unrealizedPnl(st,price,mode,contract){st=normSt(st);if(!st.qty||!(price>0))return 0;
+ if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF,q=Math.abs(st.qty);
+  const openFee=c.fee*q,openTax=Math.round(st.avgCost*c.point*q*0.00002);
+  const closeFee=c.fee*q,closeTax=Math.round(price*c.point*q*0.00002);
+  return Math.round((price-st.avgCost)*st.qty*c.point)-openFee-openTax-closeFee-closeTax}
+ const amount=Math.round(price*Math.abs(st.qty)),fee=Math.max(20,Math.round(amount*FEE)),tax=Math.round(amount*modeCfg(mode).tax);
+ if(st.qty>0)return amount-fee-tax-Math.round(st.avgCost*st.qty);
+ const openAmount=Math.round(st.avgCost*Math.abs(st.qty)),openFee=Math.max(20,Math.round(openAmount*FEE)),openTax=Math.round(openAmount*modeCfg(mode).tax);
+ return openAmount-amount-openFee-openTax-fee}
 function maintenanceOf(st,price,mode,contract){st=normSt(st);
  if(mode==="futures"){if(!st.qty)return null;const c=FUTURES[contract]||FUTURES.TMF;return equityOf(st,price,mode,contract)/(c.margin*Math.abs(st.qty))*100}
  if(st.qty>0&&st.loan>0)return st.qty*price/st.loan*100;
@@ -236,5 +246,5 @@ const landBuildCost=(plot,level,type)=>{
  if(level<=0)return base;
  return Math.round(base*(LAND_UPGRADE_MULT[level]||5));
 };
-const T4Engine={LAND_WORLD,LAND_PLOTS,LAND_BUILDINGS,LAND_MAX_LEVEL,LAND_RENT_MULT,landBuilding,landPlot,landRentPerDay,landBuildCost,EVENTS,US_EVENTS,CRYPTO_EVENTS,FUTURES_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,applyTrade,applyFuturesTrade,replaySession,equityOf,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt};
+const T4Engine={LAND_WORLD,LAND_PLOTS,LAND_BUILDINGS,LAND_MAX_LEVEL,LAND_RENT_MULT,landBuilding,landPlot,landRentPerDay,landBuildCost,EVENTS,US_EVENTS,CRYPTO_EVENTS,FUTURES_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,applyTrade,applyFuturesTrade,replaySession,equityOf,unrealizedPnl,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt};
 if(typeof module!=="undefined"&&module.exports)module.exports=T4Engine;

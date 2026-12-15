@@ -183,8 +183,8 @@ function renderTrade(){
  $('sellBtn').classList.toggle('off',sellOff);$('sellBtn').setAttribute('aria-disabled',sellOff?'true':'false');
  applyPct();
  const pat=detectPattern(bars);if($('tPattern'))$('tPattern').textContent='型態：'+pat.name+(pat.bias?'（'+pat.bias+'）':'');
- const pnl=S.qty?Math.round((cur.close-S.avgCost)*S.qty*(S.mode==='futures'?ENG.FUTURES[S.contract].point:1)):0;
- $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl);$('aPnl').className=pnl>=0?"up":"down"; // 未實現只顯示金額，不顯示報酬率%
+ const pnl=ENG.unrealizedPnl(S,cur.close,S.mode,S.contract); // 未實現先扣手續費稅（現在平倉淨損益），只顯示金額不顯示報酬率%
+ $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl);$('aPnl').className=pnl>=0?"up":"down";
  syncEstimate();fitAssetText();drawChart();
 }
 let fitCanvas=null;
