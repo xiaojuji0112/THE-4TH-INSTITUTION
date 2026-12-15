@@ -53,3 +53,6 @@ footer{margin-top:0}
 .announce{background:#2a2118;border-radius:12px;padding:12px 14px;font-size:14px}.announce span{display:block;color:#d8c9a3;font-size:13px;margin-top:3px}
 .bottomnav{margin-top:auto;display:flex;justify-content:space-around;border-top:1px solid #26365e;padding-top:10px}
 .bottomnav button{width:auto;background:none;border:0;color:#8fa0c2;font-size:20px;padding:4px 8px}.bottomnav span{display:block;font-size:11px;margin-top:2px}.bottomnav .on{color:#f5c542}
+
+.asset4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+.asset4 span{color:#8fa0c2;font-size:11px;display:block}.asset4 b{font-size:17px}
