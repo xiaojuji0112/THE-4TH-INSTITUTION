@@ -204,11 +204,11 @@ async function restoreSession(){if(!localStorage.getItem('t4-token'))return;
    if(d.session.state==="SETTLED"&&d.result){S=d;return showSettle(d.result)}
    if(d.session.state==="PLAYING"){S=localFromView(d,storedLocal(d.session.id));show('tradePage');applyPct();renderTrade()}
   }}catch(e){}}
-async function loadMarketStatus(){try{const d=await api("/market/status");$('msSessions').textContent=d.todaySessions;$('msOnline').textContent=d.online}catch(e){}}
+async function loadMarketStatus(){try{const d=await api("/market/status");$('msSessions').textContent=d.todaySessions;$('msOnline').textContent=d.online;if($('onlineCount'))$('onlineCount').textContent='在線 '+d.online}catch(e){}}
 loadMarketStatus();
 let hbTimer=null;
 function visitorId(){let v=localStorage.getItem('t4-visitor');if(!v){v=crypto.randomUUID?crypto.randomUUID():'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);localStorage.setItem('t4-visitor',v)}return v}
-function beatPresence(){return api("/presence",{visitorId:visitorId()}).then(d=>{if($('msOnline'))$('msOnline').textContent=d.online}).catch(()=>{})}
+function beatPresence(){return api("/presence",{visitorId:visitorId()}).then(d=>{if($('msOnline'))$('msOnline').textContent=d.online;if($('onlineCount'))$('onlineCount').textContent='在線 '+d.online}).catch(()=>{})}
 function startHeartbeat(){beatPresence();if(hbTimer)return;hbTimer=setInterval(()=>{if(!document.hidden){beatPresence();loadMarketStatus();syncAll()}},180000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){beatPresence();syncAll()}});
 startHeartbeat();

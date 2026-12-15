@@ -326,3 +326,7 @@ footer{font-size:11px}
 #homePage .avatar[class*="frame-"] .av-img,#homePage .bv-av[class*="frame-"] .av-img,#pModal .pavatar[class*="frame-"] .av-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:94%;height:94%;margin:0;border-radius:50%;object-fit:cover}
 #homePage .avatar[class*="frame-"] .av-emoji,#homePage .bv-av[class*="frame-"] .av-emoji,#pModal .pavatar[class*="frame-"] .av-emoji{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);line-height:1}
 #homePage .avatar img.frame-img,#homePage .bv-av img.frame-img,#pModal .pavatar img.frame-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);inset:auto;width:148%;height:148%;object-fit:contain;pointer-events:none;z-index:2}
+
+/* 鈴鐺旁在線人數 v76 */
+#homePage .topicons{align-items:center}
+#homePage .online-count{display:inline-block;color:#c7d2ea;font-size:13px;letter-spacing:0;white-space:nowrap}
