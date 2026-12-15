@@ -1,34 +1,5 @@
 // 第四法人 backend — server-authoritative assets & market engine (original implementation)
-const EVENTS=[["法說會報喜，營收創高",.06],["外資大舉買超",.05],["投信連續加碼",.04],["新產品訂單爆發",.08],["財報優於預期",.07],["獲得大客戶長約",.06],["股利政策優於預期",.04],["產業景氣轉強",.05],["併購題材發酵",.07],["庫藏股實施",.05],["法人調升目標價",.04],["新廠投產順利",.05],["訂單能見度提升",.04],["市場資金回流",.03],["技術突破利多",.09],["財報不如預期",-.07],["外資大舉賣超",-.05],["投信調節持股",-.04],["訂單遞延",-.06],["毛利率下滑",-.06],["法人調降評等",-.05],["產業景氣轉弱",-.05],["大客戶砍單",-.08],["匯損衝擊獲利",-.04],["原物料成本上漲",-.04],["監管調查消息",-.07],["高層人事異動",-.03],["市場避險情緒升溫",-.04],["競爭對手降價搶單",-.05],["供應鏈中斷",-.09]];
-const WARM=45,TOTAL=165,FEE=0.001425,TAX=0.003;
-const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type,Authorization","Access-Control-Allow-Methods":"GET,POST,OPTIONS"};
-const J=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{...cors,"Content-Type":"application/json"}});
-const err=(m,s=400)=>J({ok:false,error:m},s);
-async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
-function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function tick(p){return p<10?.01:p<50?.05:p<100?.1:p<500?.5:p<1000?1:5}
-const roundTick=p=>{const t=tick(p);return Math.max(t,Math.round(p/t)*t)};
-function genBars(stock,seed){
- const r=rng(seed),lim=stock.emerging?0.5:0.10;let price=stock.base_price*(0.85+r()*0.3),trend=(r()-0.48)*0.004,vol=0.012+r()*0.02;const bars=[];
- for(let i=0;i<TOTAL;i++){
-  if(i>0&&i%20===0){trend=(r()-0.48)*0.005;vol=0.01+r()*0.025}
-  const prev=price;let ev=null,shock=0;
-  if(i>=WARM&&r()<0.09){const e=EVENTS[Math.floor(r()*30)];ev=e[0];shock=e[1]*(0.5+r())}
-  const gap=(r()-0.5)*vol*0.6;
-  let open=roundTick(prev*(1+gap));
-  open=Math.min(prev*(1+lim),Math.max(prev*(1-lim),open));
-  let ch=trend+(r()+r()+r()-1.5)/1.5*vol+shock;
-  ch=Math.max(-lim,Math.min(lim,ch));
-  let close=roundTick(prev*(1+ch));
-  close=Math.min(roundTick(prev*(1+lim)),Math.max(roundTick(prev*(1-lim)),close));
-  const hi=roundTick(Math.min(prev*(1+lim),Math.max(open,close)*(1+r()*vol*0.5)));
-  const lo=roundTick(Math.max(prev*(1-lim),Math.min(open,close)*(1-r()*vol*0.5)));
-  const volume=Math.round((200+r()*4800)*(1+Math.abs(ch)*18+(ev?1.5:0)));
-  bars.push({i,open:+open.toFixed(2),high:+hi.toFixed(2),low:+lo.toFixed(2),close:+close.toFixed(2),volume,event:ev,prevClose:+prev.toFixed(2)});
-  price=close;
- }
- return bars;
-}
+// 共用引擎由 deploy.py 拼接 frontend/engine.js 於本檔之前（EVENTS/genBars/applyTrade/replaySession 等）
 async function auth(env,req){
  const t=(req.headers.get("Authorization")||"").replace("Bearer ","");if(!t)return null;
  const h=await sha(t);
@@ -47,7 +18,8 @@ async function sessionView(env,s){
  const cur=bars[bars.length-1];
  const trades=(await env.DB.prepare("SELECT side,qty,price,amount,fee,tax,pnl,bar_idx,created_at FROM trades WHERE session_id=? ORDER BY created_at").bind(s.id).all()).results;
  return {session:{id:s.id,mode:s.mode,idx:s.idx,day:Math.max(0,s.idx-WARM+1),totalDays:120,status:s.status,state:stateOf(s),startEquity:s.start_equity,remainingDays:Math.max(0,120-Math.max(0,s.idx-WARM+1))},result:s.result_json?JSON.parse(s.result_json):null,
-  stock:{id:stock.id,name:stock.name,sector:stock.sector,emerging:!!stock.emerging},
+  seed:s.seed,local:true,
+  stock:{id:stock.id,name:stock.name,sector:stock.sector,emerging:!!stock.emerging,basePrice:stock.base_price},
   bars,price:cur.close,prevClose:cur.prevClose,event:cur.event,
   cash:user.cash,qty:pos?pos.qty:0,avgCost:pos?pos.avg_cost:0,
   equity:user.cash+(pos?Math.round(pos.qty*cur.close):0),trades};
@@ -193,6 +165,24 @@ async function achStats(env,user){
  };
  return st;
 }
+async function grantAchievements(env,user){
+   await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
+   const st=await achStats(env,user);
+   const already=new Set((await env.DB.prepare("SELECT ach_id FROM user_achievements WHERE user_id=?").bind(user.id).all()).results.map(r=>r.ach_id));
+   const list=ACH_DEFS.map(([id,cat,icon,name,desc,title,rarity,coins,metric,target,fmtType])=>{
+     const curRaw=st[metric]||0,unlocked=curRaw>=target,hidden=cat==='隱藏與傳說'&&!unlocked;return{id,cat,icon:hidden?'❓':icon,name:hidden?'???':name,desc:hidden?'隱藏成就，解鎖後揭曉':desc,title:hidden?'???':title,rarity,coins,cur:hidden?0:Math.min(curRaw,target),target:hidden?1:target,unlocked,fmtType}});
+   // 首次解鎖才發法人幣，帳本留痕，防重複
+   for(const a of list)if(a.unlocked&&!already.has(a.id)){
+     const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_achievements(user_id,ach_id,coins,unlocked_at) VALUES(?,?,?,datetime('now'))").bind(user.id,a.id,a.coins).run();
+     if(ins.meta.changes){
+       await env.DB.prepare("UPDATE user_assets SET coins=coins+?,updated_at=datetime('now') WHERE user_id=?").bind(a.coins,user.id).run();
+       const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
+       await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"achievement_coins",a.coins,bal.coins,"ach:"+a.id).run();
+     }
+   }
+   const me2=await env.DB.prepare("SELECT a.coins,u.title_ach FROM user_assets a JOIN users u ON u.id=a.user_id WHERE a.user_id=?").bind(user.id).first();
+   return {coins:me2.coins,selectedTitle:me2.title_ach||null,unlocked:list.filter(a=>a.unlocked).length,total:list.length,list};
+}
 export default{async fetch(req,env){
  if(req.method==="OPTIONS")return new Response(null,{headers:cors});
  const url=new URL(req.url),p=url.pathname;
@@ -281,24 +271,7 @@ export default{async fetch(req,env){
    const titleOf=r=>r.best>=1?"第四法人之神":r.best>=0.5?"傳奇操盤手":r.best>=0.3?"主升段狙擊手":r.best>=0.1?"波段獵手":r.wins>=10?"常勝法人":r.plays>=25?"市場倖存者":r.plays>=10?"股海老司機":r.cash>=1e8?"億級法人":r.cash>=1e7?"千萬法人":"韭菜之星";
    return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,title:(ACH_DEFS.find(a=>a[0]===r.title_ach)||[])[5]||titleOf(r),tier:tierOf(r.cash),cash:r.cash,best:r.best,value:r.value,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
   }
-if(p==="/achievements"&&req.method==="GET"){
-   await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
-   const st=await achStats(env,user);
-   const already=new Set((await env.DB.prepare("SELECT ach_id FROM user_achievements WHERE user_id=?").bind(user.id).all()).results.map(r=>r.ach_id));
-   const list=ACH_DEFS.map(([id,cat,icon,name,desc,title,rarity,coins,metric,target,fmtType])=>{
-     const curRaw=st[metric]||0,unlocked=curRaw>=target,hidden=cat==='隱藏與傳說'&&!unlocked;return{id,cat,icon:hidden?'❓':icon,name:hidden?'???':name,desc:hidden?'隱藏成就，解鎖後揭曉':desc,title:hidden?'???':title,rarity,coins,cur:hidden?0:Math.min(curRaw,target),target:hidden?1:target,unlocked,fmtType}});
-   // 首次解鎖才發法人幣，帳本留痕，防重複
-   for(const a of list)if(a.unlocked&&!already.has(a.id)){
-     const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_achievements(user_id,ach_id,coins,unlocked_at) VALUES(?,?,?,datetime('now'))").bind(user.id,a.id,a.coins).run();
-     if(ins.meta.changes){
-       await env.DB.prepare("UPDATE user_assets SET coins=coins+?,updated_at=datetime('now') WHERE user_id=?").bind(a.coins,user.id).run();
-       const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
-       await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"achievement_coins",a.coins,bal.coins,"ach:"+a.id).run();
-     }
-   }
-   const me2=await env.DB.prepare("SELECT a.coins,u.title_ach FROM user_assets a JOIN users u ON u.id=a.user_id WHERE a.user_id=?").bind(user.id).first();
-   return J({ok:true,coins:me2.coins,selectedTitle:me2.title_ach||null,unlocked:list.filter(a=>a.unlocked).length,total:list.length,list});
-  }
+if(p==="/achievements"&&req.method==="GET")return J({ok:true,...await grantAchievements(env,user)});
   if(p==="/achievements/title"&&req.method==="POST"){
    const id=Number(body.id);const def=ACH_DEFS.find(a=>a[0]===id);if(!def)return err("成就不存在",404);
    const has=await env.DB.prepare("SELECT ach_id FROM user_achievements WHERE user_id=? AND ach_id=?").bind(user.id,id).first();
@@ -368,6 +341,44 @@ if(p==="/achievements"&&req.method==="GET"){
   }
   if(p==="/session/finish"&&req.method==="POST"){
    const s=await sess();if(!s)return err("場次不存在",404);
+   // 本機交易結算驗證：送整場紀錄，後端以種子重算，通過才入帳（未帶 trades 走舊接口相容）
+   if(Array.isArray(body.trades)){
+    if(stateOf(s)==="SETTLED"||stateOf(s)==="CLOSED"){
+      const result=s.result_json?JSON.parse(s.result_json):null;
+      return J({ok:true,duplicate:true,result,...await sessionView(env,s)})}
+    if(stateOf(s)!=="PLAYING")return err("場次狀態不可結算");
+    const stock=await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
+    let rep;
+    try{rep=replaySession(stock,s.seed,s.start_equity,body.trades,Number(body.finalIdx))}
+    catch(e){return err("結算驗證未通過："+e.message,422)}
+    if(body.claimedFinalCash!=null&&Number(body.claimedFinalCash)!==rep.finalCash)
+      return err("結算驗證未通過：最終資產與後端重算不符",422);
+    const existing=(await env.DB.prepare("SELECT side,qty,bar_idx FROM trades WHERE session_id=? ORDER BY created_at,rowid").bind(s.id).all()).results;
+    if(existing.length>body.trades.length||existing.some((t,i)=>t.side!==body.trades[i].side||t.qty!==Number(body.trades[i].qty)||t.bar_idx!==Number(body.trades[i].bar_idx)))
+      return err("結算驗證未通過：與既有交易紀錄不符",422);
+    const claim=await env.DB.prepare("UPDATE market_sessions SET state='SETTLING' WHERE id=? AND COALESCE(state,'PLAYING')='PLAYING'").bind(s.id).run();
+    if(!claim.meta.changes){const s2=await sess();return J({ok:true,duplicate:true,result:s2.result_json?JSON.parse(s2.result_json):null,...await sessionView(env,s2)})}
+    const cashRow=await env.DB.prepare("SELECT cash FROM user_assets WHERE user_id=?").bind(user.id).first();
+    const stmts=[];
+    rep.filled.slice(existing.length).forEach((f,i)=>{
+      const oid=crypto.randomUUID(),isForced=rep.forced&&f===rep.forced;
+      stmts.push(env.DB.prepare("INSERT INTO orders(id,user_id,session_id,idem_key,side,qty,status,created_at) VALUES(?,?,?,?,?,?,'filled',datetime('now'))").bind(oid,user.id,s.id,isForced?"finish-"+s.id:"local-"+s.id+"-"+(existing.length+i),f.side,f.qty));
+      stmts.push(env.DB.prepare("INSERT INTO trades(id,order_id,user_id,session_id,stock_id,side,qty,price,amount,fee,tax,pnl,bar_idx,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),oid,user.id,s.id,s.stock_id,f.side,f.qty,f.price,f.amount,f.fee,f.tax,f.pnl,f.bar_idx));
+    });
+    const ret=s.start_equity>0?(rep.finalCash-s.start_equity)/s.start_equity:0;
+    stmts.push(env.DB.prepare("UPDATE positions SET qty=0,avg_cost=0 WHERE session_id=?").bind(s.id));
+    stmts.push(env.DB.prepare("UPDATE market_sessions SET idx=?,status='finished',state='SETTLED',finished_at=datetime('now'),settled_at=datetime('now') WHERE id=?").bind(Number(body.finalIdx),s.id));
+    stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,updated_at=datetime('now') WHERE user_id=?").bind(rep.finalCash,user.id));
+    stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"settle_verified",rep.finalCash-cashRow.cash,rep.finalCash,s.id));
+    stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_swing_profit,plays,wins) VALUES(?,'swing',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_swing_profit=MAX(COALESCE(best_swing_profit,-9223372036854775808),excluded.best_swing_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,rep.finalCash-s.start_equity,ret>0?1:0));
+    await env.DB.batch(stmts);
+    s.idx=Number(body.finalIdx);s.status="finished";s.state="SETTLED";
+    const result=await buildResult(env,s,rep.finalCash);
+    await env.DB.prepare("UPDATE market_sessions SET result_json=? WHERE id=?").bind(JSON.stringify(result),s.id).run();
+    s.result_json=JSON.stringify(result);
+    const ach=await grantAchievements(env,{...user,cash:rep.finalCash});
+    return J({ok:true,verified:true,result,achievements:{unlocked:ach.unlocked,total:ach.total,coins:ach.coins},...await sessionView(env,s)});
+   }
    if(stateOf(s)==="SETTLED"||stateOf(s)==="CLOSED"){
      let result=s.result_json?JSON.parse(s.result_json):null;
      if(!result){const v0=await sessionView(env,s);result=await buildResult(env,s,v0.cash);
