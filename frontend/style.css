@@ -1,7 +1,7 @@
-*{box-sizing:border-box;margin:0}body{background:#0a0f1c;color:#fff;font-family:system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;min-height:100dvh;display:flex;justify-content:center}
+*{box-sizing:border-box;margin:0}body{background:#0a0f1c;color:#fff;font-family:"Microsoft JhengHei","微軟正黑體",system-ui,sans-serif;min-height:100dvh;display:flex;justify-content:center}
 .phone{width:min(100vw,430px);min-height:100dvh;padding:48px 24px 24px;display:flex;flex-direction:column;gap:18px;background:linear-gradient(180deg,#0d1426,#0a0f1c)}
 .logo{display:flex;align-items:center;gap:14px;justify-content:center;margin-top:4vh}
-.mark{width:54px;height:54px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#38bdf8);display:grid;place-items:center;font-size:30px;font-weight:800}
+.mark{width:58px;height:58px;border-radius:14px;object-fit:cover}
 h1{font-size:40px;letter-spacing:2px;line-height:1.1}.logo p{color:#7aa2ff;letter-spacing:4px;font-size:12px;margin-top:4px}
 .motto,.card{background:#141e36;border:1px solid #26365e;border-radius:14px;padding:18px;text-align:center;line-height:1.7}
 .motto{font-size:17px}.motto span{color:#c7d2ea;font-size:15px}
