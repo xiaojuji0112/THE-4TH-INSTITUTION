@@ -53,7 +53,7 @@ $('confirmCode').onclick=async()=>{const n=$('playerName').value.trim();if(!n){a
 $('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$('pModal').classList.remove('hidden');loadRecords('pRecords')};$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
 
 /* ---- swing trade ---- */
-let S=null,view={count:60,end:null},cross=null;
+let S=null,view={count:60,end:null},cross=null,pendingFinish=null,settleReturning=false;
 const ENG=T4Engine; // 共用引擎：本機即時行情/交易，結算後端以同引擎重算驗證
 function storedLocal(id){try{const s=JSON.parse(localStorage.getItem('t4-local-session')||'null');return s&&s.sessionId===id?s:null}catch(e){return null}}
 function localFromView(d,stored){
@@ -235,13 +235,14 @@ $('finishBtn').onclick=()=>{if(!S)return;stopPlay();
   bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null};
  showSettle(localResult);$('stSub').textContent=localResult.playerName+'・後端驗證中…';
  console.log('settle local display ms',Math.round(performance.now()-t0));
- const sid=S.session.id;
- api("/session/finish",{sessionId:sid,finalIdx:S.idx,claimedFinalCash:rep.finalCash,
+ const sid=S.session.id;settleReturning=false;
+ const p=api("/session/finish",{sessionId:sid,finalIdx:S.idx,claimedFinalCash:rep.finalCash,
   trades:S.trades.map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,margin:!!t.margin}))})
  .then(d=>{try{localStorage.removeItem('t4-local-session')}catch(e){}
   if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}
-  if(d.result)showSettle(d.result);syncAll()})
- .catch(e=>{alert('結算驗證未通過：'+e.message);show('tradePage')});};
+  if(d.result&&!settleReturning&&S&&S.session.id===sid)showSettle(d.result);syncAll();return true})
+ .catch(e=>{alert('結算驗證未通過：'+e.message);show('tradePage');return false});
+ pendingFinish=p;p.finally(()=>{if(pendingFinish===p)pendingFinish=null});};
 /* chart gestures: drag pan, pinch/wheel zoom, tap crosshair */
 (()=>{const cv=$('chart');let drag=null,pinch=0;
  const idxAt=clientX=>{if(!S)return null;const r=cv.getBoundingClientRect();
@@ -277,9 +278,15 @@ function showSettle(r){if(!r)return;
  $('stMotto').textContent='「'+mottos[Math.floor(Math.random()*mottos.length)]+'」';
  show('settlePage');sfx.settle(r.profit>=0);syncAll();
 }
-$('settleHome').onclick=async()=>{try{if(S)await api("/session/close",{sessionId:S.session.id})}catch(e){}
+$('settleHome').onclick=async()=>{if(settleReturning)return;if(!S){show('homePage');return}
+ const sid=S.session.id,btn=$('settleHome');settleReturning=true;btn.disabled=true;
+ try{
+  if(pendingFinish&&!(await pendingFinish)){settleReturning=false;return}
+  await api("/session/close",{sessionId:sid});
+ }catch(e){settleReturning=false;alert('返回主頁失敗，請再試一次：'+e.message);return}
+ finally{btn.disabled=false}
  try{localStorage.removeItem('t4-local-session')}catch(e){}
- S=null;show('homePage');syncAll()};
+ S=null;settleReturning=false;show('homePage');syncAll()};
 async function restoreSession(){if(!localStorage.getItem('t4-token'))return;
  try{const me=await api("/me");
   if(me.sessionState==="SETTLED"||me.sessionState==="PLAYING"){
