@@ -360,7 +360,12 @@ async function startMode(mode,contract,pickId){
   S.pendingSync=true;setPctQty(50);renderTrade();$('estimate').textContent='行情同步中…';
  }else{$('tName').textContent='載入行情中…';$('tOhlc').textContent='連線後端中';$('tPrice').textContent='-';$('tChg').textContent='-';$('estimate').textContent='載入中，請稍候…';preloadStocks()}
  try{if(pendingClose)await pendingClose;
-  const d=await api("/session/start",{mode,contract,stockId:pick&&mode!=='futures'?pick.id:undefined});
+  const pc0=localStorage.getItem('t4-pending-close');
+  if(pc0){try{await api("/session/close",{sessionId:pc0});localStorage.removeItem('t4-pending-close')}catch(e){}} // 已看過結算但關閉失敗時，進場前重試關閉，避免一直跳結算畫面
+  let d=await api("/session/start",{mode,contract,stockId:pick&&mode!=='futures'?pick.id:undefined});
+  if(d.session.state==="SETTLED"&&localStorage.getItem('t4-pending-close')===d.session.id){
+   try{await api("/session/close",{sessionId:d.session.id});localStorage.removeItem('t4-pending-close');
+    d=await api("/session/start",{mode,contract,stockId:pick&&mode!=='futures'?pick.id:undefined})}catch(e){}}
   if(d.session.state==="SETTLED"&&d.result){S=d;return showSettle(d.result)}
   S=localFromView(d,storedLocal(d.session.id));S.pendingSync=false;
   if(S.mode==='day'&&S.qty!==0)S.tradeMode=S.qty<0?'short':(S.loan>0?'margin':'cash');
@@ -570,10 +575,12 @@ $('avatarUpload').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=
 // 公告與設定彈窗
 const bindModal=(openId,modalId,closeId,onOpen)=>{$(openId).onclick=()=>{if(onOpen)onOpen();$(modalId).classList.remove('hidden')};$(closeId).onclick=()=>$(modalId).classList.add('hidden');$(modalId).onclick=e=>{if(e.target.id===modalId)$(modalId).classList.add('hidden')}};
 bindModal('bellBtn','newsModal','newsClose');
-bindModal('gearBtn','setModal','setClose',()=>{$('setBackup').textContent=localStorage.getItem('t4-backup')||'----';$('setMusic').checked=localStorage.getItem('t4-music')==='1';$('setSound').checked=localStorage.getItem('t4-sound')!=='0'});
+bindModal('gearBtn','setModal','setClose',()=>{$('setBackup').textContent=localStorage.getItem('t4-backup')||'----';$('setName').value=localStorage.getItem('t4-name')||'';$('setMusic').checked=localStorage.getItem('t4-music')==='1';$('setSound').checked=localStorage.getItem('t4-sound')!=='0'});
 $('setMusic').onchange=e=>{localStorage.setItem('t4-music',e.target.checked?'1':'0');e.target.checked?startMusic():stopMusic()};
 $('setSound').onchange=e=>{localStorage.setItem('t4-sound',e.target.checked?'1':'0');if(e.target.checked)sfx.buy()};
 $('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBackup').textContent);$('setCopy').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('setBackup').textContent)}};
+$('setRename').onclick=async()=>{const n=$('setName').value.trim();if(!n)return alert('請先輸入名字');if(n===localStorage.getItem('t4-name'))return alert('這就是你現在的名字');
+ try{const d=await api('/rename',{name:n});localStorage.setItem('t4-name',d.name);boardCache={};boardRows=[];refreshHome();loadBoard();alert('名字已改為「'+d.name+'」')}catch(e){alert(e.message)}};
 $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
 $('logoutBtn').onclick=()=>{['t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-fut-seed','t4-ach-html3','t4-ach-unlocked','t4-bankrupt-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
 

@@ -448,6 +448,17 @@ export default{async fetch(req,env){
    const rows=(await env.DB.prepare("SELECT ms.mode,ms.stock_id,st.name stock_name,ms.result_json,COALESCE(ms.settled_at,ms.finished_at,ms.created_at) at FROM market_sessions ms LEFT JOIN stocks st ON st.id=ms.stock_id WHERE ms.user_id=? AND ms.result_json IS NOT NULL ORDER BY at DESC LIMIT 30").bind(target.id).all()).results;
    return J({ok:true,records:rows.map(r=>{let j={};try{j=JSON.parse(r.result_json)}catch(e){}return{date:r.at,mode:r.mode,stockId:r.stock_id,stockName:r.stock_name||j.stockName||j.stock_name||r.stock_id,profit:j.profit??null,ret:j.ret??j.returnRate??null}})});
   }
+  if(p==="/rename"&&req.method==="POST"){
+   const name=String(body.name||"").trim().slice(0,12);
+   if(!name)return err("名字必填");
+   if(/[<>&"'\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(name))return err("名字含有不允許的字元");
+   if(name===user.name)return J({ok:true,name});
+   const taken=await env.DB.prepare("SELECT id FROM users WHERE name=? AND id<>?").bind(name,user.id).first();
+   if(taken)return err("這個名字已被使用，請換一個",409); // 取名不可與其他玩家重複
+   try{await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(name,user.id).run()}
+   catch(e){return err("這個名字已被使用，請換一個",409)} // UNIQUE 索引擋並發重複
+   return J({ok:true,name});
+  }
   if(p==="/avatar"&&req.method==="POST"){
    const av=String(body.avatar||"");
    if(!av||av.length>60000)return err("頭像資料過大或為空");

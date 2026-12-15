@@ -146,6 +146,10 @@ h1{font-size:clamp(24px,8vw,34px)}
 #setModal .set-code{display:flex;align-items:center;gap:10px;padding:14px 2px;font-size:14px;color:#aebbd6}
 #setModal .set-code b{color:#7aa2ff;letter-spacing:2px;flex:1;text-align:left}
 #setModal .set-code button{width:auto;padding:7px 14px;font-size:13px;background:#16223f;border:1px solid #35508c;color:#7aa2ff;border-radius:8px}
+#setModal .set-name{display:flex;align-items:center;gap:10px;padding:14px 2px 4px}
+#setModal .set-name input{flex:1;min-width:0;background:#0d1528;border:1px solid #2b3d68;border-radius:8px;color:#fff;font-size:15px;padding:9px 10px;outline:0}
+#setModal .set-name button{width:auto;padding:9px 16px;font-size:14px;background:#16223f;border:1px solid #35508c;color:#7aa2ff;border-radius:8px}
+#setModal .set-hint{font-size:12px;color:#8fa0c2;padding:0 2px}
 #setModal textarea{width:100%;min-height:76px;resize:none;background:#0d1528;border:1px solid #2b3d68;border-radius:10px;color:#fff;padding:10px;font-family:inherit;font-size:14px}
 #setModal .set-send{margin-top:10px;background:#2f6bff;border:0;color:#fff}
 #setModal .set-logout{margin-top:10px;background:transparent;border:1px solid #7a2b3a;color:#ff7a8a}
