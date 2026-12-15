@@ -540,7 +540,7 @@ $('setMusic').onchange=e=>{localStorage.setItem('t4-music',e.target.checked?'1':
 $('setSound').onchange=e=>localStorage.setItem('t4-sound',e.target.checked?'1':'0');
 $('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBackup').textContent);$('setCopy').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('setBackup').textContent)}};
 $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
-$('logoutBtn').onclick=()=>{['t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-fut-seed','t4-ach-html2','t4-ach-unlocked','t4-bankrupt-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
+$('logoutBtn').onclick=()=>{['t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-fut-seed','t4-ach-html3','t4-ach-unlocked','t4-bankrupt-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
 
 // 排行榜 / 成就（僅切換中間內容，頂部標題與底部導覽保留）
 let bvType='cash';
@@ -601,7 +601,7 @@ $('playerClose').onclick=()=>$('playerModal').classList.add('hidden');
 $('playerModal').onclick=e=>{if(e.target.id==='playerModal')$('playerModal').classList.add('hidden')};
 document.querySelectorAll('#bvTabs button').forEach(b=>b.onclick=()=>{bvType=b.dataset.bv;loadBoard()});
 async function loadAch(){
- const cachedA=localStorage.getItem('t4-ach-html2'),cmetaA=cacheGet('achmeta');
+ const cachedA=localStorage.getItem('t4-ach-html3'),cmetaA=cacheGet('achmeta');
  if(cachedA&&$('avList').innerHTML!==cachedA){const s=$('avList').scrollTop;$('avList').innerHTML=cachedA;$('avList').scrollTop=s}else if(!cachedA&&!$('avList').querySelector('.av-row'))$('avList').innerHTML='<div class="bv-empty">載入中…</div>';
  if(cmetaA){$('avMeta').textContent=cmetaA.meta;$('avBarFill').style.width=cmetaA.bar+'%';if($('pAch'))$('pAch').textContent=cmetaA.pach}
  try{const d=await api('/achievements');const prevU=Number(localStorage.getItem('t4-ach-unlocked')||-1);if(prevU>=0&&d.unlocked>prevU)sfx.ach();localStorage.setItem('t4-ach-unlocked',d.unlocked);
@@ -615,7 +615,7 @@ async function loadAch(){
    const pct=a.target?Math.min(100,a.cur/a.target*100):0;
    return '<div class="av-row rar-'+a.rarity+(a.unlocked?' unlocked':'')+'"'+(a.unlocked?' data-ach="'+a.id+'" title="點擊展示稱號"':'')+'><div class="av-icon">'+a.icon+'</div><div class="av-main"><b>'+esc(a.name)+'</b><span class="av-rar">'+a.rarity+'</span><span class="av-title">'+esc(a.title)+'</span><p>'+esc(a.cat)+'・'+esc(a.desc)+'・🪙'+a.coins.toLocaleString()+'</p><div class="av-prog"><i style="width:'+pct+'%"></i></div></div><div class="av-num">'+(a.unlocked?(a.id===d.selectedTitle?'展示中 ✓':'已解鎖 ✓<br>點選稱號'):num(a))+'</div></div>';
   }).join('');const as=$('avList').scrollTop;if($('avList').innerHTML!==ah){$('avList').innerHTML=ah;$('avList').scrollTop=as}
-  idleWrite('t4-ach-html2',ah)
+  idleWrite('t4-ach-html3',ah)
  }catch(e){if(!cachedA&&!$('avList').children.length)$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
 $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
@@ -624,7 +624,7 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
  document.querySelectorAll('#avList [data-ach] .av-num').forEach(n=>{if(n.textContent.includes('展示中'))n.innerHTML='已解鎖 ✓<br>點選稱號'});
  const numEl=el.querySelector('.av-num');if(numEl)numEl.textContent='展示中 ✓';
  if(title){if($('pTitle'))$('pTitle').textContent=title;if($('homeTitle'))$('homeTitle').textContent=title}
- idleWrite('t4-ach-html2',$('avList').innerHTML)
+ idleWrite('t4-ach-html3',$('avList').innerHTML)
  api('/achievements/title',{id:Number(el.dataset.ach)}).then(r=>{if(r&&r.title){if($('pTitle'))$('pTitle').textContent=r.title;if($('homeTitle'))$('homeTitle').textContent=r.title}loadAch()}).catch(err=>{loadAch();alert(err.message)});};
 
 /* 商店：個人頭像框/個人背景（法人幣，價格0正式上線再定；後端保存） */

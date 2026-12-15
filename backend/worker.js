@@ -269,7 +269,7 @@ async function grantAchievements(env,user){
      const gate=PLAY_GATE[rarity]||1;
      const curRaw=st[metric]||0,unlocked=already.has(id)||(curRaw>=target&&(st.plays||0)>=gate),hidden=cat==='隱藏與傳說'&&!unlocked;
      return{id,cat,icon:hidden?'❓':icon,name:hidden?'???':name,desc:hidden?'隱藏成就，解鎖後揭曉':desc+(gate>1?'（需完成 '+gate+' 場結算）':''),title:hidden?'???':title,rarity,coins,cur:hidden?0:(unlocked?target:Math.min(curRaw,target)),target:hidden?1:target,unlocked,fmtType}});
-   list.sort((a,b)=>(RAR_RANK[b.rarity]??0)-(RAR_RANK[a.rarity]??0)||a.id-b.id); // 稀有度高→低（神話/終極→普通）
+   list.sort((a,b)=>(RAR_RANK[a.rarity]??0)-(RAR_RANK[b.rarity]??0)||a.id-b.id); // 稀有度低→高（普通→神話，反向排序）
    // 首次解鎖才發法人幣，帳本留痕，防重複
    for(const a of list)if(a.unlocked&&!already.has(a.id)){
      const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_achievements(user_id,ach_id,coins,unlocked_at) VALUES(?,?,?,datetime('now'))").bind(user.id,a.id,a.coins).run();
