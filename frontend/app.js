@@ -353,7 +353,6 @@ $('finishBtn').onclick=()=>{if(!S)return;if(S.pendingSync)return toast('行情�
   tradeCount:rep.filled.length,wins,losses,winRate:closes.length?wins/closes.length:null,
   bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null};
  showSettle(localResult);
- console.log('settle local display ms',Math.round(performance.now()-t0));
  const localS=S;settleReturning=false;
  const p=(async()=>{
   if(localS.syncPromise&&!(await localS.syncPromise)&&localS.seedId)await syncFuturesStart(localS);
@@ -660,7 +659,7 @@ const sfx={
 };
 document.addEventListener('click',e=>{if(e.target.closest('button'))requestAnimationFrame(()=>sfx.click())});
 
-const MODE_TW={swing:'波段',day:'當沖',futures:'期貨',us:'美股',etf:'ETF',crypto:'虛擬幣',fx:'外匯',challenge:'挑戰'};
+const MODE_TW={swing:'波段',day:'當沖',futures:'期貨',us:'美股',crypto:'虛擬幣',challenge:'挑戰'};
 async function loadRecords(elId,name){const el=$(elId);if(!el)return;el.textContent='載入中…';
  try{const d=await api('/records'+(name?'?name='+encodeURIComponent(name):''));
   el.innerHTML=d.records.length?d.records.map(r=>{const dt=new Date(r.date.replace(' ','T')+'Z');const ds=isNaN(dt)?r.date.slice(5,10):(dt.getMonth()+1)+'/'+dt.getDate();
