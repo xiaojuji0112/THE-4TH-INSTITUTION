@@ -30,7 +30,7 @@ $('confirmCode').onclick=async()=>{const n=$('playerName').value.trim();if(!n){a
  try{const d=await api("/auth/register",{name:n,code:localStorage.getItem('t4-backup')});
   localStorage.setItem('t4-token',d.token);localStorage.setItem('t4-name',d.name);await refreshHome();show('homePage');restoreSession();
  }catch(e){alert(e.message)}};
-$('playerCard').onclick=()=>$('pModal').classList.remove('hidden');$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
+$('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$('pModal').classList.remove('hidden')};$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
 
 /* ---- swing trade ---- */
 let S=null,view={count:60,end:null},cross=null;
