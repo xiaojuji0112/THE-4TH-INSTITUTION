@@ -284,6 +284,11 @@ async function ensureLands(env){
  // 初始配置校正：未售出的非地標地塊一律空地（level 0、無建築類型）；已售出/已建造者不動
  const lmIds=LAND_PLOTS.filter(pl=>pl.type==="landmark").map(pl=>pl.id).join(",");
  await env.DB.prepare(`UPDATE lands SET level=0,building_type=NULL WHERE owner_id IS NULL AND plot_id NOT IN (${lmIds}) AND (level!=0 OR building_type IS NOT NULL)`).run();
+ // 地價調整同步：未售出地塊價格更新為目錄新價（已售出者保留購入價，不追溯）
+ const unowned=(await env.DB.prepare("SELECT plot_id,price FROM lands WHERE owner_id IS NULL").all()).results;
+ const stale=unowned.filter(r=>{const pl=landPlot(r.plot_id);return pl&&r.price!==pl.price});
+ if(stale.length){const stmts=stale.map(r=>env.DB.prepare("UPDATE lands SET price=? WHERE plot_id=? AND owner_id IS NULL").bind(landPlot(r.plot_id).price,r.plot_id));
+  for(let i=0;i<stmts.length;i+=40)await env.DB.batch(stmts.slice(i,i+40));}
 }
 async function syncLandCount(env,uid){
  const c=await env.DB.prepare("SELECT COUNT(*) c FROM lands WHERE owner_id=?").bind(uid).first();
@@ -525,7 +530,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     return J(await landsView(env,user,{unlisted:plot.id}));}
    const price=Math.round(Number(body.price));
    if(!Number.isSafeInteger(price)||price<=0)return err("掛牌價異常");
-   if(price>plot.price*10)return err("掛牌價上限為原價 10 倍");
+   if(price>row.price*10)return err("掛牌價上限為購入價 10 倍"); // 以購入價為準，地價調漲不形成套利空間
    await env.DB.prepare("UPDATE lands SET list_price=?,version=version+1 WHERE plot_id=? AND owner_id=?").bind(price,plot.id,user.id).run();
    return J(await landsView(env,user,{listed:plot.id,listPrice:price}));
   }

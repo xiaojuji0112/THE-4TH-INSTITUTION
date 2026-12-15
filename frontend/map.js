@@ -354,7 +354,7 @@ function renderPanel(){
   actions=p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold'):'<span class="map-max">未掛牌，不可購買</span>';
  }
  el.innerHTML=`<button type="button" class="map-panel-x" data-act="close">✕</button>
-  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}・信義區</span>
+  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}・信義區${p.zone?'・'+esc(p.zone):''}</span>
   <div class="map-panel-grid"><div><span>價格</span><b>${fmt(price)}</b></div>
   <div><span>持有者</span><b>${p.owner?esc(p.owner)+(p.mine?'（你）':''):'系統出售'}</b></div>
   <div><span>租金/日</span><b>${p.type!=='landmark'&&p.level===0?'蓋房後產生':fmt(rent)}</b></div></div>
@@ -379,7 +379,7 @@ async function act(kind,btype){
    d=await api('/lands/build',{plotId:target.id,buildingType:btype||target.buildingType||undefined})}
   else if(kind==='unlist')d=await api('/lands/list',{plotId:target.id,price:null});
   else if(kind==='list'){
-   const v=prompt('掛牌價（上限原價 10 倍：'+fmt(target.price*10)+'）',String(Math.round(target.price*1.5)));
+   const v=prompt('掛牌價（上限購入價 10 倍：'+fmt(target.price*10)+'）',String(Math.round(target.price*1.5)));
    if(v==null)return;const price=Number(String(v).replace(/[,，\s]/g,''));
    if(!price||price<=0)return alert('請輸入正確金額');
    d=await api('/lands/list',{plotId:target.id,price});
