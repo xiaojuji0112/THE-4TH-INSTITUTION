@@ -400,6 +400,10 @@ const FRAMES={gold:{name:"黃金頭像框",price:0,type:"frame"},diamond:{name:"
    const rows=(await env.DB.prepare("SELECT id,name,sector,base_price,emerging FROM stocks WHERE id LIKE ? OR name LIKE ? ORDER BY id LIMIT 20").bind(q,q).all()).results;
    return J({ok:true,stocks:rows});
   }
+  if(p==="/stocks"&&req.method==="GET"){
+   const rows=(await env.DB.prepare("SELECT id,name,sector,base_price,emerging FROM stocks ORDER BY id").all()).results;
+   return J({ok:true,count:rows.length,stocks:rows.map(r=>[r.id,r.name,r.sector,r.base_price,r.emerging?1:0])});
+  }
   if(p==="/session/start"&&req.method==="POST"){
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
    if(cur)return J({ok:true,...await sessionView(env,cur),resumed:true});
@@ -414,8 +418,10 @@ const FRAMES={gold:{name:"黃金頭像框",price:0,type:"frame"},diamond:{name:"
    await env.DB.batch([
     env.DB.prepare("INSERT INTO market_sessions(id,user_id,mode,stock_id,seed,idx,start_equity,state,created_at) VALUES(?,?,?,?,?,?,?,'PLAYING',datetime('now'))").bind(id,user.id,mode,stock.id,seed,Math.max(0,modeCfg(mode).warm-1),user.cash),
     env.DB.prepare("INSERT INTO positions(session_id,user_id,stock_id,qty,avg_cost) VALUES(?,?,?,0,0)").bind(id,user.id,stock.id)]);
-   const s=await env.DB.prepare("SELECT * FROM market_sessions WHERE id=?").bind(id).first();
-   return J({ok:true,...await sessionView(env,s)});
+   // 新場輕量回應：前端本機生成行情，不必等 sessionView 多次查詢
+   return J({ok:true,seed,local:true,cash:user.cash,qty:0,avgCost:0,trades:[],
+    session:{id,mode,contract:mode==="futures"?stock.id:null,idx:Math.max(0,modeCfg(mode).warm-1),day:mode==="day"?0:1,totalDays:mode==="day"?54:mode==="futures"?60:120,status:"open",state:"PLAYING",startEquity:user.cash,remainingDays:mode==="day"?54:mode==="futures"?60:120},
+    stock:{id:stock.id,name:stock.name,sector:stock.sector||"期貨",emerging:!!stock.emerging,basePrice:stock.base_price}});
   }
   const sess=async()=>await env.DB.prepare("SELECT * FROM market_sessions WHERE id=? AND user_id=?").bind(String(body.sessionId||url.searchParams.get("id")||""),user.id).first();
   if(p==="/session"&&req.method==="GET"){const s=await sess();if(!s)return err("場次不存在",404);return J({ok:true,...await sessionView(env,s)})}
