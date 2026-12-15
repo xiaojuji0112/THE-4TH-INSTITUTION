@@ -225,11 +225,11 @@ async function loadBoard(){
  document.querySelectorAll('#bvTabs button').forEach(b=>b.classList.toggle('on',b.dataset.bv===bvType));
  $('bvColVal').textContent=BV_META[bvType].col;
  const ck='t4-board4-'+bvType,cached=localStorage.getItem(ck);
- if(cached)$('bvList').innerHTML=cached;else $('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
+ if(cached&&!$('bvList').children.length)$('bvList').innerHTML=cached;else if(!cached&&!$('bvList').children.length)$('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/leaderboard?type='+bvType);
   $('bvMeta').textContent='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
-  if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';try{localStorage.setItem(ck,$('bvList').innerHTML)}catch(e){}return}
-  $('bvList').innerHTML=d.rows.map(r=>{
+  if(!d.rows.length){const eh='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';if($('bvList').innerHTML!==eh)$('bvList').innerHTML=eh;try{localStorage.setItem(ck,eh)}catch(e){}return}
+  const bh=d.rows.map(r=>{
    let val;
    if(bvType==='cash')val=fmt(r.cash);
    else if(bvType==='day')val=r.value==null?'-':(r.value*100).toFixed(1)+'%';
@@ -238,14 +238,13 @@ async function loadBoard(){
    const sub=bvType==='cash'?'':('資產 '+fmt(r.cash));
    const av=r.avatar&&r.avatar.startsWith('data:')?'<img alt="" src="'+r.avatar+'">':esc(r.avatar||'👤');
    return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av">'+av+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
-  }).join('');
-  try{localStorage.setItem(ck,$('bvList').innerHTML)}catch(e){}
+  }).join('');const bs=$('bvList').scrollTop;if($('bvList').innerHTML!==bh){$('bvList').innerHTML=bh;$('bvList').scrollTop=bs}try{localStorage.setItem(ck,bh)}catch(e){}
  }catch(e){if(!cached)$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
 document.querySelectorAll('#bvTabs button').forEach(b=>b.onclick=()=>{bvType=b.dataset.bv;loadBoard()});
 async function loadAch(){
  const cachedA=localStorage.getItem('t4-ach-html2');
- if(cachedA)$('avList').innerHTML=cachedA;else $('avList').innerHTML='<div class="bv-empty">載入中…</div>';
+ if(cachedA&&!$('avList').children.length)$('avList').innerHTML=cachedA;else if(!cachedA&&!$('avList').children.length)$('avList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/achievements');
   if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total+'・🪙 法人幣 '+(d.coins||0).toLocaleString();
   if($('homeCoins'))$('homeCoins').textContent=(d.coins||0).toLocaleString();if($('pCoins'))$('pCoins').textContent=(d.coins||0).toLocaleString();
@@ -253,11 +252,11 @@ async function loadAch(){
   const num=a=>a.fmtType==='cash'?fmt(a.cur)+' / '+fmt(a.target):a.fmtType==='pct'?('+'+(a.cur*100).toFixed(1)+'% / +'+(a.target*100).toFixed(0)+'%'):(Math.floor(a.cur)+' / '+a.target);
   const sel=d.list.find(a=>a.id===d.selectedTitle);
   if(sel){if($('pTitle'))$('pTitle').textContent=sel.title;if($('homeTitle'))$('homeTitle').textContent=sel.title}
-  $('avList').innerHTML=d.list.map(a=>{
+  const ah=d.list.map(a=>{
    const pct=a.target?Math.min(100,a.cur/a.target*100):0;
    return '<div class="av-row rar-'+a.rarity+(a.unlocked?' unlocked':'')+'"'+(a.unlocked?' data-ach="'+a.id+'" title="點擊展示稱號"':'')+'><div class="av-icon">'+a.icon+'</div><div class="av-main"><b>'+esc(a.name)+'</b><span class="av-rar">'+a.rarity+'</span><span class="av-title">'+esc(a.title)+'</span><p>'+esc(a.cat)+'・'+esc(a.desc)+'・🪙'+a.coins.toLocaleString()+'</p><div class="av-prog"><i style="width:'+pct+'%"></i></div></div><div class="av-num">'+(a.unlocked?(a.id===d.selectedTitle?'展示中 ✓':'已解鎖 ✓<br>點選稱號'):num(a))+'</div></div>';
-  }).join('');
-  document.querySelectorAll('#avList [data-ach]').forEach(el=>el.onclick=async()=>{try{const r=await api('/achievements/title',{id:Number(el.dataset.ach)});if($('pTitle'))$('pTitle').textContent=r.title;if($('homeTitle'))$('homeTitle').textContent=r.title;localStorage.removeItem('t4-ach-html2');loadAch()}catch(e){alert(e.message)}});
-  try{localStorage.setItem('t4-ach-html2',$('avList').innerHTML)}catch(e){}
- }catch(e){if(!cachedA)$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
+  }).join('');const as=$('avList').scrollTop;if($('avList').innerHTML!==ah){$('avList').innerHTML=ah;$('avList').scrollTop=as}
+  try{localStorage.setItem('t4-ach-html2',ah)}catch(e){}
+ }catch(e){if(!cachedA&&!$('avList').children.length)$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
+$('avList').onclick=async e=>{const el=e.target.closest('[data-ach]');if(!el)return;try{const r=await api('/achievements/title',{id:Number(el.dataset.ach)});if($('pTitle'))$('pTitle').textContent=r.title;if($('homeTitle'))$('homeTitle').textContent=r.title;loadAch()}catch(err){alert(err.message)}};
