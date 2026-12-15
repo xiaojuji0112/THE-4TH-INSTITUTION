@@ -496,16 +496,15 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    await ensureLands(env);
    const plot=landPlot(body.plotId);if(!plot)return err("地塊不存在",404);
    const row=await env.DB.prepare("SELECT * FROM lands WHERE plot_id=?").bind(plot.id).first();
+   if(plot.type==="landmark")return err("地標暫不開放購買，之後作獎勵",403);
    if(row.owner_id===user.id)return err("這已經是你的地產");
-   const force=!!body.force;
    let price,seller=row.owner_id;
    if(!seller)price=row.price;
-   else if(row.list_price&&!force)price=row.list_price;
-   else if(force)price=row.price*2;
-   else return err("此地產未掛牌，可用 2 倍價強制收購");
+   else if(row.list_price)price=row.list_price;
+   else return err("此地產未掛牌，不可購買");
    if(user.cash<price)return err("資產不足，需要 "+price.toLocaleString());
    // 先原子搶地（version 條件），再扣款；扣款失敗回復原持有人，避免重複成交/重複扣款
-   const claim=await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=NULL,version=version+1,acquired_at=datetime('now'),last_rent_at=datetime('now') WHERE plot_id=? AND version=?").bind(user.id,force?price:row.price,plot.id,row.version).run();
+   const claim=await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=NULL,version=version+1,acquired_at=datetime('now'),last_rent_at=datetime('now') WHERE plot_id=? AND version=?").bind(user.id,row.price,plot.id,row.version).run();
    if(!claim.meta.changes)return err("地產狀態剛被其他玩家改變，請重新整理",409);
    if(!await debitCash(env,user.id,price,"land_buy","land:"+plot.id)){
     await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=?,version=version+1 WHERE plot_id=? AND owner_id=?").bind(seller,row.price,row.list_price,plot.id,user.id).run();
@@ -515,7 +514,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     await env.DB.prepare("INSERT INTO land_pending(id,user_id,amount,ref,created_at) VALUES(?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),seller,proceeds,"land:"+plot.id).run();
     await syncLandCount(env,seller);}
    await syncLandCount(env,user.id);
-   return J(await landsView(env,user,{bought:plot.id,paid:price,forced:force&&!!seller}));
+   return J(await landsView(env,user,{bought:plot.id,paid:price,forced:false}));
   }
   if(p==="/lands/list"&&req.method==="POST"){
    await ensureLands(env);

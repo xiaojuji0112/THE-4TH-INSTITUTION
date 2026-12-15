@@ -5,7 +5,7 @@ const W=T4Engine.LAND_WORLD,plots=T4Engine.LAND_PLOTS.map(p=>({...p,owner:null,m
 /* 建物圖（Huang 提供 7 種×Lv.1~5，裁切去背後懶載入；未載入時用程式繪製備援） */
 const spriteImgs={};let spritesLoading=false;
 function ensureSprites(){if(spritesLoading||window.T4_BUILDINGS)return;spritesLoading=true;
- const sc=document.createElement('script');sc.src='frontend/building-data.js?v=123';
+ const sc=document.createElement('script');sc.src='frontend/building-data.js?v=126';
  sc.onload=()=>{Object.entries(window.T4_BUILDINGS||{}).forEach(([k,src])=>{const im=new Image();im.onload=()=>draw();im.src=src;spriteImgs[k]=im})};
  document.head.appendChild(sc)}
 let cam={x:1200,y:850,scale:.32},sel=null,loaded=false,loading=false,raf=0;
@@ -161,30 +161,68 @@ function drawLandmark(g,p){
  g.fillStyle='#141f33';g.beginPath();g.moveTo(cx+bw/2,base-bh/2);g.lineTo(cx,base);g.lineTo(cx,base+9);g.lineTo(cx+bw/2,base-bh/2+9);g.closePath();g.fill();
  g.strokeStyle=p.mine?'rgba(74,222,128,.8)':'rgba(245,197,66,.55)';g.lineWidth=2;
  g.beginPath();g.moveTo(cx-bw/2,base-bh/2);g.lineTo(cx,base-bh);g.lineTo(cx+bw/2,base-bh/2);g.lineTo(cx,base);g.closePath();g.stroke();
- g.save();g.shadowColor='rgba(245,197,66,.35)';g.shadowBlur=18;
- if(p.shape==='t101'){
-  let y=base,w=p.w*.62;
-  for(let i=0;i<8;i++){const hh=18,ww=w*(1-i*.075);
-   const gr=g.createLinearGradient(cx-ww/2,y-hh,cx+ww/2,y);gr.addColorStop(0,'#3d7f8c');gr.addColorStop(.55,'#69b7a8');gr.addColorStop(1,'#245c68');
-   g.fillStyle=gr;g.beginPath();g.moveTo(cx-ww/2,y);g.lineTo(cx-ww*.42,y-hh);g.lineTo(cx+ww*.42,y-hh);g.lineTo(cx+ww/2,y);g.closePath();g.fill();
-   g.fillStyle='rgba(255,224,150,.9)';g.fillRect(cx-ww*.42,y-hh,ww*.84,3);y-=hh}
-  g.strokeStyle='#bfe8dc';g.lineWidth=4;g.beginPath();g.moveTo(cx,y);g.lineTo(cx,y-38);g.stroke();
- }else if(p.shape==='twist'){
-  for(let i=0;i<11;i++){const y=base-i*17,off=Math.sin(i/10*Math.PI)*13,w=p.w*.58*(1-Math.abs(i-5)*.018);
-   g.fillStyle=i%2?'#4c6f8f':'#6f96ad';rr(g,cx-w/2+off,y-17,w,17,4);g.fill();
-   g.fillStyle='rgba(140,220,190,.75)';g.fillRect(cx-w/2+off+4,y-12,w-8,3)}
- }else if(p.shape==='hall'){
-  g.fillStyle='#d8d2c2';g.fillRect(p.x+8,base-48,p.w-16,48);
-  g.fillStyle='#8b93a3';for(let i=0;i<5;i++)g.fillRect(p.x+14+i*(p.w-28)/4,base-44,6,40);
-  g.fillStyle='#c84f3d';g.beginPath();g.moveTo(p.x+2,base-48);g.lineTo(cx,base-92);g.lineTo(p.x+p.w-2,base-48);g.closePath();g.fill();
-  g.fillStyle='#e8b93c';g.fillRect(cx-3,base-108,6,18);
- }else{ // tower / mall
-  const h=p.shape==='tower'?180:112,w=p.w*.72,x=cx-w/2,top=base-h;
-  const gr=g.createLinearGradient(x,top,x+w,base);gr.addColorStop(0,'#546f9e');gr.addColorStop(1,'#22365c');
-  g.fillStyle=gr;rr(g,x,top,w,h,8);g.fill();
-  g.fillStyle='rgba(255,214,120,.9)';
-  for(let r=0;r<Math.floor(h/22);r++)for(let cix=0;cix<4;cix++)if(seeded(p,r*13+cix)>.35)g.fillRect(x+8+cix*(w-14)/4,top+10+r*22,(w-14)/4-6,9);
-  g.strokeStyle='#f5c542';g.lineWidth=3;rr(g,x,top,w,h,8);g.stroke();
+ g.save();g.shadowColor='rgba(245,197,66,.35)';g.shadowBlur=14;
+ const poly=(pts,fill)=>{g.fillStyle=fill;g.beginPath();g.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(q=>g.lineTo(q[0],q[1]));g.closePath();g.fill()};
+ const wins=(x,y,w,h,cols,rows,col)=>{for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){if(seeded(p,r*17+c*3)>.3){g.fillStyle=col;g.fillRect(x+3+c*w/cols,y+3+r*h/rows,Math.max(2,w/cols-5),Math.max(2,h/rows-5))}}};
+ const grad=(x0,x1,c0,c1,c2)=>{const gr=g.createLinearGradient(x0,0,x1,0);gr.addColorStop(0,c0);gr.addColorStop(.55,c1);gr.addColorStop(1,c2);return gr};
+ if(p.shape==='t101'){ // 台北101：八節寶塔＋裙樓＋尖塔（原創繪製）
+  poly([[cx-p.w*.44,base],[cx-p.w*.38,base-26],[cx+p.w*.38,base-26],[cx+p.w*.44,base]],'#2c5a66');
+  wins(cx-p.w*.36,base-24,p.w*.72,20,6,1,'rgba(255,224,150,.9)');
+  let y=base-24;const w0=p.w*.56;
+  for(let i=0;i<8;i++){const hh=16,ww=w0*(1-i*.07),tw=ww*.8;
+   poly([[cx-ww/2,y],[cx-tw/2,y-hh],[cx,y-hh],[cx,y]],grad(cx-ww/2,cx,'#2f6b78','#5da89b','#5da89b'));
+   poly([[cx,y],[cx,y-hh],[cx+tw/2,y-hh],[cx+ww/2,y]],grad(cx,cx+ww/2,'#3d8577','#2a5f6e','#1e4a58'));
+   g.fillStyle='rgba(255,224,150,.95)';g.fillRect(cx-tw/2,y-hh,tw,2.5);
+   g.fillStyle='rgba(190,240,225,.5)';g.fillRect(cx-1,y-hh,2,hh);y-=hh}
+  poly([[cx-9,y],[cx,y-16],[cx+9,y]],'#69b7a8');
+  g.strokeStyle='#d8f4ea';g.lineWidth=3;g.beginPath();g.moveTo(cx,y-14);g.lineTo(cx,y-40);g.stroke();
+  g.fillStyle='#ffd968';g.beginPath();g.arc(cx,y-42,3,0,7);g.fill();
+ }else if(p.shape==='twist'){ // 陶朱隱園：雙螺旋扭轉＋陽台綠化
+  for(let i=0;i<16;i++){const y=base-i*10.5,off=Math.sin(i/15*Math.PI*1.15)*p.w*.16,w=p.w*.52;
+   poly([[cx-w/2+off,y],[cx-w/2+off+7,y-11],[cx+off,y-11],[cx+off,y]],i%2?'#5d84a0':'#7ba3b8');
+   poly([[cx+off,y],[cx+off,y-11],[cx+w/2+off-7,y-11],[cx+w/2+off,y]],i%2?'#41657f':'#557d97');
+   g.fillStyle='rgba(120,220,160,.85)';
+   for(let k=0;k<3;k++)g.beginPath(),g.arc(cx-w/2+off+8+k*w/3,y-3,2.6,0,7),g.fill();
+   g.fillStyle='rgba(255,224,160,.8)';g.fillRect(cx-w/2+off+5,y-8,w-10,2)}
+  poly([[cx-p.w*.3,base-168],[cx,base-182],[cx+p.w*.3,base-168],[cx,base-158]],'#7ba3b8');
+ }else if(p.name.includes('國父')){ // 國父紀念館：黃瓦飛簷＋紅柱＋石基
+  const w=p.w*.92,x=cx-w/2;
+  g.fillStyle='#cfc8b4';g.fillRect(x+4,base-16,w-8,16);
+  g.fillStyle='#e6dfca';g.fillRect(x+10,base-52,w-20,38);
+  g.fillStyle='#b8432f';for(let i=0;i<6;i++)g.fillRect(x+14+i*(w-28)/5,base-50,5,36);
+  wins(x+16,base-46,w-32,26,5,2,'rgba(90,70,40,.55)');
+  poly([[x-2,base-52],[cx,base-84],[x+w+2,base-52],[cx,base-64]],'#d9a441');
+  poly([[x+10,base-78],[cx,base-104],[x+w-10,base-78],[cx,base-88]],'#e8b93c');
+  g.fillStyle='#8a5a1e';g.fillRect(cx-2,base-116,4,14);
+  g.fillStyle='#ffd968';g.beginPath();g.arc(cx,base-118,3.5,0,7);g.fill();
+ }else if(p.name.includes('市政府')){ // 台北市政府：雙塔＋中央連橋
+  const w=p.w*.86,x=cx-w/2,tw=w*.36;
+  [x,x+w-tw].forEach(tx=>{
+   poly([[tx,base],[tx,base-132],[tx+tw,base-132],[tx+tw,base]],grad(tx,tx+tw,'#7d8ea6','#aebccf','#66788f'));
+   wins(tx+3,base-126,tw-6,118,3,9,'rgba(255,224,150,.85)');
+   g.fillStyle='#54677f';g.fillRect(tx-2,base-140,tw+4,9)});
+  g.fillStyle='#93a5ba';g.fillRect(x+tw,base-96,w-tw*2,34);
+  wins(x+tw+2,base-92,w-tw*2-4,26,3,2,'rgba(190,225,255,.9)');
+  g.fillStyle='#c8d4e4';g.fillRect(x+tw,base-44,w-tw*2,44);
+  g.fillStyle='#f5c542';g.font='900 12px sans-serif';g.textAlign='center';g.fillText('市政府',cx,base-24);
+ }else if(p.shape==='tower'){ // 南山廣場：合掌收分＋玻璃帷幕
+  const w=p.w*.78;
+  poly([[cx-w/2,base],[cx-w*.3,base-158],[cx,base-168],[cx,base]],grad(cx-w/2,cx,'#33506e','#5d84a8','#5d84a8'));
+  poly([[cx,base],[cx,base-168],[cx+w*.3,base-158],[cx+w/2,base]],grad(cx,cx+w/2,'#46698c','#2a425e','#1d3049'));
+  g.strokeStyle='rgba(190,225,255,.55)';g.lineWidth=1.6;
+  for(let i=-3;i<=3;i++){g.beginPath();g.moveTo(cx+i*w/7,base);g.lineTo(cx+i*w/11,base-160);g.stroke()}
+  wins(cx-w*.34,base-150,w*.68,140,5,11,'rgba(255,224,150,.75)');
+  g.fillStyle='#f5c542';g.fillRect(cx-w*.3,base-166,w*.6,4);
+ }else{ // 百貨/影城：A11、威秀、微風各異
+  const w=p.w*.9,x=cx-w/2,h=118,top=base-h;
+  const cine=p.name.includes('威秀'),breeze=p.name.includes('微風');
+  poly([[x,base],[x,top+14],[cx,top],[x+w,top+14],[x+w,base]],grad(x,x+w,cine?'#5a4a72':'#546f9e',breeze?'#8a7a4a':'#7d9cc4','#2a3c5e'));
+  wins(x+6,top+22,w-12,h-52,Math.max(3,Math.floor(w/22)),5,'rgba(255,224,150,.85)');
+  g.fillStyle=cine?'#c0392b':breeze?'#c9a227':'#e8eef7';rr(g,x+4,base-30,w-8,20,5);g.fill();
+  g.fillStyle=cine||breeze?'#fff':'#24365c';g.font='900 13px sans-serif';g.textAlign='center';
+  g.fillText(cine?'威秀影城':breeze?'微風信義':'新光三越 A11',cx,base-16);
+  if(cine){g.fillStyle='#ffd968';for(let i=0;i<7;i++)g.beginPath(),g.arc(x+12+i*(w-24)/6,base-34,2.4,0,7),g.fill()}
+  g.strokeStyle='rgba(245,197,66,.8)';g.lineWidth=2.4;rr(g,x,top+8,w,h-8,8);g.stroke();
  }
  g.restore();
  // 地標金色星標
@@ -223,7 +261,7 @@ function drawLabel(g,p,force){
  if(!force&&cam.scale<.5&&p.type!=='landmark')return;
  const price=p.listPrice||p.price;
  const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
- const sub=p.type==='landmark'?'地標':p.level>0?((bt?bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):'空地';
+ const sub=p.type==='landmark'?'地標・獎勵':p.level>0?((bt?bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):'空地';
  const owner=p.owner?('持有者：'+p.owner):'系統出售';
  const lines=[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),p.w<90?owner:sub+'・'+owner];
  drawInPlotLabel(g,p,lines,force);
@@ -256,7 +294,8 @@ function renderPanel(){
  const typeName=p.type==='landmark'?'地標':p.level>0?((bt?bt.icon+' '+bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):(p.mine?'已購空地（未開發）':'空地');
  const rent=p.rentPerDay||T4Engine.landRentPerDay(p,p.level,p.buildingType);
  let actions='',picker='';
- if(!p.owner)actions=panelBtn('buy','購買 '+(p.type==='landmark'?'地標 ':'空地 ')+fmt(price),'gold');
+ if(p.type==='landmark'&&!p.mine)actions='<span class="map-max">★ 地標暫不開放購買，之後作獎勵</span>';
+ else if(!p.owner)actions=panelBtn('buy','購買空地 '+fmt(price),'gold');
  else if(p.mine){
   if(p.type!=='landmark'&&p.level===0){
    picker='<div class="map-picker"><div class="map-picker-title">選擇建築類型（蓋房後開始收租）</div><div class="map-picker-row">'
@@ -271,7 +310,7 @@ function renderPanel(){
   }else if(p.type!=='landmark')actions+='<span class="map-max">★ Lv.5 滿級</span>';
   actions+=p.listPrice?panelBtn('unlist','取消掛牌'):panelBtn('list','掛牌出售');
  }else{
-  actions=p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold'):panelBtn('force','強制收購 '+fmt(p.price*2),'danger');
+  actions=p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold'):'<span class="map-max">未掛牌，不可購買</span>';
  }
  el.innerHTML=`<button type="button" class="map-panel-x" data-act="close">✕</button>
   <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}・信義區</span>
@@ -287,8 +326,6 @@ async function act(kind,btype){
  try{
   let d;
   if(kind==='buy')d=await api('/lands/buy',{plotId:sel.id});
-  else if(kind==='force'){if(!confirm('以 2 倍價 '+fmt(sel.price*2)+' 強制收購「'+sel.name+'」？'))return;
-   d=await api('/lands/buy',{plotId:sel.id,force:true})}
   else if(kind==='build'){
    const bt=T4Engine.LAND_BUILDINGS[btype||sel.buildingType];
    const cost=T4Engine.landBuildCost(sel,sel.level,btype||sel.buildingType);
@@ -303,7 +340,7 @@ async function act(kind,btype){
    d=await api('/lands/list',{plotId:sel.id,price});
   }
   applyData(d);
-  toast(kind==='buy'||kind==='force'?'🏠 已買下「'+sel.name+'」'+(sel.type==='landmark'?'':'，點地塊選擇建築蓋房'):kind==='build'?'🏗️ 建造完成 Lv.'+sel.level+(sel.level>=5?' ★MAX':'')+'，開始收租':kind==='list'?'已掛牌出售':'已取消掛牌');
+  toast(kind==='buy'?'🏠 已買下「'+sel.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+sel.level+(sel.level>=5?' ★MAX':'')+'，開始收租':kind==='list'?'已掛牌出售':'已取消掛牌');
  }catch(e){alert(e.message);loadMap()}
 }
 function bind(){
