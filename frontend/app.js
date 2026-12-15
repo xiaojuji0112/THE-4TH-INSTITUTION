@@ -42,7 +42,7 @@ function preloadStocks(){if(stockPreloading||!localStorage.getItem('t4-token'))r
  if(c&&Date.now()-c.t<7*864e5)return;stockPreloading=true;
  idle(async()=>{try{const d=await api('/stocks');if(d.stocks&&d.stocks.length>100){stockCache={t:Date.now(),list:d.stocks};try{localStorage.setItem('t4-stocks-v1',JSON.stringify(stockCache))}catch(e){}}}catch(e){}finally{stockPreloading=false}})}
 async function refreshHome(){
- preloadStocks();
+ preloadStocks();prefetchFutSeed();
  renderHome(cacheGet('home'));
  try{const me=await api("/me");cacheSet('home',me);startHeartbeat();renderHome(me);
   if(me.avatar&&typeof applyAvatar==='function'){localStorage.setItem('t4-avatar',me.avatar);applyAvatar(me.avatar)}
@@ -62,6 +62,45 @@ $('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$(
 /* ---- swing trade ---- */
 let S=null,view={count:60,end:null},cross=null,pendingFinish=null,settleReturning=false,pendingClose=null;
 const ENG=T4Engine; // 共用引擎：本機即時行情/交易，結算後端以同引擎重算驗證
+/* 期貨預發種子：主頁背景預取後端種子，進場本機立即開場可交易，背景 claim 同一種子建場，不鎖操作 */
+let futSeed=null,futSeedLoading=false;
+try{const fs=JSON.parse(localStorage.getItem('t4-fut-seed')||'null');if(fs&&fs.id&&Date.now()-fs.t<25*60e3)futSeed=fs}catch(e){}
+function saveFutSeed(){try{futSeed?localStorage.setItem('t4-fut-seed',JSON.stringify(futSeed)):localStorage.removeItem('t4-fut-seed')}catch(e){}}
+async function prefetchFutSeed(){if(futSeed&&Date.now()-futSeed.t<25*60e3)return futSeed;if(futSeedLoading||!localStorage.getItem('t4-token'))return null;futSeedLoading=true;
+ try{const d=await api('/session/seed',{mode:'futures'});futSeed={id:d.seedId,seed:d.seed,cash:d.cash,t:Date.now()-(d.ageSec||0)*1000};saveFutSeed();return futSeed}catch(e){return null}finally{futSeedLoading=false}}
+function syncFuturesStart(localS){
+ localS.syncing=true;
+ const p=(async()=>{
+  let lastErr=null;
+  for(let i=0;i<6;i++){
+   try{
+    if(pendingClose)await pendingClose;
+    const d=await api('/session/start',{mode:'futures',contract:localS.contract,seedId:localS.seedId});
+    if(d.seed!==localS.seed||!d.session||d.session.mode!=='futures'||d.session.contract!==localS.contract)throw Object.assign(new Error('已有進行中場次'),{mismatch:d});
+    const delta=(d.session.startEquity!=null?d.session.startEquity:d.cash)-localS.session.startEquity;
+    if(delta){localS.cash+=delta;localS.session.startEquity+=delta}
+    localS.session.id=d.session.id;localS.syncing=false;localS.pendingSync=false;localS.syncError=null;
+    if(futSeed&&futSeed.id===localS.seedId){futSeed=null;saveFutSeed()}
+    if(S===localS){syncLocal();if(!$('tradePage').classList.contains('hidden'))renderTrade()}
+    prefetchFutSeed();
+    return true;
+   }catch(e){
+    if(e.mismatch){localS.syncing=false;
+     if(S===localS){const d=e.mismatch;
+      if(d.session&&d.session.state==='SETTLED'&&d.result){S=d;showSettle(d.result)}
+      else{S=localFromView(d,storedLocal(d.session.id));show('tradePage');setPctQty(50);renderTrade();toast('已回到進行中的場次')}}
+     return false}
+    lastErr=e;
+    if(/過期|不存在/.test(e.message||''))break;
+    await new Promise(r=>setTimeout(r,[1000,2000,4000,8000,15000][i]||15000));
+   }
+  }
+  localS.syncing=false;localS.syncError=lastErr?lastErr.message:'同步失敗';
+  if(S===localS)toast('⚠️ 期貨場次同步失敗，結算前將自動重試');
+  return false;
+ })();
+ localS.syncPromise=p;return p;
+}
 function storedLocal(id){try{const s=JSON.parse(localStorage.getItem('t4-local-session')||'null');return s&&s.sessionId===id?s:null}catch(e){return null}}
 function localFromView(d,stored){
  const mode=d.session.mode||'swing',contract=d.session.contract||null;
@@ -74,7 +113,9 @@ function localFromView(d,stored){
 }
 function syncLocal(){const cur=S.allBars[S.idx];S.bars=S.allBars.slice(0,S.idx+1);S.price=cur.close;S.prevClose=cur.prevClose;S.event=cur.event;
  S.session.idx=S.idx;S.session.day=Math.max(0,S.idx-ENG.modeCfg(S.mode).warm+1);S.equity=ENG.equityOf(S,cur.close,S.mode,S.contract);
- clearTimeout(syncLocal._t);syncLocal._t=setTimeout(()=>{try{localStorage.setItem('t4-local-session',JSON.stringify({sessionId:S.session.id,idx:S.idx,cash:S.cash,qty:S.qty,avgCost:S.avgCost,trades:S.trades,previewSeen:S.previewSeen,loan:S.loan||0,shortCollateral:S.shortCollateral||0,shortProceeds:S.shortProceeds||0,marginOn:!!S.marginOn,tradeMode:S.tradeMode||'cash'}))}catch(e){}},250)}
+ clearTimeout(syncLocal._t);syncLocal._t=setTimeout(()=>{try{const rec={sessionId:S.session.id,idx:S.idx,cash:S.cash,qty:S.qty,avgCost:S.avgCost,trades:S.trades,previewSeen:S.previewSeen,loan:S.loan||0,shortCollateral:S.shortCollateral||0,shortProceeds:S.shortProceeds||0,marginOn:!!S.marginOn,tradeMode:S.tradeMode||'cash'};
+  if(S.session.id==='pending'&&S.seedId)Object.assign(rec,{seed:S.seed,seedId:S.seedId,mode:S.mode,contract:S.contract,stock:S.stock,startEquity:S.session.startEquity});
+  localStorage.setItem('t4-local-session',JSON.stringify(rec))}catch(e){}},250)}
 function achPreview(){
  const buys=S.trades.filter(t=>t.side==='buy').length,sells=S.trades.filter(t=>t.side==='sell');
  const ms=[['第一筆投資',buys>=1],['落袋為安',sells.length>=1],['第一筆獲利',sells.some(t=>t.pnl>0)],['獨立操盤',S.trades.length>=5],['小試身手',S.trades.length>=10]];
@@ -95,7 +136,7 @@ function renderTrade(){
  const b=cross!=null&&bars[cross]?bars[cross]:cur;
  $('tOhlc').textContent=(S.mode==='day'?`第 ${b.i+1} 根`:`第 ${Math.max(0,b.i-(ENG.modeCfg(S.mode).warm-1))} 日`)+` 開${b.open} 高${b.high} 低${b.low} 收${b.close}`;
  if(cur.event){$('tEvent').textContent="📰 "+cur.event;$('tEvent').classList.remove('hidden')}else $('tEvent').classList.add('hidden');
- $('aEquity').textContent=fmt(S.equity);$('aCash').textContent=fmt(S.mode==='futures'?S.equity:S.cash);
+ $('aEquity').textContent=fmt(S.equity);$('aCash').textContent=fmt(S.mode==='futures'?S.equity-ENG.FUTURES[S.contract].margin*Math.abs(S.qty):S.cash); // 期貨可用＝權益－已占用保證金
  $('aQty').textContent=S.qty?((S.mode==='futures'?(S.qty<0?'空單 ':'多單 '):(S.qty<0?'融券 ':''))+Math.abs(S.qty).toLocaleString()+" "+unit):"空手";
  const maint=ENG.maintenanceOf(S,cur.close,S.mode,S.contract);if($('aMaint')){$('aMaint').textContent=maint==null?'-':maint.toFixed(0)+'%';$('aMaint').className=maint!=null&&maint<130?'down':''}
  S.marginOn=S.tradeMode==='margin';
@@ -110,10 +151,7 @@ function renderTrade(){
  applyPct();
  const pat=detectPattern(bars);if($('tPattern'))$('tPattern').textContent='型態：'+pat.name+(pat.bias?'（'+pat.bias+'）':'');
  const pnl=S.qty?Math.round((cur.close-S.avgCost)*S.qty*(S.mode==='futures'?ENG.FUTURES[S.contract].point:1)):0;
- // 獲利比例以自有資金為分母、融資後完整倉位獲利為分子（融資2.5倍倉位，漲10%約+25%）
- const own=S.mode==='futures'?ENG.FUTURES[S.contract].margin*Math.abs(S.qty):S.qty>0?S.avgCost*S.qty-(S.loan||0):S.qty<0?(S.shortCollateral||0):0;
- const pnlPct=own>0?pnl/own*100:null;
- $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl)+(pnlPct!=null?' '+(pnlPct>=0?'+':'')+pnlPct.toFixed(1)+'%':'');$('aPnl').className=pnl>=0?"up":"down";
+ $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl);$('aPnl').className=pnl>=0?"up":"down"; // 未實現只顯示金額，不顯示報酬率%
  syncEstimate();fitAssetText();drawChart();
 }
 let fitCanvas=null;
@@ -192,7 +230,10 @@ function drawChart(){
   const y0=MY(0),y1=MY(v);x.fillRect(cx-Math.max(1,cw*0.3),Math.min(y0,y1),Math.max(2,cw*0.6),Math.max(1,Math.abs(y1-y0)))});
  line(mc.dif,"#f5c542",MY);line(mc.dea,"#38bdf8",MY);
  x.fillStyle="#aebbd6";x.fillText("MACD",4,macTop+11);
- if(S.qty&&S.avgCost>0){x.strokeStyle="#f5c542";x.setLineDash([5,4]);x.beginPath();x.moveTo(0,Y(S.avgCost));x.lineTo(W,Y(S.avgCost));x.stroke();x.setLineDash([])}
+ if(S.qty&&S.avgCost>0){const cy=Y(S.avgCost);x.strokeStyle="#f5c542";x.setLineDash([5,4]);x.beginPath();x.moveTo(0,cy);x.lineTo(W,cy);x.stroke();x.setLineDash([]);
+  const label='成本 '+S.avgCost.toLocaleString(undefined,{maximumFractionDigits:2});
+  x.font='bold 11px sans-serif';const tw=x.measureText(label).width+8,lx=Math.max(2,W-tw-2),ly=Math.min(priceH-4,Math.max(12,cy-4));
+  x.fillStyle='rgba(10,16,32,.88)';x.fillRect(lx,ly-11,tw,14);x.fillStyle='#f5c542';x.textAlign='left';x.fillText(label,lx+4,ly)}
  // 型態標籤（最後一根旁）
  const pat=detectPattern(bars.slice(0,end));
  x.fillStyle="#f5c542";x.font="bold 12px sans-serif";x.textAlign="right";
@@ -205,14 +246,14 @@ function baseQty(){if(!S)return 0;return S.qty!==0?Math.abs(S.qty):(S.tradeMode=
 function applyPct(){if(!S||!$('pctRange'))return;const pct=Number($('pctRange').value)||0;$('pctLabel').textContent=pct+'%';setQty(Math.floor(baseQty()*pct/100))}
 function maxQtyByCost(per,cost){if(!S||!(per>0)||!(S.cash>0))return 0;let q=Math.max(0,Math.floor(S.cash/per));while(q>0&&cost(q)>S.cash)q--;while(cost(q+1)<=S.cash)q++;return q}
 function maxBuyQty(){if(!S||!curPrice())return 0;
- if(S.mode==='futures')return Math.max(0,Math.floor(S.equity/ENG.FUTURES[S.contract].margin));
+ if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];return Math.max(0,Math.floor((S.equity-c.margin*Math.abs(S.qty))/c.margin))} // 可再下口數＝可用保證金/每口保證金
  const p=curPrice(),margin=!!S.marginOn;return maxQtyByCost(p*((margin?0.4:1)+ENG.FEE),q=>{const amt=Math.round(p*q),fee=Math.max(20,Math.round(amt*ENG.FEE));return amt-(margin?Math.round(amt*ENG.MARGIN_RATIO):0)+fee})}
 function maxShortQty(){if(!S||!curPrice())return 0;
- if(S.mode==='futures')return Math.max(0,Math.floor(S.equity/ENG.FUTURES[S.contract].margin));
+ if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];return Math.max(0,Math.floor((S.equity-c.margin*Math.abs(S.qty))/c.margin))}
  const p=curPrice();return maxQtyByCost(p*(ENG.SHORT_MARGIN+ENG.FEE+ENG.TAX),q=>{const amt=Math.round(p*q);return Math.round(amt*ENG.SHORT_MARGIN)+Math.max(20,Math.round(amt*ENG.FEE))+Math.round(amt*ENG.TAX)})}
 function syncEstimate(){
  if(!S)return;const q=Math.max(0,Math.floor(Number($('qtyInput').value)||0)),amt=Math.round(q*curPrice());
- if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];$('estimate').textContent=`保證金 ${fmt(c.margin)}/口・每點 ${c.point} 元・可下 ${maxBuyQty()} 口`;return}
+ if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];$('estimate').textContent=`保證金 ${fmt(c.margin)}/口・每點 ${c.point} 元`+(q?`・本單保證金 ${fmt(c.margin*q)}`:'')+`・${S.qty?'可再下':'可下'} ${maxBuyQty()} 口`+(S.syncing?'・背景同步中':'');return}
  $('estimate').textContent=(q?`預估 ${fmt(amt)}・`:'')+`可買 ${maxBuyQty().toLocaleString()} 股・可放空 ${maxShortQty().toLocaleString()} 股`+(S.mode==='day'?'・資買→券賣沖銷／券賣→資買回補':'');
 }
 function setPctQty(pct){if($('pctRange'))$('pctRange').value=pct;applyPct()}
@@ -229,9 +270,13 @@ async function startMode(mode,contract){
  let pick=null;const sc=loadStockCache();
  if(mode!=='futures'&&sc&&sc.list.length){const r=sc.list[Math.floor(Math.random()*sc.list.length)];pick={id:r[0],name:r[1],sector:r[2],basePrice:r[3],emerging:!!r[4]}}
  else if(mode==='futures'){const f=ENG.FUTURES[contract]||ENG.FUTURES.TMF;pick={id:contract||'TMF',name:f.name,sector:'期貨',basePrice:f.base,emerging:false}}
- if(pick){const cash=(cacheGet('home')||{}).cash||1000000,seed=(Math.random()*4294967296)>>>0;
+ const homeCache=cacheGet('home')||{};
+ const useSeed=mode==='futures'&&futSeed&&Date.now()-futSeed.t<25*60e3&&!homeCache.openSession;
+ if(mode==='futures'&&!useSeed)prefetchFutSeed();
+ if(pick){const cash=homeCache.cash||(useSeed&&futSeed.cash)||1000000,seed=useSeed?futSeed.seed:(Math.random()*4294967296)>>>0;
   S=localFromView({seed,local:true,cash,qty:0,avgCost:0,trades:[],stock:pick,
    session:{id:'pending',mode,contract:mode==='futures'?pick.id:null,idx:Math.max(0,ENG.modeCfg(mode).warm-1),day:mode==='day'?0:1,startEquity:cash,state:'PLAYING'}},null);
+  if(useSeed){S.seedId=futSeed.id;S.pendingSync=false;setPctQty(50);renderTrade();syncFuturesStart(S);return} // 本機立即交易，背景同步不鎖操作
   S.pendingSync=true;setPctQty(50);renderTrade();$('estimate').textContent='行情同步中…';
  }else{$('tName').textContent='載入行情中…';$('tOhlc').textContent='連線後端中';$('tPrice').textContent='-';$('tChg').textContent='-';$('estimate').textContent='載入中，請稍候…';preloadStocks()}
  try{if(pendingClose)await pendingClose;
@@ -245,7 +290,7 @@ async function startMode(mode,contract){
 }
 $('modeSwing').onclick=()=>startMode('swing');
 $('modeDay').onclick=()=>startMode('day');
-$('modeFut').onclick=()=>{const cash=(cacheGet('home')||{}).cash||0;
+$('modeFut').onclick=()=>{prefetchFutSeed();const cash=(cacheGet('home')||{}).cash||0;
  $('futList').innerHTML=Object.entries(ENG.FUTURES).map(([k,f])=>{const n=f.margin?Math.floor(cash/f.margin):0;
   return `<button type="button" class="fut-choice" data-contract="${k}"><strong>${f.name}</strong><span>保證金 ${fmt(f.margin)}/口・每點 ${f.point} 元・手續費 ${f.fee}/口</span><span class="fut-can">${n>0?'目前資產可下 '+n+' 口':'資產不足，無法下單'}</span></button>`}).join('');
  document.querySelectorAll('#futModal [data-contract]').forEach(b=>b.onclick=()=>{$('futModal').classList.add('hidden');startMode('futures',b.dataset.contract)});
@@ -261,7 +306,10 @@ function doTrade(side,qty,btn){
   S.trades.push({side,qty,bar_idx:S.idx,pnl:r.filled.pnl,margin});
   const label=S.mode==='futures'?{buy:'🔴 做多買進',sell:'🟢 平倉賣出',short:'🟢 做空賣出',cover:'🔴 回補'}[side]:S.mode==='day'?{buy:margin?'🔴 融資買進':'🔴 買進',sell:r.filled.margin?'🟢 融券賣出沖銷':'🟢 賣出',short:'🟢 融券賣出',cover:'🔴 融資買進回補'}[side]:{buy:margin?'🔴 融資買進':'🔴 買進',sell:S.loan>0||r.filled.margin?'🟢 融資賣出':'🟢 賣出',short:'🟢 融券賣出',cover:'🔴 融券回補'}[side];
   syncLocal();renderTrade();sfx[(side==='buy'||side==='cover')?'buy':'sell']();
-  toast(`${label} ${S.stock.name} ${qty.toLocaleString()} ${S.mode==='futures'?'口':'股'} @ ${r.filled.price}・${fmt(r.filled.amount)}`);
+  if(S.mode==='futures'){const c=ENG.FUTURES[S.contract],mg=fmt(c.margin*qty);
+   toast((side==='buy'||side==='short')?`${label} ${S.stock.name} ${qty.toLocaleString()} 口 @ ${r.filled.price}・保證金占用 ${mg}`
+    :`${label} ${S.stock.name} ${qty.toLocaleString()} 口 @ ${r.filled.price}・釋放保證金 ${mg}・損益 ${(r.filled.pnl>0?'+':'')+fmt(r.filled.pnl)}`)}
+  else toast(`${label} ${S.stock.name} ${qty.toLocaleString()} 股 @ ${r.filled.price}・${fmt(r.filled.amount)}`);
   checkMaint();
   achPreview();
  }catch(e){alert(e.message)}
@@ -299,13 +347,18 @@ $('finishBtn').onclick=()=>{if(!S)return;if(S.pendingSync)return toast('行情�
   bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null};
  showSettle(localResult);
  console.log('settle local display ms',Math.round(performance.now()-t0));
- const sid=S.session.id;settleReturning=false;
- const p=api("/session/finish",{sessionId:sid,finalIdx:S.idx,claimedFinalCash:rep.finalCash,
-  trades:S.trades.map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,margin:!!t.margin}))})
- .then(d=>{try{localStorage.removeItem('t4-local-session')}catch(e){}
+ const localS=S;settleReturning=false;
+ const p=(async()=>{
+  if(localS.syncPromise&&!(await localS.syncPromise)&&localS.seedId)await syncFuturesStart(localS);
+  const sid=localS.session.id;
+  if(!sid||sid==='pending')throw new Error('場次同步未完成，請稍後再結算');
+  const rep2=ENG.replaySession({base_price:localS.stock.basePrice,emerging:localS.stock.emerging?1:0},localS.seed,localS.session.startEquity,localS.trades,localS.idx,localS.mode,localS.contract);
+  const d=await api("/session/finish",{sessionId:sid,finalIdx:localS.idx,claimedFinalCash:rep2.finalCash,
+   trades:localS.trades.map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,margin:!!t.margin}))});
+  try{localStorage.removeItem('t4-local-session')}catch(e){}
   if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}
-  syncAll();return true})
- .catch(e=>{alert('結算驗證未通過：'+e.message);show('tradePage');return false});
+  syncAll();return true;
+ })().catch(e=>{alert('結算驗證未通過：'+e.message);show('tradePage');return false});
  pendingFinish=p;p.finally(()=>{if(pendingFinish===p)pendingFinish=null});};
 /* chart gestures: drag pan, pinch/wheel zoom, tap crosshair */
 (()=>{const cv=$('chart');let drag=null,pinch=0;
@@ -343,17 +396,25 @@ function showSettle(r){if(!r)return;
  show('settlePage');sfx.settle(r.profit>=0);syncAll();
 }
 $('settleHome').onclick=()=>{if(!S){show('homePage');return}
- const sid=S.session.id;settleReturning=true;
- try{localStorage.setItem('t4-pending-close',sid)}catch(e){}
+ const localS=S,sid=S.session.id;settleReturning=true;
+ if(sid&&sid!=='pending')try{localStorage.setItem('t4-pending-close',sid)}catch(e){}
  S=null;show('homePage');syncAll();
  pendingClose=(async()=>{try{
    if(pendingFinish&&!(await pendingFinish))return;
-   await api("/session/close",{sessionId:sid});
+   const sid2=localS.session.id;if(!sid2||sid2==='pending')return;
+   try{localStorage.setItem('t4-pending-close',sid2)}catch(e){}
+   await api("/session/close",{sessionId:sid2});
    try{localStorage.removeItem('t4-pending-close')}catch(e){}
    syncAll();
   }catch(e){/* 背景失敗保留 pending-close，下次進場前重試 */}})();
  pendingClose.finally(()=>{pendingClose=null;settleReturning=false})};
 async function restoreSession(){if(!localStorage.getItem('t4-token'))return;
+ try{const st=JSON.parse(localStorage.getItem('t4-local-session')||'null');
+  if(st&&st.sessionId==='pending'&&st.seedId&&st.mode==='futures'&&st.stock){
+   S=localFromView({seed:st.seed,cash:st.cash,qty:st.qty,avgCost:st.avgCost,trades:st.trades,stock:st.stock,
+    session:{id:'pending',mode:'futures',contract:st.contract,idx:st.idx,day:Math.max(1,st.idx-ENG.modeCfg('futures').warm+1),startEquity:st.startEquity,state:'PLAYING'}},st);
+   S.seedId=st.seedId;S.pendingSync=false;show('tradePage');applyPct();renderTrade();syncFuturesStart(S);return;
+  }}catch(e){}
  const pc=localStorage.getItem('t4-pending-close');
  if(pc){pendingClose=api("/session/close",{sessionId:pc}).then(()=>{try{localStorage.removeItem('t4-pending-close')}catch(e){}}).catch(()=>{});
   pendingClose.finally(()=>pendingClose=null);return}

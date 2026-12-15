@@ -40,6 +40,7 @@ async function ensureSessCols(env){
  if(!ucols.includes("avatar_frame"))await env.DB.prepare("ALTER TABLE users ADD COLUMN avatar_frame TEXT").run();
  if(!ucols.includes("card_bg"))await env.DB.prepare("ALTER TABLE users ADD COLUMN card_bg TEXT").run();
  if(!ucols.includes("custom_title"))await env.DB.prepare("ALTER TABLE users ADD COLUMN custom_title TEXT").run();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS seed_pool(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,mode TEXT NOT NULL,seed INTEGER NOT NULL,session_id TEXT,used_at TEXT,created_at TEXT NOT NULL)").run();
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_items(user_id TEXT NOT NULL,item_id TEXT NOT NULL,price INTEGER NOT NULL DEFAULT 0,acquired_at TEXT NOT NULL,PRIMARY KEY(user_id,item_id))").run();
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
  const rcols=(await env.DB.prepare("PRAGMA table_info(player_records)").all()).results.map(c=>c.name);
@@ -406,20 +407,39 @@ const FRAMES={gold:{name:"黃金頭像框",price:0,type:"frame"},diamond:{name:"
    const rows=(await env.DB.prepare("SELECT id,name,sector,base_price,emerging FROM stocks ORDER BY id").all()).results;
    return J({ok:true,count:rows.length,stocks:rows.map(r=>[r.id,r.name,r.sector,r.base_price,r.emerging?1:0])});
   }
+  if(p==="/session/seed"&&req.method==="POST"){
+   // 期貨預發種子：主頁背景預取，進場本機立即交易、背景 claim 同一種子建場（每人同時僅一顆未用種子，防挑種子）
+   if(body.mode!=="futures")return err("僅期貨場預發種子");
+   await env.DB.prepare("DELETE FROM seed_pool WHERE user_id=? AND mode='futures' AND used_at IS NULL AND created_at<=datetime('now','-30 minutes')").bind(user.id).run();
+   let row=await env.DB.prepare("SELECT *,CAST((julianday('now')-julianday(created_at))*86400 AS INTEGER) age_sec FROM seed_pool WHERE user_id=? AND mode='futures' AND used_at IS NULL ORDER BY created_at DESC").bind(user.id).first();
+   if(!row){const seed=crypto.getRandomValues(new Uint32Array(1))[0],sid2=crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO seed_pool(id,user_id,mode,seed,created_at) VALUES(?,?,'futures',?,datetime('now'))").bind(sid2,user.id,seed).run();
+    row={id:sid2,seed,age_sec:0};}
+   return J({ok:true,seedId:row.id,seed:row.seed,cash:user.cash,ageSec:row.age_sec||0,expiresIn:1800});
+  }
   if(p==="/session/start"&&req.method==="POST"){
+   const mode=["swing","day","futures"].includes(body.mode)?body.mode:"swing";
+   let seedRow=null;
+   if(mode==="futures"&&body.seedId){
+    seedRow=await env.DB.prepare("SELECT *,created_at<=datetime('now','-30 minutes') expired FROM seed_pool WHERE id=? AND user_id=? AND mode='futures'").bind(String(body.seedId),user.id).first();
+    if(!seedRow)return err("行情種子不存在",404);
+    if(seedRow.used_at&&seedRow.session_id){const prev=await env.DB.prepare("SELECT * FROM market_sessions WHERE id=? AND user_id=?").bind(seedRow.session_id,user.id).first();
+     if(prev)return J({ok:true,...await sessionView(env,prev),claimed:true})}
+    if(seedRow.expired)return err("行情種子已過期，請重新進場",410);
+   }
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
    if(cur)return J({ok:true,...await sessionView(env,cur),resumed:true});
-   const mode=["swing","day","futures"].includes(body.mode)?body.mode:"swing";
    let stock;
    if(mode==="futures"){const c=FUTURES[body.contract]||FUTURES.TMF;stock={id:body.contract&&FUTURES[body.contract]?body.contract:"TMF",name:c.name,base_price:c.base}}
    else if(body.stockId)stock=await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(String(body.stockId)).first();
    else stock=await env.DB.prepare("SELECT * FROM stocks ORDER BY RANDOM() LIMIT 1").first();
    if(!stock)return err("找不到股票",404);
-   const seed=crypto.getRandomValues(new Uint32Array(1))[0];
+   const seed=seedRow?seedRow.seed:crypto.getRandomValues(new Uint32Array(1))[0];
    const id=crypto.randomUUID();
    await env.DB.batch([
     env.DB.prepare("INSERT INTO market_sessions(id,user_id,mode,stock_id,seed,idx,start_equity,state,created_at) VALUES(?,?,?,?,?,?,?,'PLAYING',datetime('now'))").bind(id,user.id,mode,stock.id,seed,Math.max(0,modeCfg(mode).warm-1),user.cash),
-    env.DB.prepare("INSERT INTO positions(session_id,user_id,stock_id,qty,avg_cost) VALUES(?,?,?,0,0)").bind(id,user.id,stock.id)]);
+    env.DB.prepare("INSERT INTO positions(session_id,user_id,stock_id,qty,avg_cost) VALUES(?,?,?,0,0)").bind(id,user.id,stock.id),
+    ...(seedRow?[env.DB.prepare("UPDATE seed_pool SET used_at=datetime('now'),session_id=? WHERE id=? AND used_at IS NULL").bind(id,seedRow.id)]:[])]);
    // 新場輕量回應：前端本機生成行情，不必等 sessionView 多次查詢
    return J({ok:true,seed,local:true,cash:user.cash,qty:0,avgCost:0,trades:[],
     session:{id,mode,contract:mode==="futures"?stock.id:null,idx:Math.max(0,modeCfg(mode).warm-1),day:mode==="day"?0:1,totalDays:mode==="day"?54:mode==="futures"?60:120,status:"open",state:"PLAYING",startEquity:user.cash,remainingDays:mode==="day"?54:mode==="futures"?60:120},
