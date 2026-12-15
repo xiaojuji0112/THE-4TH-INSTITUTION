@@ -138,3 +138,8 @@ footer{font-size:11px}
  .homebox.expanded .announce{display:none}
  .estimate{font-size:12px}
 }
+
+.homebox .modes{flex:none;grid-template-rows:none}
+.modes button{min-height:76px;overflow:visible}
+.homebox{justify-content:flex-start}
+.bottomnav{margin-top:auto}
