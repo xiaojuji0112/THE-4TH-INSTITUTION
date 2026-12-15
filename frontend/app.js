@@ -167,3 +167,15 @@ function startHeartbeat(){beatPresence();if(hbTimer)return;hbTimer=setInterval((
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)beatPresence()});
 startHeartbeat();
 if(localStorage.getItem('t4-token')){refreshHome().then(restoreSession)}
+
+// 頭像（本機保存，後端尚無 avatar 欄位）
+const AVATARS=['👤','🧑','👨','👩','🧔','👱‍♀️','👱','🧑‍💼','👨‍💼','👩‍💼','🕵️','🦸','🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🦉','🐺','🦄'];
+function applyAvatar(v){['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(!el)return;if(v&&v.startsWith('data:')){el.innerHTML='<img alt="頭像" src="'+v+'">'}else{el.textContent=v||'👤'}})}
+function setAvatar(v){try{localStorage.setItem('t4-avatar',v)}catch(e){}applyAvatar(v)}
+applyAvatar(localStorage.getItem('t4-avatar'));
+$('avatarGrid').innerHTML=AVATARS.map(a=>'<button type="button" data-avatar="'+a+'">'+a+'</button>').join('');
+$('avatarGrid').onclick=e=>{const b=e.target.closest('[data-avatar]');if(!b)return;setAvatar(b.dataset.avatar);$('avatarModal').classList.add('hidden')};
+$('changeAvatar').onclick=()=>$('avatarModal').classList.remove('hidden');
+$('avatarClose').onclick=()=>$('avatarModal').classList.add('hidden');
+$('avatarModal').onclick=e=>{if(e.target.id==='avatarModal')$('avatarModal').classList.add('hidden')};
+$('avatarUpload').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const s=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=160;c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,160,160);setAvatar(c.toDataURL('image/jpeg',.85));$('avatarModal').classList.add('hidden');URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f);e.target.value=''};

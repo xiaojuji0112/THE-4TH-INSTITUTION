@@ -163,3 +163,12 @@ footer{font-size:11px}
 .announce{padding:9px 11px}
 
 #homePage .bottomnav{width:calc(100% + 32px);margin-left:-16px;margin-right:-16px;margin-bottom:-16px;border-radius:0 0 20px 20px;background:#0d1528}
+
+#pModal .pavatar{width:64px;height:64px;margin:0 auto 14px;border-radius:16px;background:#2a2118;display:grid;place-items:center;font-size:34px;overflow:hidden}
+#pModal .pavatar img,#homePage .avatar img{width:100%;height:100%;object-fit:cover;display:block}
+#homePage .avatar{overflow:hidden}
+#pModal .change-avatar{margin-top:16px;background:#16223f;border:1px solid #35508c;color:#7aa2ff}
+#avatarModal{z-index:60}
+#avatarModal .avatar-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+#avatarModal .avatar-grid button{padding:8px 0;font-size:24px;background:#16223f;border:1px solid #2b3d68;border-radius:10px}
+#avatarModal .upload-avatar{display:block;margin-top:16px;padding:13px;border-radius:12px;background:#2f6bff;color:#fff;text-align:center;font-size:16px;font-weight:700;cursor:pointer}
