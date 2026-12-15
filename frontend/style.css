@@ -24,3 +24,6 @@ footer{margin-top:auto}
 .motto{font-size:15px;line-height:1.6}
 button{padding:13px}
 .field{padding:12px}
+
+.box{flex:1;justify-content:space-between;padding:26px 20px}
+.logo{margin-top:2vh}
