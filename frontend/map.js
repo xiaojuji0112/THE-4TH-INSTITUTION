@@ -86,10 +86,10 @@ function drawPlot(g,p){
  if(p.type!=='landmark'&&p.level===0){drawEmpty(g,p)}
  else if(p.shape)drawLandmark(g,p);
  else drawBuilding(g,p);
- if(p.level>=5&&p.type!=='landmark'){const bx=p.x+p.w/2,by=p.y+p.h-14;
-  g.fillStyle='rgba(20,14,2,.92)';rr(g,bx-42,by-11,84,22,11);g.fill();
+ if(p.level>=5&&p.type!=='landmark'){const bw=Math.min(84,p.w-4),bx=p.x+p.w/2,by=p.y+p.h-11;
+  g.fillStyle='rgba(20,14,2,.92)';rr(g,bx-bw/2,by-9,bw,18,9);g.fill();
   g.strokeStyle='#f5c542';g.lineWidth=1.6;g.stroke();
-  g.fillStyle='#ffd968';g.font='900 13px sans-serif';g.textAlign='center';g.fillText('★ Lv.5 MAX',bx,by+5)}
+  g.fillStyle='#ffd968';g.font=`900 ${p.w<90?10:13}px sans-serif`;g.textAlign='center';g.fillText(p.w<90?'★MAX':'★ Lv.5 MAX',bx,by+4)}
  if(sel&&sel.id===p.id){g.strokeStyle='#f5c542';g.lineWidth=4/cam.scale;rr(g,p.x+2,p.y+2,p.w-4,p.h-4,8);g.stroke()}
  if(p.listPrice){g.fillStyle='#f5c542';g.beginPath();g.arc(p.x+p.w-3,p.y+3,9,0,7);g.fill();
   g.fillStyle='#1a1405';g.font='900 13px sans-serif';g.textAlign='center';g.fillText('售',p.x+p.w-3,p.y+8)}
@@ -108,10 +108,20 @@ function drawEmpty(g,p){
  g.fillText('空地',p.x+p.w/2,p.y+p.h/2+6)}
 }
 function spriteFor(p){return p.buildingType&&p.level>0?spriteImgs[p.buildingType+p.level]:null}
-/* 建物圖等比縮放封頂：寬不超出地塊、高最多超出地塊上方 28px，避免蓋住上方建築/標籤 */
+/* 已建造地塊標籤只佔上方小條（建築優先）：小格子 44px、大格子 62px，
+   房子完整顯示在標籤下方，不再被黑框蓋住；標籤未顯示（縮遠）時不預留 */
+function labelReserve(p){
+ if(p.type==='landmark'||p.level<=0)return 0;
+ if(cam.scale<.5&&!(sel&&sel.id===p.id))return 0;
+ return p.h<=110?44:62;
+}
+/* 建物圖等比縮放封頂：寬不超出地塊；標籤顯示時高不進入標籤區，
+   未顯示標籤時高最多超出地塊上方 28px，避免蓋住上方建築 */
 function spriteSize(p){
  const im=spriteFor(p);if(!im||!im.complete||!im.naturalWidth)return null;
- const scale=Math.min(p.w*.96/im.naturalWidth,(p.h+36)/im.naturalHeight);
+ const reserve=labelReserve(p);
+ const maxH=reserve?p.h-reserve+6:p.h+36;
+ const scale=Math.min(p.w*.96/im.naturalWidth,maxH/im.naturalHeight);
  return{w:im.naturalWidth*scale,h:im.naturalHeight*scale};
 }
 function landmarkKey(p){return p.shape==='t101'?'t101':p.shape==='twist'?'taozhu':p.name.includes('國父')?'memorial':p.name.includes('市政府')?'cityhall':p.shape==='tower'?'nanshan':p.name.includes('威秀')?'vieshow':p.name.includes('微風')?'breeze':'shinkong'}
@@ -141,7 +151,8 @@ function drawBuilding(g,p){
   if(p.mine)g.restore();
   return;
  }
- const h=34+p.level*3,inset=7,x=p.x+inset,y=p.y+inset,w=p.w-inset*2,dep=p.h-inset*2,top=y-h*.55,dx=h*.28;
+ const reserve=labelReserve(p);
+ const h=34+p.level*3,inset=7,x=p.x+inset,y=p.y+reserve+inset,w=p.w-inset*2,dep=Math.max(24,p.h-reserve-inset*2),top=reserve?y:y-h*.55,dx=h*.28,frontH=reserve?dep:dep+h*.55;
  const hue=(T4Engine.LAND_BUILDINGS[p.buildingType]||{}).hue??[212,222,196,262,18,44][p.id%6];
  // 投影
  g.fillStyle='rgba(0,0,0,.38)';rr(g,x+dx*.7,y+dep*.35,w,dep*.72,7);g.fill();
@@ -150,17 +161,17 @@ function drawBuilding(g,p){
  g.beginPath();g.moveTo(x+w,top);g.lineTo(x+w+dx,top+h*.28);g.lineTo(x+w+dx,y+dep+h*.28);g.lineTo(x+w,y+dep);g.closePath();g.fill();
  // 正面
  const fg=g.createLinearGradient(x,top,x,y+dep);fg.addColorStop(0,`hsl(${hue} 38% ${p.mine?38:30}%)`);fg.addColorStop(1,`hsl(${hue} 42% 17%)`);
- g.fillStyle=fg;g.fillRect(x,top,w,dep+h*.55);
+ g.fillStyle=fg;g.fillRect(x,top,w,frontH);
  // 屋頂（2.5D 厚度）
  const rg=g.createLinearGradient(x,top,x+w,top);rg.addColorStop(0,`hsl(${hue} 30% 52%)`);rg.addColorStop(1,`hsl(${hue} 34% 38%)`);
  g.fillStyle=rg;g.beginPath();g.moveTo(x,top);g.lineTo(x+dx,top-h*.28);g.lineTo(x+w+dx,top-h*.28);g.lineTo(x+w,top);g.closePath();g.fill();
  g.strokeStyle=p.mine?'#4ade80':p.owner?'rgba(122,162,255,.65)':'rgba(245,197,66,.55)';g.lineWidth=2;g.stroke();
  // 發光窗戶
- const cols=Math.max(2,Math.floor(w/17)),rows=Math.max(3,Math.floor((dep+h*.55)/19));
+ const cols=Math.max(2,Math.floor(w/17)),rows=Math.max(3,Math.floor(frontH/19));
  for(let r=0;r<rows;r++)for(let cix=0;cix<cols;cix++){
   const lit=seeded(p,r*31+cix*7)>(.62-p.level*.07);
   g.fillStyle=lit?'rgba(255,214,120,.92)':'rgba(150,190,235,.28)';
-  g.fillRect(x+6+cix*(w-10)/cols,top+7+r*(dep+h*.55-12)/rows,Math.max(4,(w-10)/cols-5),7);
+  g.fillRect(x+6+cix*(w-10)/cols,top+7+r*(frontH-12)/rows,Math.max(4,(w-10)/cols-5),7);
  }
 }
 function drawLandmark(g,p){
@@ -253,9 +264,9 @@ function drawLandmark(g,p){
 }
 /* 所有地塊標籤黑框只畫在地塊範圍內上方（空地/建築/地標一致），
    不再畫到建築上方壓住上方地塊的文字；文字依地塊寬換行、字級依地塊高縮小 */
-function drawInPlotLabel(g,p,lines,force){
- const maxW=p.w-8,maxH=p.h-8;
- let fs=force?16:15,wrapped=[],w=0,h=0;
+function drawInPlotLabel(g,p,lines,force,compact){
+ const maxW=p.w-8,maxH=compact?labelReserve(p)-4:p.h-8;
+ let fs=compact?(p.h<=110?12:14):force?16:15,wrapped=[],w=0,h=0;
  for(;fs>=8;fs--){
   g.font=`700 ${fs}px "Microsoft JhengHei",sans-serif`;
   wrapped=[];
@@ -267,8 +278,8 @@ function drawInPlotLabel(g,p,lines,force){
    }
    if(cur)wrapped.push({t:cur,li});
   });
-  w=Math.min(maxW,Math.max(...wrapped.map(o=>g.measureText(o.t).width))+16);
-  h=wrapped.length*(fs+3)+10;
+  w=Math.min(maxW,Math.max(...wrapped.map(o=>g.measureText(o.t).width))+(compact?10:16));
+  h=wrapped.length*(compact?fs+1:fs+3)+(compact?4:10);
   if(h<=maxH)break;
  }
  const x=p.x+(p.w-w)/2,y=p.y+4;
@@ -277,7 +288,7 @@ function drawInPlotLabel(g,p,lines,force){
  g.textAlign='center';
  wrapped.forEach((o,i)=>{g.fillStyle=o.li===0?'#fff':o.li===1?'#f5c542':'#aebbd6';
   g.font=`${o.li===0?800:600} ${o.li===0?fs:Math.max(8,fs-2)}px "Microsoft JhengHei",sans-serif`;
-  g.fillText(o.t,x+w/2,y+fs+3+i*(fs+3))});
+  g.fillText(o.t,x+w/2,y+fs+(compact?2:3)+i*(compact?fs+1:fs+3))});
 }
 function drawLabel(g,p,force){
  if(!force&&cam.scale<.5&&p.type!=='landmark')return;
@@ -285,6 +296,14 @@ function drawLabel(g,p,force){
  const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
  const sub=p.type==='landmark'?'地標・獎勵':p.level>0?((bt?bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):'空地';
  const owner=p.owner?('持有者：'+p.owner):'系統出售';
+ /* 已建造：標籤縮成上方小條讓房子完整露出。小格子三行短字（名稱／價格／持有者），
+    大格子三行但高度封頂；完整資訊點地塊在下方資訊卡看 */
+ if(p.type!=='landmark'&&p.level>0){
+  const lines=p.h<=110
+   ?[p.name,fmt(price)+(p.listPrice?'（售）':''),p.owner||'系統出售']
+   :[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),p.w<90?owner:sub+'・'+owner];
+  drawInPlotLabel(g,p,lines,force,true);return;
+ }
  const lines=[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),p.w<90?owner:sub+'・'+owner];
  drawInPlotLabel(g,p,lines,force);
 }
