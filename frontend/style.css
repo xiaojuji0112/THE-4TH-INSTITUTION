@@ -224,3 +224,7 @@ footer{font-size:11px}
 #homePage button:active,#tradePage button:active{transform:scale(.97)}
 #homePage button,#tradePage button{transition:transform .08s}
 #tradePage button:disabled{opacity:.55}
+#homePage .bv-av{width:40px;height:40px;flex:none;border-radius:11px;background:#2a2118;display:grid;place-items:center;font-size:22px;overflow:hidden}
+#homePage .bv-av img{width:100%;height:100%;object-fit:cover}
+#homePage .bv-tier{color:#7aa2ff;border:1px solid #35508c;border-radius:6px;font-size:11px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+#homePage .bv-title{color:#f5c542;border:1px solid #f5c542;border-radius:6px;font-size:11px;padding:1px 6px;margin-left:5px;white-space:nowrap}

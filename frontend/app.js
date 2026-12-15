@@ -18,7 +18,7 @@ async function refreshHome(){
  try{const c=JSON.parse(localStorage.getItem('t4-home-cache')||'null');if(c){$('homeName').textContent=c.name+'・菜鳥交易員';$('homeCash').textContent=fmt(c.cash);$('homeCash2').textContent=fmt(c.cash)}}catch(e){}
  try{const me=await api("/me");localStorage.setItem('t4-home-cache',JSON.stringify({name:me.name,cash:me.cash}));startHeartbeat();
   $('homeName').textContent=me.name+'・菜鳥交易員';
-  $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);
+  $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);if(me.avatar&&typeof applyAvatar==='function'){localStorage.setItem('t4-avatar',me.avatar);applyAvatar(me.avatar)}
   if(me.bestSwing!=null)$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
  }catch(e){}
 }
@@ -175,7 +175,7 @@ if(localStorage.getItem('t4-token')){refreshHome().then(restoreSession)}
 // 頭像（本機保存，後端尚無 avatar 欄位）
 const AVATARS=['👤','🧑','👨','👩','🧔','👱‍♀️','👱','🧑‍💼','👨‍💼','👩‍💼','🕵️','🦸','🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🦉','🐺','🦄'];
 function applyAvatar(v){['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(!el)return;if(v&&v.startsWith('data:')){el.innerHTML='<img alt="頭像" src="'+v+'">'}else{el.textContent=v||'👤'}})}
-function setAvatar(v){try{localStorage.setItem('t4-avatar',v)}catch(e){}applyAvatar(v)}
+function setAvatar(v){try{localStorage.setItem('t4-avatar',v)}catch(e){}applyAvatar(v);api('/avatar',{avatar:v}).catch(()=>{})}
 applyAvatar(localStorage.getItem('t4-avatar'));
 $('avatarGrid').innerHTML=AVATARS.map(a=>'<button type="button" data-avatar="'+a+'">'+a+'</button>').join('');
 $('avatarGrid').onclick=e=>{const b=e.target.closest('[data-avatar]');if(!b)return;setAvatar(b.dataset.avatar);$('avatarModal').classList.add('hidden')};
@@ -219,7 +219,8 @@ async function loadBoard(){
   $('bvList').innerHTML=d.rows.map(r=>{
    const val=bvType==='cash'?fmt(r.cash):(r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%');
    const sub=bvType==='cash'?('波段最佳 '+(r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+'・'+r.plays+' 場'):('資產 '+fmt(r.cash)+'・'+r.wins+' 勝 / '+r.plays+' 場');
-   return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-name">'+esc(r.name)+(r.me?'（你）':'')+'<small>'+sub+'</small></div><div class="bv-val">'+val+'</div></div>';
+   const av=r.avatar&&r.avatar.startsWith('data:')?'<img alt="" src="'+r.avatar+'">':esc(r.avatar||'👤');
+   return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av">'+av+'</div><div class="bv-name">'+esc(r.name)+(r.me?'（你）':'')+'<span class="bv-tier">'+esc(r.tier||'銅牌')+'</span><span class="bv-title">'+esc(r.title||'韭菜之星')+'</span><small>'+sub+'</small></div><div class="bv-val">'+val+'</div></div>';
   }).join('');
   try{localStorage.setItem(ck,$('bvList').innerHTML)}catch(e){}
  }catch(e){if(!cached)$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}

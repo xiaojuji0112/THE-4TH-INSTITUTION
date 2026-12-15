@@ -32,7 +32,7 @@ function genBars(stock,seed){
 async function auth(env,req){
  const t=(req.headers.get("Authorization")||"").replace("Bearer ","");if(!t)return null;
  const h=await sha(t);
- return await env.DB.prepare("SELECT u.id,u.name,a.cash,a.coins FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.token_hash=?").bind(h).first();
+ return await env.DB.prepare("SELECT u.id,u.name,u.avatar,a.cash,a.coins FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.token_hash=?").bind(h).first();
 }
 async function issueToken(env,userId){
  const token=crypto.randomUUID()+crypto.randomUUID();
@@ -60,6 +60,8 @@ async function ensureSessCols(env){
  for(const [n,t] of [["state","TEXT"],["result_json","TEXT"],["settled_at","TEXT"],["closed_at","TEXT"]])
   if(!cols.includes(n))await env.DB.prepare(`ALTER TABLE market_sessions ADD COLUMN ${n} ${t}`).run();
  await env.DB.prepare("UPDATE market_sessions SET state=CASE WHEN status='finished' THEN 'SETTLED' ELSE 'PLAYING' END WHERE state IS NULL").run();
+ const ucols=(await env.DB.prepare("PRAGMA table_info(users)").all()).results.map(c=>c.name);
+ if(!ucols.includes("avatar"))await env.DB.prepare("ALTER TABLE users ADD COLUMN avatar TEXT").run();
  sessColsReady=true;
 }
 const stateOf=s=>s.state||(s.status==="finished"?"SETTLED":"PLAYING");
@@ -161,22 +163,31 @@ export default{async fetch(req,env){
   if(p==="/me"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
-   return J({ok:true,name:user.name,cash:user.cash,coins:user.coins,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
+   return J({ok:true,name:user.name,avatar:user.avatar||null,cash:user.cash,coins:user.coins,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
+  if(p==="/avatar"&&req.method==="POST"){
+   const av=String(body.avatar||"");
+   if(!av||av.length>60000)return err("頭像資料過大或為空");
+   if(!av.startsWith("data:image/")&&av.length>8)return err("頭像格式不正確");
+   await env.DB.prepare("UPDATE users SET avatar=? WHERE id=?").bind(av,user.id).run();
+   return J({ok:true});
+  }
   if(p==="/leaderboard"&&req.method==="GET"){
    const type=url.searchParams.get("type")==="swing"?"swing":"cash";
    let rows;
    if(type==="swing"){
-    rows=(await env.DB.prepare("SELECT u.id,u.name,a.cash,r.best_return best,r.plays,r.wins FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='swing' WHERE r.plays>0 AND r.best_return IS NOT NULL ORDER BY r.best_return DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
+    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,a.cash,r.best_return best,r.plays,r.wins FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='swing' WHERE r.plays>0 AND r.best_return IS NOT NULL ORDER BY r.best_return DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
    }else{
-    rows=(await env.DB.prepare("SELECT u.id,u.name,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
+    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
    }
    const total=(await env.DB.prepare("SELECT COUNT(*) c FROM users").first()).c;
    const meRow=rows.findIndex(r=>r.id===user.id);
    let myRank=meRow>=0?meRow+1:null;
    if(myRank==null&&type==="cash")myRank=(await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>?").bind(user.cash).first()).c+1;
-   return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,cash:r.cash,best:r.best,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
+   const tierOf=c=>c>=5e11?"菁英":c>=5e10?"宗師":c>=5e9?"大師":c>=5e8?"鑽石":c>=1e8?"白金":c>=3e7?"金牌":c>=1e7?"銀牌":"銅牌";
+   const titleOf=r=>r.best>=1?"第四法人之神":r.best>=0.5?"傳奇操盤手":r.best>=0.3?"主升段狙擊手":r.best>=0.1?"波段獵手":r.wins>=10?"常勝法人":r.plays>=25?"市場倖存者":r.plays>=10?"股海老司機":r.cash>=1e8?"億級法人":r.cash>=1e7?"千萬法人":"韭菜之星";
+   return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,title:titleOf(r),tier:tierOf(r.cash),cash:r.cash,best:r.best,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
   }
   if(p==="/achievements"&&req.method==="GET"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
