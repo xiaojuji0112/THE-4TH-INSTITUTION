@@ -15,7 +15,7 @@ async function api(path,body){
  return d;
 }
 async function refreshHome(){
- try{const me=await api("/me");
+ try{const me=await api("/me");startHeartbeat();
   $('homeName').textContent=me.name+'・菜鳥交易員';
   $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);
   if(me.bestSwing!=null)$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
@@ -142,4 +142,8 @@ $('searchBtn').onclick=async()=>{const q=$('stockSearch').value.trim();if(!q)ret
  cv.addEventListener('touchend',()=>pinch=0);
  addEventListener('resize',()=>{if(S&&!$('tradePage').classList.contains('hidden'))drawChart()});
 })();
-if(localStorage.getItem('t4-token'))refreshHome();
+async function loadMarketStatus(){try{const d=await api("/market/status");$('msSessions').textContent=d.todaySessions;$('msOnline').textContent=d.online}catch(e){}}
+loadMarketStatus();
+let hbTimer=null;
+function startHeartbeat(){if(hbTimer||!localStorage.getItem('t4-token'))return;const beat=()=>api("/presence",{}).catch(()=>{});beat();hbTimer=setInterval(()=>{if(!document.hidden)beat()},60000)}
+if(localStorage.getItem('t4-token')){refreshHome();startHeartbeat()}

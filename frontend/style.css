@@ -101,3 +101,8 @@ footer{text-align:center;color:#8fa0c2;font-size:12px}
 .field{min-height:68px}
 #login,#guest{min-height:68px}
 footer{font-size:11px}
+
+.mstatus{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:nowrap;white-space:nowrap;font-size:12px;color:#8fa0c2;margin-bottom:8px;overflow:hidden}
+.mstatus b{color:#f5c542;font-weight:700}
+.mdot{width:8px;height:8px;border-radius:50%;background:#2ecc71;box-shadow:0 0 6px #2ecc71;flex:none}
+.msep{opacity:.5}

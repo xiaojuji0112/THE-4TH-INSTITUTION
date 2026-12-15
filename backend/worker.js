@@ -57,6 +57,12 @@ export default{async fetch(req,env){
  const url=new URL(req.url),p=url.pathname;
  try{
   if(p==="/health")return J({ok:true,service:"fourth-api"});
+  if(p==="/market/status"&&req.method==="GET"){
+   await env.DB.prepare("CREATE TABLE IF NOT EXISTS presence(user_id TEXT PRIMARY KEY,last_seen TEXT NOT NULL)").run();
+   const t=await env.DB.prepare("SELECT COUNT(*) c FROM market_sessions WHERE date(created_at,'+8 hours')=date('now','+8 hours')").first();
+   const o=await env.DB.prepare("SELECT COUNT(*) c FROM presence WHERE last_seen>datetime('now','-5 minutes')").first();
+   return J({ok:true,marketOpen:true,todaySessions:t.c,online:o.c});
+  }
   const body=req.method==="POST"?await req.json().catch(()=>({})): {};
   if(p==="/auth/register"&&req.method==="POST"){
    const name=String(body.name||"").trim().slice(0,12),code=String(body.code||"").trim().toUpperCase();
@@ -82,6 +88,12 @@ export default{async fetch(req,env){
    return J({ok:true,token:await issueToken(env,u.id),name:u.name,cash:u.cash});
   }
   const user=await auth(env,req);if(!user)return err("未登入",401);
+  if(p==="/presence"&&req.method==="POST"){
+   await env.DB.prepare("CREATE TABLE IF NOT EXISTS presence(user_id TEXT PRIMARY KEY,last_seen TEXT NOT NULL)").run();
+   await env.DB.prepare("INSERT INTO presence(user_id,last_seen) VALUES(?,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET last_seen=datetime('now')").bind(user.id).run();
+   const o=await env.DB.prepare("SELECT COUNT(*) c FROM presence WHERE last_seen>datetime('now','-5 minutes')").first();
+   return J({ok:true,online:o.c});
+  }
   if(p==="/me"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
    const open=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND status='open' ORDER BY created_at DESC").bind(user.id).first();

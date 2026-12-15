@@ -10,5 +10,7 @@ CREATE TABLE IF NOT EXISTS trades(id TEXT PRIMARY KEY,order_id TEXT NOT NULL,use
 CREATE TABLE IF NOT EXISTS asset_ledger(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,delta INTEGER NOT NULL,balance_after INTEGER NOT NULL,ref TEXT,created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON asset_ledger(user_id,created_at);
 CREATE TABLE IF NOT EXISTS player_records(user_id TEXT NOT NULL,mode TEXT NOT NULL,best_return REAL,plays INTEGER NOT NULL DEFAULT 0,wins INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,mode));
+CREATE TABLE IF NOT EXISTS presence(user_id TEXT PRIMARY KEY,last_seen TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_presence_seen ON presence(last_seen);
 CREATE TABLE IF NOT EXISTS market_events(id INTEGER PRIMARY KEY,name TEXT NOT NULL,impact REAL NOT NULL);
 INSERT OR IGNORE INTO game_modes VALUES('swing','{"bars":120,"warmup":45,"limit":0.10,"emergingLimit":0.50,"feeRate":0.001425,"taxRate":0.003,"marginRatio":0.6,"shortMargin":0.9,"marginMaintenance":1.3,"shortMaintenance":1.2,"liquidationLossCap":"ownFunds"}');
