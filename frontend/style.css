@@ -321,3 +321,12 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 /* 鈴鐺旁在線人數 v76 */
 #homePage .topicons{align-items:center}
 #homePage .online-count{display:inline-block;color:#c7d2ea;font-size:13px;letter-spacing:0;white-space:nowrap}
+
+#titleModal .title-card{text-align:center}
+#titleModal .title-hint{color:#9fb3d9;font-size:13px;margin:6px 0 14px}
+#titleModal #titleInput{width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid #2b3f66;background:#0b1428;color:#fff;font-size:17px;text-align:center;outline:none}
+#titleModal #titleInput:focus{border-color:#f5c542}
+#titleModal .title-price{color:#f5c542;margin:12px 0 0}
+#titleModal .title-err{color:#ff6b6b;font-size:13px;margin:8px 0 0}
+#titleModal .title-confirm{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:linear-gradient(180deg,#ffd75e,#e8a91c);color:#201600;font-size:16px;font-weight:700}
+#titleModal .title-confirm:disabled{opacity:.6}

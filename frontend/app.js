@@ -364,7 +364,7 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
 const FRAME_DEFS=[['gold','黃金頭像框','👑','稀有','華麗金框・紅寶石鳳凰盾'],['diamond','鑽石頭像框','💎','史詩','冰藍鑽石框・鳳凰盾'],['titanium','鈦金頭像框','⬛','史詩','鈦金銀灰框・鳳凰盾'],['king','王者頭像框','🔥','傳說','紫金王者框・鳳凰盾']];
 const BG_DEFS=[['bg_navy','深海金流','稀有','深海藍金流紋名片背景'],['bg_blackgold','暗夜金紋','史詩','暗夜黑金紋名片背景'],['bg_king','王者鎏金','傳說','王者紫金鎏金名片背景']];
 function applyBgVars(){if(window.T4_BGS){document.documentElement.style.setProperty('--t4-bg-navy','url('+window.T4_BGS.bg_navy+')');document.documentElement.style.setProperty('--t4-bg-blackgold','url('+window.T4_BGS.bg_blackgold+')');document.documentElement.style.setProperty('--t4-bg-king','url('+window.T4_BGS.bg_king+')')}}
-let assetsLoaded=false;function ensureAssets(){if(assetsLoaded)return;assetsLoaded=true;['frontend/frame-data.js?v=81','frontend/bg-data.js?v=81'].forEach(src=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>{applyBgVars();applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar();if(!$('shopView').classList.contains('hidden'))renderShop()};document.head.appendChild(sc)})}
+let assetsLoaded=false;function ensureAssets(){if(assetsLoaded)return;assetsLoaded=true;['frontend/frame-data.js?v=82','frontend/bg-data.js?v=82'].forEach(src=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>{applyBgVars();applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar();if(!$('shopView').classList.contains('hidden'))renderShop()};document.head.appendChild(sc)})}
 idle(ensureAssets);
 let shopState={items:[],equipped:null,equippedBg:null,customTitle:null,coins:0};
 function applyCardBg(bg){try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
@@ -402,16 +402,7 @@ $('shopGrid').onclick=async e=>{
  if(!b){const row=e.target.closest('[data-preview]');if(row){const [k,id]=row.dataset.preview.split(':');shopPreview(k,id)}return}
  b.disabled=true;
  try{
-  if(b.dataset.shop==='title'){
-   const title=(prompt('輸入自訂稱號（限 8 字）',shopState.customTitle||'')||'').trim();
-   if(!title){b.disabled=false;return}
-   if([...title].length>8){alert('稱號限 8 字');b.disabled=false;return}
-   const d=await api('/shop/buy',{itemId:'custom_title',title});
-   shopState.customTitle=d.customTitle;
-   if($('homeTitle'))$('homeTitle').textContent=d.customTitle;
-   if($('pTitle'))$('pTitle').textContent=d.customTitle;
-   syncBoardAvatar();
-  }
+  if(b.dataset.shop==='title'){b.disabled=false;openTitleModal();return}
   else if(b.dataset.shop==='buy'){const it=shopState.items.find(x=>x.id===b.dataset.id);if(it&&(shopState.coins||0)<it.price){alert('法人幣不足');b.disabled=false;return}
    const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString()}
   else if(b.dataset.shop==='equip'){const d=await api('/shop/equip',{itemId:b.dataset.id,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
@@ -420,6 +411,21 @@ $('shopGrid').onclick=async e=>{
  }catch(err){alert(err.message);b.disabled=false}};
 $('shopPvClose').onclick=()=>$('shopPv').classList.add('hidden');
 $('shopPv').onclick=e=>{if(e.target.id==='shopPv')$('shopPv').classList.add('hidden')};
+function openTitleModal(){$('titleInput').value=shopState.customTitle||'';$('titleErr').classList.add('hidden');$('titleConfirm').textContent=shopState.customTitle?'確認改名':'確認購買';$('titleModal').classList.remove('hidden');setTimeout(()=>$('titleInput').focus(),50)}
+$('titleClose').onclick=()=>$('titleModal').classList.add('hidden');
+$('titleModal').onclick=e=>{if(e.target.id==='titleModal')$('titleModal').classList.add('hidden')};
+$('titleInput').onkeydown=e=>{if(e.key==='Enter')$('titleConfirm').click()};
+$('titleConfirm').onclick=async()=>{const title=$('titleInput').value.trim();const err=$('titleErr');
+ if(!title){err.textContent='請輸入稱號';err.classList.remove('hidden');return}
+ if([...title].length>8){err.textContent='稱號限 8 字';err.classList.remove('hidden');return}
+ const btn=$('titleConfirm');btn.disabled=true;btn.textContent='處理中…';
+ try{const d=await api('/shop/buy',{itemId:'custom_title',title});
+  shopState.customTitle=d.customTitle;
+  if($('homeTitle'))$('homeTitle').textContent=d.customTitle;
+  if($('pTitle'))$('pTitle').textContent=d.customTitle;
+  $('titleModal').classList.add('hidden');syncBoardAvatar();await loadShop();
+ }catch(e2){err.textContent=e2.message||'購買失敗，請再試一次';err.classList.remove('hidden')}
+ finally{btn.disabled=false;btn.textContent=shopState.customTitle?'確認改名':'確認購買'}};
 applyCardBg(localStorage.getItem('t4-cardbg'));
 applyFrame(curFrame);
 /* 定期同步：每3分鐘/回前景/結算後（心跳計時器觸發），背景更新快取不閃爍 */
