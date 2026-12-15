@@ -210,8 +210,8 @@ function detectPattern(bars){
  if(c.open<b.low*0.999)return{name:'向下跳空',bias:'偏空'};
  if(up(a)&&up(b)&&up(c)&&b.close>a.close&&c.close>b.close)return{name:'紅三兵',bias:'偏多'};
  if(dn(a)&&dn(b)&&dn(c)&&b.close<a.close&&c.close<b.close)return{name:'黑三兵',bias:'偏空'};
- if(dn(a)&&Math.abs(b.close-b.open)<(b.high-b.low)*0.3&&up(c)&&c.close>(a.open+a.close)/2)return{name:'晨星',bias:'偏多'};
- if(up(a)&&Math.abs(b.close-b.open)<(b.high-b.low)*0.3&&dn(c)&&c.close<(a.open+a.close)/2)return{name:'夜星',bias:'偏空'};
+ if(dn(a)&&Math.abs(b.close-b.open)<(b.high-b.low)*0.3&&up(c)&&c.close>(a.open+a.close)/2&&(c.close-c.open)/c.open>0.015)return{name:'晨星',bias:'偏多'};
+ if(up(a)&&Math.abs(b.close-b.open)<(b.high-b.low)*0.3&&dn(c)&&c.close<(a.open+a.close)/2&&(c.open-c.close)/c.open>0.015)return{name:'夜星',bias:'偏空'};
  if(dn(b)&&up(c)&&c.close>b.open&&c.open<b.close)return{name:'多頭吞噬',bias:'偏多'};
  if(up(b)&&dn(c)&&c.close<b.open&&c.open>b.close)return{name:'空頭吞噬',bias:'偏空'};
  const lo20=Math.min(...bars.slice(-20).map(x=>x.low));
@@ -219,6 +219,25 @@ function detectPattern(bars){
  const hi20=Math.max(...bars.slice(-20).map(x=>x.high));
  if(c.high>=hi20*0.99&&dn(c))return{name:'高檔反轉',bias:'偏空'};
  return{name:up(c)?'紅K':'黑K',bias:up(c)?'偏多':'偏空'};
+}
+function patternAt(bars,i){ // 單根位置的型態標註（圖上文字用，只回傳顯著型態避免洗版）
+ if(i<2)return null;const a=bars[i-2],b=bars[i-1],c=bars[i],up=x=>x.close>x.open,dn=x=>x.close<x.open;
+ const body=Math.abs(c.close-c.open),range=c.high-c.low||1e-9,upper=c.high-Math.max(c.open,c.close),lower=Math.min(c.open,c.close)-c.low;
+ const lo10=Math.min(...bars.slice(Math.max(0,i-10),i).map(x=>x.low)),hi10=Math.max(...bars.slice(Math.max(0,i-10),i).map(x=>x.high));
+ if(lower>=body*2&&lower>=range*0.5&&upper<=Math.max(body,range*0.15)&&c.low<=lo10*1.02)return{name:'錘子線',bias:'偏多'};
+ if(upper>=body*2&&upper>=range*0.5&&lower<=Math.max(body,range*0.15)&&c.high>=hi10*0.98)return{name:'流星線',bias:'偏空'};
+ if(c.low<lo10&&c.close>lo10&&up(c))return{name:'破底翻',bias:'偏多'};
+ if(c.high>hi10&&c.close<hi10&&dn(c))return{name:'假突破',bias:'偏空'};
+ if(up(a)&&up(b)&&up(c)&&b.close>a.close&&c.close>b.close&&(c.close-a.open)/a.open>0.03)return{name:'紅三兵',bias:'偏多'};
+ if(dn(a)&&dn(b)&&dn(c)&&b.close<a.close&&c.close<b.close&&(a.open-c.close)/a.open>0.03)return{name:'黑三兵',bias:'偏空'};
+ if(dn(a)&&Math.abs(b.close-b.open)<(b.high-b.low)*0.3&&up(c)&&c.close>(a.open+a.close)/2&&(c.close-c.open)/c.open>0.015)return{name:'晨星',bias:'偏多'};
+ if(up(a)&&Math.abs(b.close-b.open)<(b.high-b.low)*0.3&&dn(c)&&c.close<(a.open+a.close)/2&&(c.open-c.close)/c.open>0.015)return{name:'夜星',bias:'偏空'};
+ if(dn(b)&&up(c)&&c.close>b.open&&c.open<b.close&&(c.close-c.open)/c.open>0.01)return{name:'多頭吞噬',bias:'偏多'};
+ if(up(b)&&dn(c)&&c.close<b.open&&c.open>b.close&&(c.open-c.close)/c.open>0.01)return{name:'空頭吞噬',bias:'偏空'};
+ if(c.open>b.high*1.005)return{name:'向上跳空',bias:'偏多'};
+ if(c.open<b.low*0.995)return{name:'向下跳空',bias:'偏空'};
+ if(body<=range*0.08&&range/c.close>0.025)return{name:'十字線',bias:up(c)?'偏多':'偏空'};
+ return null;
 }
 function maArr(bars,n,key){return bars.map((b,i)=>{if(i<n-1)return null;let s=0;for(let k=0;k<n;k++)s+=bars[i-k][key];return s/n})}
 function macdArr(bars){let e12=null,e26=null,sig=null;const dif=[],dea=[],hist=[];
@@ -231,7 +250,7 @@ function drawChart(){
  const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
  const bars=S.bars,end=view.end==null?bars.length:Math.min(view.end,bars.length);
  const start=Math.max(0,end-view.count),vis=bars.slice(start,end);if(!vis.length)return;
- const priceH=H*0.66,volTop=priceH+4,volH=H*0.15,macTop=volTop+volH+4,macH=H-macTop-2;
+ const priceH=H*0.83,volTop=priceH+3,volH=H*0.075,macTop=volTop+volH+3,macH=Math.max(18,H-macTop-2); // VOL/MACD 縮小一半，K線主圖放大
  let hi=-1e18,lo=1e18,vm=0;vis.forEach(b=>{hi=Math.max(hi,b.high);lo=Math.min(lo,b.low);vm=Math.max(vm,b.volume)});
  const pad=(hi-lo)*0.08||1;hi+=pad;lo-=pad;
  const cw=W/vis.length,Y=p=>priceH-(p-lo)/(hi-lo)*priceH;
@@ -247,9 +266,9 @@ function drawChart(){
   x.beginPath();x.moveTo(cx,Y(b.high));x.lineTo(cx,Y(b.low));x.stroke();
   const y1=Y(Math.max(b.open,b.close)),y2=Y(Math.min(b.open,b.close));
   x.fillRect(cx-Math.max(1,cw*0.32),y1,Math.max(2,cw*0.64),Math.max(1,y2-y1));
-  x.globalAlpha=.6;const vh=b.volume/vm*(volH-12);x.fillRect(cx-Math.max(1,cw*0.32),volTop+volH-vh,Math.max(2,cw*0.64),vh);x.globalAlpha=1});
+  x.globalAlpha=.6;const vh=b.volume/vm*Math.max(4,volH-10);x.fillRect(cx-Math.max(1,cw*0.32),volTop+volH-vh,Math.max(2,cw*0.64),vh);x.globalAlpha=1});
  // VOL + 量均線
- const vma5=maArr(bars,5,'volume'),vma10=maArr(bars,10,'volume'),VY=v=>volTop+volH-(v/vm)*(volH-12);
+ const vma5=maArr(bars,5,'volume'),vma10=maArr(bars,10,'volume'),VY=v=>volTop+volH-(v/vm)*Math.max(4,volH-10);
  line(vma5,"#f5c542",VY);line(vma10,"#38bdf8",VY);
  const cur=vis[vis.length-1];
  x.fillStyle="#aebbd6";x.font="11px sans-serif";
@@ -267,10 +286,24 @@ function drawChart(){
   const label='成本 '+(isUSDMode()?fmtUSD(S.avgCost):S.avgCost.toLocaleString(undefined,{maximumFractionDigits:2}));
   x.font='bold 11px sans-serif';const tw=x.measureText(label).width+8,lx=Math.max(2,W-tw-2),ly=Math.min(priceH-4,Math.max(12,cy-4));
   x.fillStyle='rgba(10,16,32,.88)';x.fillRect(lx,ly-11,tw,14);x.fillStyle='#f5c542';x.textAlign='left';x.fillText(label,lx+4,ly)}
- // 型態標籤（最後一根旁）
- const pat=detectPattern(bars.slice(0,end));
- x.fillStyle="#f5c542";x.font="bold 12px sans-serif";x.textAlign="right";
- x.fillText(pat.name,Math.min(W-4,(vis.length-1)*cw+cw/2+30),Math.max(14,Y(cur.high)-8));x.textAlign="left";
+ // 跳空缺口色塊（向上紅、向下綠，延伸至回補或最多16根）
+ vis.forEach((b,i)=>{if(start+i<1)return;const prev=bars[start+i-1];let y1,y2,col=null;
+  if(b.low>prev.high){y1=Y(b.low);y2=Y(prev.high);col='rgba(255,90,90,.16)'}
+  else if(b.high<prev.low){y1=Y(prev.low);y2=Y(b.high);col='rgba(46,204,113,.20)'}
+  if(!col||Math.abs(y2-y1)<2)return;let ext=16;
+  for(let k=i+1;k<Math.min(vis.length,i+17);k++){const nb=vis[k];if(b.low>prev.high&&nb.low<=prev.high){ext=k-i;break}if(b.high<prev.low&&nb.high>=prev.low){ext=k-i;break}}
+  x.fillStyle=col;x.fillRect(i*cw,Math.min(y1,y2),ext*cw,Math.abs(y2-y1))});
+ // 型態文字標註（破底翻/錘子線/紅三兵/夜星等，標在對應K線旁，間隔防重疊）
+ x.font="bold 11px sans-serif";let lastLabelX=-999;
+ vis.forEach((b,i)=>{const pat=patternAt(bars,start+i);if(!pat)return;const cx=i*cw+cw/2;
+  if(cx-lastLabelX<52&&i<vis.length-1)return;lastLabelX=cx;
+  const bull=pat.bias==='偏多';x.fillStyle=bull?'#f5c542':'#38bdf8';x.strokeStyle=x.fillStyle;x.textAlign='center';
+  const tw=x.measureText(pat.name).width,lx=Math.min(W-tw/2-2,Math.max(tw/2+2,cx));
+  let ly=bull?Y(b.low)+16:Y(b.high)-8;
+  if(ly>priceH-2)ly=Y(b.high)-8;if(ly<12)ly=Y(b.low)+16;ly=Math.min(priceH-2,Math.max(12,ly));
+  x.beginPath();x.moveTo(cx,bull?Y(b.low)+2:Y(b.high)-2);x.lineTo(cx,ly+(bull?-10:3));x.stroke();
+  x.fillText(pat.name,lx,ly)});
+ x.textAlign="left";
  if(cross!=null&&cross>=start&&cross<end){const cx=(cross-start)*cw+cw/2;x.strokeStyle="rgba(255,255,255,.5)";x.beginPath();x.moveTo(cx,0);x.lineTo(cx,H);x.stroke()}
 }
 function curPrice(){return S?S.price:0}
