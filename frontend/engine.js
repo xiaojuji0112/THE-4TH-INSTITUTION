@@ -76,6 +76,12 @@ function applyTrade(st0,side,qty,price,margin,mode,contract){
  if(!(price>0))throw new Error("價格異常");
  const st=normSt(st0),amount=Math.round(price*qty),fee=Math.max(20,Math.round(amount*FEE));
  let pnl=0,tax=0;
+ if(mode==="day"){ // 當沖信用沖銷：資買須券賣沖銷、券賣須資買回補，不可混倉
+  if(side==="buy"&&st.qty>0&&((st.loan>0)!==!!margin))throw new Error(st.loan>0?"融資持股不可混現股買進":"現股持股不可混融資買進");
+  if(side==="sell"&&st.loan>0&&!margin)throw new Error("當日融資買進須以融券賣出沖銷");
+  if(side==="sell"&&st.qty>0&&!st.loan&&margin)throw new Error("現股持股須以現股賣出");
+  if(side==="cover"&&!margin)throw new Error("當日融券賣出須以融資買進回補");
+ }
  if(side==="buy"){
   if(st.qty<0)throw new Error("有融券空單，請先回補");
   const loanAdd=margin?Math.round(amount*MARGIN_RATIO):0,self=amount-loanAdd+fee;
@@ -109,7 +115,7 @@ function checkLiquidation(st0,price,mode,contract){
  const line=mode==="futures"?25:120;
  if(m==null||m>=line||!st.qty)return{...st,liquidated:null,maintenance:m};
  const qty=Math.abs(st.qty),side=st.qty>0?"sell":"cover";
- const r=applyTrade(st,side,qty,price,false,mode,contract);
+ const r=applyTrade(st,side,qty,price,mode==="day"&&(side==="cover"||st.loan>0),mode,contract);
  if(r.cash<st.cash&&side==="sell")r.cash=st.cash; // 只賠自備款：平倉不再倒扣
  if(r.cash<0)r.cash=0;
  return{...r,liquidated:{...r.filled,forced:true},maintenance:m};
@@ -136,7 +142,7 @@ function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract){
  let forced=null;
  if(st.qty!==0){
   const side=st.qty>0?"sell":"cover";
-  const r=applyTrade(st,side,Math.abs(st.qty),bars[finalIdx].close,false,mode,contract);
+  const r=applyTrade(st,side,Math.abs(st.qty),bars[finalIdx].close,mode==="day"&&(side==="cover"||st.loan>0),mode,contract);
   st=normSt(r);forced={...r.filled,bar_idx:finalIdx};filled.push(forced);
  }
  return {finalCash:Math.max(0,st.cash),filled,forced};
