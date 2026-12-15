@@ -32,6 +32,8 @@ function renderHome(me){if(!me)return;
  if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();
  if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();
  if($('shopCoins'))$('shopCoins').textContent=(me.coins||0).toLocaleString();
+ if($('homeLv')&&me.level)$('homeLv').textContent='LV.'+me.level+' 經驗值 '+(me.xpInLevel||0)+' / '+(me.xpNeed||60);
+ if($('homeExpBar')&&me.xpNeed)$('homeExpBar').style.width=Math.min(100,(me.xpInLevel||0)/me.xpNeed*100)+'%';
  if(me.selectedTitle){if($('pTitle'))$('pTitle').textContent=me.selectedTitle;if($('homeTitle'))$('homeTitle').textContent=me.selectedTitle}
  if($('pTier'))$('pTier').textContent=tierOf(me.challenge);
  const tp=me.todayPnl||0,cr=me.cumReturn!=null?me.cumReturn:(me.cash-1000000)/1000000;
@@ -405,7 +407,7 @@ $('finishBtn').onclick=()=>{if(!S)return;if(S.pendingSync)return toast('行情�
  const localResult={playerName:localStorage.getItem('t4-name')||'',initialCash:S.session.startEquity,finalCash:rep.finalCash,
   profit:rep.finalCash-S.session.startEquity,returnRate:(rep.finalCash-S.session.startEquity)/S.session.startEquity,
   tradeCount:rep.filled.length,wins,losses,winRate:closes.length?wins/closes.length:null,
-  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null};
+  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,reward:(()=>{const bars=Math.max(0,S.idx-(ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
  showSettle(localResult);
  const localS=S;settleReturning=false;
  const p=(async()=>{
@@ -449,7 +451,7 @@ function showSettle(r){if(!r)return;
   cell("交易次數",r.tradeCount+" 次")+cell("勝率",r.winRate==null?"-":(r.winRate*100).toFixed(0)+"%")+
   cell("獲利次數",r.wins+" 次","up")+cell("虧損次數",r.losses+" 次","down")+
   cell("最佳單筆",r.bestTrade==null?"-":(r.bestTrade>0?"+":"")+fmt(r.bestTrade),"up")+
-  cell("最差單筆",r.worstTrade==null?"-":fmt(r.worstTrade),"down");
+  cell("最差單筆",r.worstTrade==null?"-":fmt(r.worstTrade),"down")+(r.reward?cell("法人幣獎勵","🪙 +"+r.reward.coins+" 幣","gold")+cell("經驗獎勵","⭐ +"+r.reward.xp+" 經驗","gold"):"");
 
  const mottos=['我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。'];
  $('stMotto').textContent='「'+mottos[Math.floor(Math.random()*mottos.length)]+'」';
