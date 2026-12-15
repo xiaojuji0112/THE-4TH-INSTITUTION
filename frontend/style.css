@@ -172,3 +172,15 @@ footer{font-size:11px}
 #avatarModal .avatar-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 #avatarModal .avatar-grid button{padding:8px 0;font-size:24px;background:#16223f;border:1px solid #2b3d68;border-radius:10px}
 #avatarModal .upload-avatar{display:block;margin-top:16px;padding:13px;border-radius:12px;background:#2f6bff;color:#fff;text-align:center;font-size:16px;font-weight:700;cursor:pointer}
+
+#homePage .topicons{display:flex;gap:4px}
+#homePage .topicons button{width:auto;padding:4px 6px;background:none;border:0;font-size:22px}
+#newsModal .news-list{margin:0;padding-left:20px;line-height:1.9;color:#c7d2ea;font-size:14px;text-align:left}
+#setModal .set-row{display:flex;justify-content:space-between;align-items:center;padding:12px 2px;border-bottom:1px solid #26365e;font-size:15px}
+#setModal .set-row input{width:22px;height:22px;accent-color:#f5c542}
+#setModal .set-code{display:flex;align-items:center;gap:10px;padding:14px 2px;font-size:14px;color:#aebbd6}
+#setModal .set-code b{color:#7aa2ff;letter-spacing:2px;flex:1;text-align:left}
+#setModal .set-code button{width:auto;padding:7px 14px;font-size:13px;background:#16223f;border:1px solid #35508c;color:#7aa2ff;border-radius:8px}
+#setModal textarea{width:100%;min-height:76px;resize:none;background:#0d1528;border:1px solid #2b3d68;border-radius:10px;color:#fff;padding:10px;font-family:inherit;font-size:14px}
+#setModal .set-send{margin-top:10px;background:#2f6bff;border:0;color:#fff}
+#setModal .set-logout{margin-top:10px;background:transparent;border:1px solid #7a2b3a;color:#ff7a8a}

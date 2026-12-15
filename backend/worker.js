@@ -127,6 +127,13 @@ export default{async fetch(req,env){
    }
    return J({ok:true,online:await onlineCount(env)});
   }
+  if(p==="/feedback"&&req.method==="POST"){
+   const u=await auth(env,req);if(!u)return err("未登入",401);
+   const text=String(body.text||"").trim().slice(0,500);if(!text)return err("請輸入反饋內容");
+   await env.DB.prepare("CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL)").run();
+   await env.DB.prepare("INSERT INTO feedback(id,user_id,name,text,created_at) VALUES(?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),u.id,u.name,text).run();
+   return J({ok:true});
+  }
   if(p==="/auth/register"&&req.method==="POST"){
    const name=String(body.name||"").trim().slice(0,12),code=String(body.code||"").trim().toUpperCase();
    if(!name||code.length<8)return err("名字與備用碼必填");

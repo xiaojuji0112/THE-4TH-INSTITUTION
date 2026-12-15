@@ -179,3 +179,13 @@ $('changeAvatar').onclick=()=>$('avatarModal').classList.remove('hidden');
 $('avatarClose').onclick=()=>$('avatarModal').classList.add('hidden');
 $('avatarModal').onclick=e=>{if(e.target.id==='avatarModal')$('avatarModal').classList.add('hidden')};
 $('avatarUpload').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const s=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=160;c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,160,160);setAvatar(c.toDataURL('image/jpeg',.85));$('avatarModal').classList.add('hidden');URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f);e.target.value=''};
+
+// 公告與設定彈窗
+const bindModal=(openId,modalId,closeId,onOpen)=>{$(openId).onclick=()=>{if(onOpen)onOpen();$(modalId).classList.remove('hidden')};$(closeId).onclick=()=>$(modalId).classList.add('hidden');$(modalId).onclick=e=>{if(e.target.id===modalId)$(modalId).classList.add('hidden')}};
+bindModal('bellBtn','newsModal','newsClose');
+bindModal('gearBtn','setModal','setClose',()=>{$('setBackup').textContent=localStorage.getItem('t4-backup')||'----';$('setMusic').checked=localStorage.getItem('t4-music')!=='0';$('setSound').checked=localStorage.getItem('t4-sound')!=='0'});
+$('setMusic').onchange=e=>localStorage.setItem('t4-music',e.target.checked?'1':'0');
+$('setSound').onchange=e=>localStorage.setItem('t4-sound',e.target.checked?'1':'0');
+$('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBackup').textContent);$('setCopy').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('setBackup').textContent)}};
+$('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
+$('logoutBtn').onclick=()=>{localStorage.removeItem('t4-token');$('setModal').classList.add('hidden');show('loginPage')};

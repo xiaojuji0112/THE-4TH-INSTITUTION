@@ -14,3 +14,4 @@ CREATE TABLE IF NOT EXISTS presence(identity TEXT PRIMARY KEY,user_id TEXT,visit
 CREATE INDEX IF NOT EXISTS idx_presence_seen ON presence(last_seen);
 CREATE TABLE IF NOT EXISTS market_events(id INTEGER PRIMARY KEY,name TEXT NOT NULL,impact REAL NOT NULL);
 INSERT OR IGNORE INTO game_modes VALUES('swing','{"bars":120,"warmup":45,"limit":0.10,"emergingLimit":0.50,"feeRate":0.001425,"taxRate":0.003,"marginRatio":0.6,"shortMargin":0.9,"marginMaintenance":1.3,"shortMaintenance":1.2,"liquidationLossCap":"ownFunds"}');
+CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL);
