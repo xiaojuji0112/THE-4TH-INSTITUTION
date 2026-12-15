@@ -425,3 +425,11 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #chalModal .chal-next-tier{color:#dbe6ff}
 #chalModal .chal-ladder{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 #chalModal .chal-ladder-arrow{color:#f5c542;font-weight:900}
+
+/* bankrupt reset modal v121 */
+#bankruptModal .bankrupt-card{text-align:center}
+#bankruptModal .bankrupt-icon{font-size:44px;line-height:1;margin:4px 0 10px}
+#bankruptModal .bankrupt-text{color:#c7d2e8;line-height:1.7;margin:0 0 14px}
+#bankruptModal .bankrupt-text b{color:#f5c542}
+#bankruptModal .bankrupt-motto{color:#f5c542;font-weight:700;line-height:1.7;margin:0 0 18px}
+#bankruptModal .primary{width:100%}

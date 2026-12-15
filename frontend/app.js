@@ -53,7 +53,7 @@ function preloadStocks(){if(stockPreloading||!localStorage.getItem('t4-token'))r
 async function refreshHome(){
  preloadStocks();prefetchFutSeed();
  renderHome(cacheGet('home'));
- try{const me=await api("/me");cacheSet('home',me);startHeartbeat();renderHome(me);
+ try{const me=await api("/me");cacheSet('home',me);startHeartbeat();renderHome(me);if(me.bankruptReset)queueBankrupt();
   if(me.avatar&&typeof applyAvatar==='function'){localStorage.setItem('t4-avatar',me.avatar);applyAvatar(me.avatar)}
  }catch(e){}
 }
@@ -69,7 +69,13 @@ $('confirmCode').onclick=async()=>{const n=$('playerName').value.trim();if(!n){a
 $('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$('pModal').classList.remove('hidden');refreshHome();loadRecords('pRecords')};$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
 
 /* ---- swing trade ---- */
-let S=null,view={count:60,end:null},cross=null,pendingFinish=null,settleReturning=false,pendingClose=null;
+let S=null,view={count:60,end:null},cross=null,pendingFinish=null,settleReturning=false,pendingClose=null,pendingBankrupt=false;
+const BANKRUPT_MOTTOS=['失敗並不可怕，可怕的是沒有學到經驗。','我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','跌倒不可怕，爬不起來才可怕。','本金可以重來，經驗不能白費。','市場永遠都在，機會永遠都有。','留得青山在，不怕沒柴燒。'];
+function queueBankrupt(){pendingBankrupt=true;try{localStorage.setItem('t4-bankrupt-pending','1')}catch(e){}maybeShowBankrupt()}
+function maybeShowBankrupt(){if(!pendingBankrupt&&localStorage.getItem('t4-bankrupt-pending')!=='1')return;if($('homePage').classList.contains('hidden'))return;pendingBankrupt=false;try{localStorage.removeItem('t4-bankrupt-pending')}catch(e){}$('bankruptMotto').textContent='「'+BANKRUPT_MOTTOS[Math.floor(Math.random()*BANKRUPT_MOTTOS.length)]+'」';$('bankruptModal').classList.remove('hidden')}
+$('bankruptClose').onclick=()=>$('bankruptModal').classList.add('hidden');
+$('bankruptOk').onclick=()=>$('bankruptModal').classList.add('hidden');
+$('bankruptModal').onclick=e=>{if(e.target.id==='bankruptModal')$('bankruptModal').classList.add('hidden')};
 const ENG=T4Engine; // 共用引擎：本機即時行情/交易，結算後端以同引擎重算驗證
 /* 期貨預發種子：主頁背景預取後端種子，進場本機立即開場可交易，背景 claim 同一種子建場，不鎖操作 */
 let futSeed=null,futSeedLoading=false;
@@ -407,8 +413,8 @@ $('finishBtn').onclick=()=>{if(!S)return;if(S.pendingSync)return toast('行情�
  const localResult={playerName:localStorage.getItem('t4-name')||'',initialCash:S.session.startEquity,finalCash:rep.finalCash,
   profit:rep.finalCash-S.session.startEquity,returnRate:(rep.finalCash-S.session.startEquity)/S.session.startEquity,
   tradeCount:rep.filled.length,wins,losses,winRate:closes.length?wins/closes.length:null,
-  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,reward:(()=>{const bars=Math.max(0,S.idx-(ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
- showSettle(localResult);
+  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,bankruptReset:S.mode!=='challenge'&&rep.finalCash<=0,resetCash:1000000,reward:(()=>{const bars=Math.max(0,S.idx-(ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
+ S.result=localResult;showSettle(localResult);
  const localS=S;settleReturning=false;
  const p=(async()=>{
   if(localS.syncPromise&&!(await localS.syncPromise)&&localS.seedId)await syncFuturesStart(localS);
@@ -418,7 +424,7 @@ $('finishBtn').onclick=()=>{if(!S)return;if(S.pendingSync)return toast('行情�
   const d=await api("/session/finish",{sessionId:sid,finalIdx:localS.idx,claimedFinalCash:rep2.finalCash,
    trades:localS.trades.map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,margin:!!t.margin,lev:t.lev}))});
   try{localStorage.removeItem('t4-local-session')}catch(e){}
-  if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}
+  if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}if(d.result&&d.result.bankruptReset)queueBankrupt();
   syncAll();return true;
  })().catch(e=>{alert('結算驗證未通過：'+e.message);show('tradePage');return false});
  pendingFinish=p;p.finally(()=>{if(pendingFinish===p)pendingFinish=null});};
@@ -447,7 +453,7 @@ function showSettle(r){if(!r)return;
  $('stRate').textContent="報酬率 "+(r.returnRate>=0?"+":"")+(r.returnRate*100).toFixed(2)+"%";$('stRate').className=cls;
  const cell=(k,v,c)=>`<div><span>${k}</span><b class="${c||''}">${v}</b></div>`;
  $('stGrid').innerHTML=
-  cell("本場初始資金",fmt(r.initialCash))+cell("最終總資產",fmt(r.finalCash),"gold")+
+  cell("本場初始資金",fmt(r.initialCash))+cell("最終總資產",fmt(r.finalCash),"gold")+(r.bankruptReset?cell("資產重置","100 萬","gold")+cell("重新開始","🌱","gold"):"")+
   cell("交易次數",r.tradeCount+" 次")+cell("勝率",r.winRate==null?"-":(r.winRate*100).toFixed(0)+"%")+
   cell("獲利次數",r.wins+" 次","up")+cell("虧損次數",r.losses+" 次","down")+
   cell("最佳單筆",r.bestTrade==null?"-":(r.bestTrade>0?"+":"")+fmt(r.bestTrade),"up")+
@@ -457,10 +463,10 @@ function showSettle(r){if(!r)return;
  $('stMotto').textContent='「'+mottos[Math.floor(Math.random()*mottos.length)]+'」';
  show('settlePage');sfx.settle(r.profit>=0);syncAll();
 }
-$('settleHome').onclick=()=>{if(!S){show('homePage');return}
+$('settleHome').onclick=()=>{if(!S){show('homePage');maybeShowBankrupt();return}
  const localS=S,sid=S.session.id;settleReturning=true;
  if(sid&&sid!=='pending')try{localStorage.setItem('t4-pending-close',sid)}catch(e){}
- S=null;show('homePage');syncAll();
+ const wasBankrupt=localS.mode!=='challenge'&&localS.result&&localS.result.bankruptReset;S=null;show('homePage');if(wasBankrupt)queueBankrupt();else maybeShowBankrupt();syncAll();
  pendingClose=(async()=>{try{
    if(pendingFinish&&!(await pendingFinish))return;
    const sid2=localS.session.id;if(!sid2||sid2==='pending')return;

@@ -65,7 +65,7 @@ const chalTierOf=(w,level)=>{w=Math.max(0,Math.floor(w||0));const lv=Math.max(0,
 const modeStockOf=s=>FUTURES[s.stock_id]?{id:s.stock_id,name:FUTURES[s.stock_id].name,sector:"期貨",base_price:FUTURES[s.stock_id].base,emerging:0}:modeStock(s.mode,s.stock_id); // 美股/虛擬幣清單在共用引擎，base_price 已換台幣（匯率33）
 const settleReward=(mode,idx,ret)=>{const bars=Math.max(0,idx-(modeCfg(mode).warm-1));return{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}};
 const xpInfo=xp=>{xp=Math.max(0,Math.floor(xp||0));const level=1+Math.floor(Math.sqrt(xp/60));const cur=60*(level-1)*(level-1),next=60*level*level;return{xp,level,xpInLevel:xp-cur,xpNeed:next-cur}};
-async function buildResult(env,s,finalCash,reward){
+async function buildResult(env,s,finalCash,reward,extra){
  const trades=(await env.DB.prepare("SELECT side,pnl FROM trades WHERE session_id=?").bind(s.id).all()).results;
  const sells=trades.filter(t=>t.side==="sell"||t.side==="cover");
  const wins=sells.filter(t=>t.pnl>0).length,losses=sells.filter(t=>t.pnl<0).length;
@@ -78,7 +78,7 @@ async function buildResult(env,s,finalCash,reward){
   tradeCount:trades.length,sellCount:sells.length,wins,losses,
   winRate:sells.length?wins/sells.length:null,
   bestTrade:pnls.length?Math.max(...pnls):null,worstTrade:pnls.length?Math.min(...pnls):null,
-  rank:rankRow.c+1,reward:reward||null,state:"SETTLED",challengeWin:s.mode==="challenge"?(finalCash>s.start_equity):undefined};
+  rank:rankRow.c+1,reward:reward||null,state:"SETTLED",challengeWin:s.mode==="challenge"?(finalCash>s.start_equity):undefined,...(extra||{})};
 }
 let presenceReady=false;
 async function ensurePresence(env){
@@ -332,9 +332,13 @@ export default{async fetch(req,env){
    const recChal=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='challenge'").bind(user.id).first();
    const challenge={plays:recChal?recChal.plays:0,wins:recChal?recChal.wins:0,bestReturn:recChal?recChal.best_return:null,...chalTierOf(recChal?recChal.wins:0,recChal?recChal.tier_level:0)};
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
+   let bankruptReset=false;
+   if(user.cash<=0&&(!cur||stateOf(cur)==="SETTLED")){
+    const up=await env.DB.prepare("UPDATE user_assets SET cash=1000000,updated_at=datetime('now') WHERE user_id=? AND cash<=0").bind(user.id).run();
+    if(up.meta.changes){bankruptReset=true;await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-user.cash,1000000,"me").run();user.cash=1000000}}
    const todayRows=(await env.DB.prepare("SELECT result_json FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL AND mode<>'challenge' AND date(COALESCE(settled_at,finished_at,created_at),'+8 hours')=date('now','+8 hours')").bind(user.id).all()).results;
    let todayPnl=0;for(const r of todayRows){try{const j=JSON.parse(r.result_json);if(typeof j.profit==="number")todayPnl+=j.profit}catch(e){}}
-   return J({ok:true,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,challenge,tier:challenge.tier,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
+   return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,challenge,tier:challenge.tier,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
   if(p==="/challenge/promote"&&req.method==="POST"){
@@ -546,9 +550,12 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     const ret=s.start_equity>0?(rep.finalCash-s.start_equity)/s.start_equity:0;
     stmts.push(env.DB.prepare("UPDATE positions SET qty=0,avg_cost=0 WHERE session_id=?").bind(s.id));
     stmts.push(env.DB.prepare("UPDATE market_sessions SET idx=?,status='finished',state='SETTLED',finished_at=datetime('now'),settled_at=datetime('now') WHERE id=?").bind(Number(body.finalIdx),s.id));
+    const bankruptReset=s.mode!=="challenge"&&rep.finalCash<=0; // 資產歸零（或負）重置 100 萬，挑戰賽固定資金不影響總資產
+    const storedCash=bankruptReset?1000000:rep.finalCash;
     if(s.mode!=="challenge"){ // 挑戰賽固定資金獨立結算，不影響總資產
-     stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,peak_cash=MAX(COALESCE(peak_cash,0),?),updated_at=datetime('now') WHERE user_id=?").bind(rep.finalCash,rep.finalCash,user.id));
-     stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"settle_verified",rep.finalCash-cashRow.cash,rep.finalCash,s.id));}
+     stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,peak_cash=MAX(COALESCE(peak_cash,0),?),updated_at=datetime('now') WHERE user_id=?").bind(storedCash,storedCash,user.id));
+     stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"settle_verified",rep.finalCash-cashRow.cash,rep.finalCash,s.id));
+     if(bankruptReset)stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-rep.finalCash,1000000,s.id));}
     const profit=rep.finalCash-s.start_equity;
     const reward=settleReward(s.mode,Number(body.finalIdx),ret);
     stmts.push(env.DB.prepare("UPDATE user_assets SET coins=coins+?,xp=COALESCE(xp,0)+?,updated_at=datetime('now') WHERE user_id=?").bind(reward.coins,reward.xp,user.id));
@@ -562,10 +569,10 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     else stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_swing_profit,plays,wins) VALUES(?,'swing',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_swing_profit=MAX(COALESCE(best_swing_profit,-9223372036854775808),excluded.best_swing_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,profit,ret>0?1:0));
     await env.DB.batch(stmts);
     s.idx=Number(body.finalIdx);s.status="finished";s.state="SETTLED";
-    const result=await buildResult(env,s,rep.finalCash,reward);
+    const result=await buildResult(env,s,rep.finalCash,reward,bankruptReset?{bankruptReset:true,resetCash:1000000}:null);
     await env.DB.prepare("UPDATE market_sessions SET result_json=? WHERE id=?").bind(JSON.stringify(result),s.id).run();
     s.result_json=JSON.stringify(result);
-    const ach=await grantAchievements(env,{...user,cash:s.mode==='challenge'?cashRow.cash:rep.finalCash});
+    const ach=await grantAchievements(env,{...user,cash:s.mode==='challenge'?cashRow.cash:storedCash});
     return J({ok:true,verified:true,result,achievements:{unlocked:ach.unlocked,total:ach.total,coins:ach.coins}});
    }
    if(stateOf(s)==="SETTLED"||stateOf(s)==="CLOSED"){
@@ -596,12 +603,14 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    stmts.push(env.DB.prepare("UPDATE user_assets SET coins=coins+?,xp=COALESCE(xp,0)+?,updated_at=datetime('now') WHERE user_id=?").bind(reward.coins,reward.xp,user.id));
    if(reward.coins)stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"settle_coins",reward.coins,(cashRow.coins||0)+reward.coins,s.id));
    stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"settle_xp",reward.xp,(cashRow.xp||0)+reward.xp,s.id));
-   stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,peak_cash=MAX(COALESCE(peak_cash,0),?),updated_at=datetime('now') WHERE user_id=?").bind(newCash,user.id));
+   const bankruptReset=newCash<=0,storedCash=bankruptReset?1000000:newCash;
+   stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,peak_cash=MAX(COALESCE(peak_cash,0),?),updated_at=datetime('now') WHERE user_id=?").bind(storedCash,storedCash,user.id));
+   if(bankruptReset)stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-newCash,1000000,s.id));
    stmts.push(env.DB.prepare("UPDATE market_sessions SET status='finished',state='SETTLED',finished_at=datetime('now'),settled_at=datetime('now') WHERE id=?").bind(s.id));
    stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_swing_profit,plays,wins) VALUES(?,'swing',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_swing_profit=MAX(COALESCE(best_swing_profit,-9223372036854775808),excluded.best_swing_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,newCash-s.start_equity,ret>0?1:0));
    await env.DB.batch(stmts);
    s.status="finished";s.state="SETTLED";
-   const result=await buildResult(env,s,newCash,reward);
+   const result=await buildResult(env,s,newCash,reward,bankruptReset?{bankruptReset:true,resetCash:1000000}:null);
    await env.DB.prepare("UPDATE market_sessions SET result_json=? WHERE id=?").bind(JSON.stringify(result),s.id).run();
    s.result_json=JSON.stringify(result);
    return J({ok:true,result,...await sessionView(env,s)});
