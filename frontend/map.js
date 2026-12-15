@@ -361,28 +361,34 @@ function renderPanel(){
   ${picker}</div>
   <div class="map-panel-actions">${actions}</div>`;
 }
+let acting=false;
 async function act(kind,btype){
  if(kind==='close'){sel=null;renderPanel();draw();return}
- if(!sel)return;
+ if(!sel||acting)return;
+ /* 先抓住目標地塊：等待後端期間使用者點掉面板（sel=null）或改點別塊，
+    完成訊息仍用原地塊，不讀已變空的 sel.level/name */
+ const target=sel;acting=true;
  try{
   let d;
-  if(kind==='buy')d=await api('/lands/buy',{plotId:sel.id});
+  if(kind==='buy')d=await api('/lands/buy',{plotId:target.id});
   else if(kind==='build'){
-   const bt=T4Engine.LAND_BUILDINGS[btype||sel.buildingType];
-   const cost=T4Engine.landBuildCost(sel,sel.level,btype||sel.buildingType);
-   const label=sel.level===0?('建造「'+(bt?bt.name:'建築')+'」Lv.1'):'升級至 Lv.'+(sel.level+1);
+   const bt=T4Engine.LAND_BUILDINGS[btype||target.buildingType];
+   const cost=T4Engine.landBuildCost(target,target.level,btype||target.buildingType);
+   const label=target.level===0?('建造「'+(bt?bt.name:'建築')+'」Lv.1'):'升級至 Lv.'+(target.level+1);
    if(!confirm(label+'，花費 '+fmt(cost)+'？'))return;
-   d=await api('/lands/build',{plotId:sel.id,buildingType:btype||sel.buildingType||undefined})}
-  else if(kind==='unlist')d=await api('/lands/list',{plotId:sel.id,price:null});
+   d=await api('/lands/build',{plotId:target.id,buildingType:btype||target.buildingType||undefined})}
+  else if(kind==='unlist')d=await api('/lands/list',{plotId:target.id,price:null});
   else if(kind==='list'){
-   const v=prompt('掛牌價（上限原價 10 倍：'+fmt(sel.price*10)+'）',String(Math.round(sel.price*1.5)));
+   const v=prompt('掛牌價（上限原價 10 倍：'+fmt(target.price*10)+'）',String(Math.round(target.price*1.5)));
    if(v==null)return;const price=Number(String(v).replace(/[,，\s]/g,''));
    if(!price||price<=0)return alert('請輸入正確金額');
-   d=await api('/lands/list',{plotId:sel.id,price});
+   d=await api('/lands/list',{plotId:target.id,price});
   }
   applyData(d);
-  toast(kind==='buy'?'🏠 已買下「'+sel.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+sel.level+(sel.level>=5?' ★MAX':'')+'，開始收租':kind==='list'?'已掛牌出售':'已取消掛牌');
+  const done=plots[target.id]||target;
+  toast(kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':kind==='list'?'已掛牌出售':'已取消掛牌');
  }catch(e){alert(e.message);loadMap()}
+ finally{acting=false}
 }
 function bind(){
  const c=cv();if(!c||c._bound)return;c._bound=true;
