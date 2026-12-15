@@ -60,13 +60,13 @@ function localFromView(d,stored){
  const all=ENG.genBars({base_price:d.stock.basePrice,emerging:d.stock.emerging?1:0},d.seed);
  S={...d,allBars:all,idx:stored?stored.idx:d.session.idx,
   trades:stored?stored.trades:(d.trades||[]).map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,pnl:t.pnl||0})),
-  cash:stored?stored.cash:d.cash,qty:stored?stored.qty:d.qty,avgCost:stored?stored.avgCost:d.avgCost,loan:stored?stored.loan||0:0,shortCollateral:stored?stored.shortCollateral||0:0,shortProceeds:stored?stored.shortProceeds||0:0,marginOn:stored?!!stored.marginOn:false,
+  cash:stored?stored.cash:d.cash,qty:stored?stored.qty:d.qty,avgCost:stored?stored.avgCost:d.avgCost,loan:stored?stored.loan||0:0,shortCollateral:stored?stored.shortCollateral||0:0,shortProceeds:stored?stored.shortProceeds||0:0,tradeMode:stored?(stored.tradeMode||(stored.marginOn?'margin':'cash')):'cash',marginOn:stored?!!stored.marginOn:false,
   previewSeen:stored?stored.previewSeen||[]:[]};
  syncLocal();return S;
 }
 function syncLocal(){const cur=S.allBars[S.idx];S.bars=S.allBars.slice(0,S.idx+1);S.price=cur.close;S.prevClose=cur.prevClose;S.event=cur.event;
  S.session.idx=S.idx;S.session.day=Math.max(0,S.idx-44);S.equity=ENG.equityOf(S,cur.close);
- clearTimeout(syncLocal._t);syncLocal._t=setTimeout(()=>{try{localStorage.setItem('t4-local-session',JSON.stringify({sessionId:S.session.id,idx:S.idx,cash:S.cash,qty:S.qty,avgCost:S.avgCost,trades:S.trades,previewSeen:S.previewSeen,loan:S.loan||0,shortCollateral:S.shortCollateral||0,shortProceeds:S.shortProceeds||0,marginOn:!!S.marginOn}))}catch(e){}},250)}
+ clearTimeout(syncLocal._t);syncLocal._t=setTimeout(()=>{try{localStorage.setItem('t4-local-session',JSON.stringify({sessionId:S.session.id,idx:S.idx,cash:S.cash,qty:S.qty,avgCost:S.avgCost,trades:S.trades,previewSeen:S.previewSeen,loan:S.loan||0,shortCollateral:S.shortCollateral||0,shortProceeds:S.shortProceeds||0,marginOn:!!S.marginOn,tradeMode:S.tradeMode||'cash'}))}catch(e){}},250)}
 function achPreview(){
  const buys=S.trades.filter(t=>t.side==='buy').length,sells=S.trades.filter(t=>t.side==='sell');
  const ms=[['第一筆投資',buys>=1],['落袋為安',sells.length>=1],['第一筆獲利',sells.some(t=>t.pnl>0)],['獨立操盤',S.trades.length>=5],['小試身手',S.trades.length>=10]];
@@ -87,9 +87,11 @@ function renderTrade(){
  $('aEquity').textContent=fmt(S.equity);$('aCash').textContent=fmt(S.cash);
  $('aQty').textContent=S.qty?(S.qty<0?'融券 ':'')+Math.abs(S.qty).toLocaleString()+" 股":"空手";
  const maint=ENG.maintenanceOf(S,cur.close);if($('aMaint')){$('aMaint').textContent=maint==null?'-':maint.toFixed(0)+'%';$('aMaint').className=maint!=null&&maint<130?'down':''}
- if($('marginBtn')){$('marginBtn').textContent='融資：'+(S.marginOn?'開':'關');$('marginBtn').classList.toggle('on',!!S.marginOn);
-  $('buyBtn').textContent=S.qty<0?'▲ 融券回補':(S.marginOn?'▲ 融資買進':'▲ 買進');
-  $('sellBtn').textContent=S.qty>0?(S.loan>0?'▼ 融資賣出':'▼ 賣出'):'▼ 融券賣出'}
+ S.marginOn=S.tradeMode==='margin';
+ document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===S.tradeMode));
+ $('buyBtn').textContent=S.qty<0?'▲ 融券回補':(S.tradeMode==='margin'?'▲ 融資買進':'▲ 買進');
+ $('sellBtn').textContent=S.qty>0?(S.loan>0?'▼ 融資賣出':'▼ 賣出'):(S.tradeMode==='short'?'▼ 融券賣出':'▼ 賣出');
+ applyPct();
  const pat=detectPattern(bars);if($('tPattern'))$('tPattern').textContent='型態：'+pat.name+(pat.bias?'（'+pat.bias+'）':'');
  const pnl=S.qty?Math.round((cur.close-S.avgCost)*S.qty):0;
  $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl);$('aPnl').className=pnl>=0?"up":"down";
@@ -164,20 +166,19 @@ function drawChart(){
  if(cross!=null&&cross>=start&&cross<end){const cx=(cross-start)*cw+cw/2;x.strokeStyle="rgba(255,255,255,.5)";x.beginPath();x.moveTo(cx,0);x.lineTo(cx,H);x.stroke()}
 }
 function curPrice(){return S?S.price:0}
-function setQty(q){q=Math.max(0,Math.floor(q||0));$('qtyInput').value=q;syncEstimate()}
+function setQty(q){q=Math.max(0,Math.floor(q||0));$('qtyInput').value=q;if($('qtyLabel'))$('qtyLabel').textContent=q.toLocaleString()+' 股';syncEstimate()}
+function baseQty(){if(!S)return 0;return S.qty!==0?Math.abs(S.qty):(S.tradeMode==='short'?maxShortQty():maxBuyQty())}
+function applyPct(){if(!S||!$('pctRange'))return;const pct=Number($('pctRange').value)||0;$('pctLabel').textContent=pct+'%';setQty(Math.floor(baseQty()*pct/100))}
 function maxBuyQty(){if(!S||!curPrice())return 0;const per=curPrice()*(S.marginOn?0.4:1);return Math.max(0,Math.floor(S.cash/per))}
 function maxShortQty(){if(!S||!curPrice())return 0;return Math.max(0,Math.floor(S.cash/(curPrice()*0.9)))}
 function syncEstimate(){
  if(!S)return;const q=Math.max(0,Math.floor(Number($('qtyInput').value)||0)),amt=Math.round(q*curPrice());
  $('estimate').textContent=(q?`預估 ${fmt(amt)}・`:'')+`可買 ${maxBuyQty().toLocaleString()} 股・可放空 ${maxShortQty().toLocaleString()} 股`;
 }
-function setPctQty(pct){if(!S)return;
- const base=S.qty!==0?Math.abs(S.qty):maxBuyQty();
- setQty(Math.floor(base*pct/100))}
-document.querySelectorAll('.pctbtn').forEach(b=>b.onclick=()=>setPctQty(Number(b.dataset.pct)));
-$('qtyMinus').onclick=()=>setQty((Number($('qtyInput').value)||0)-1);
-$('qtyPlus').onclick=()=>setQty((Number($('qtyInput').value)||0)+1);
-$('qtyInput').oninput=syncEstimate;
+function setPctQty(pct){if($('pctRange'))$('pctRange').value=pct;applyPct()}
+$('pctRange').oninput=applyPct;
+$('allInBtn').onclick=()=>setPctQty(100);
+document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{if(!S)return;S.tradeMode=b.dataset.mode;S.marginOn=S.tradeMode==='margin';syncLocal();renderTrade()});
 async function startSwing(stockId){
  if(!localStorage.getItem('t4-token'))return alert('請先登入');
  show('tradePage');$('tName').textContent='載入行情中…';$('tOhlc').textContent='波段交易場・連線後端中';$('tPrice').textContent='-';$('tChg').textContent='-';$('estimate').textContent='載入中，請稍候…';
@@ -206,8 +207,9 @@ function doTrade(side,qty,btn){
 $('buyBtn').onclick=e=>{if(!S)return;const q=Number($('qtyInput').value);
  doTrade(S.qty<0?'cover':'buy',S.qty<0?Math.min(q,Math.abs(S.qty)):q,e.currentTarget)};
 $('sellBtn').onclick=e=>{if(!S)return;const q=Number($('qtyInput').value);
- doTrade(S.qty>0?'sell':'short',S.qty>0?Math.min(q,S.qty):q,e.currentTarget)};
-$('marginBtn').onclick=()=>{if(!S)return;S.marginOn=!S.marginOn;syncLocal();renderTrade()};
+ if(S.qty>0)return doTrade('sell',Math.min(q,S.qty),e.currentTarget);
+ if(S.tradeMode==='short')return doTrade('short',q,e.currentTarget);
+ toast('目前無持股；要放空請先切換到「融券」')};
 function checkMaint(){if(!S||!S.qty)return;const lq=ENG.checkLiquidation(S,S.price);if(lq.liquidated){Object.assign(S,ENG.normSt(lq));syncLocal();renderTrade();toast('⚠️ 維持率低於120% 爆倉強制平倉，只賠自備款');return}const m=ENG.maintenanceOf(S,S.price);if(m!=null&&m<130)toast('⚠️ 維持率 '+m.toFixed(0)+'% 低於130% 追繳警告')}
 function advanceBar(){if(!S)return false;
  if(S.idx>=ENG.TOTAL-1){stopPlay();toast("已到第 120 日，請結算");return false}
