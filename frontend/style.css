@@ -45,6 +45,7 @@ footer{text-align:center;color:#8fa0c2;font-size:12px}
 .modes b{display:block;font-size:15px;margin:5px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .modes span{color:#8fa0c2;font-size:11px;font-weight:400;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .micon{font-size:21px}
+.micon-img{width:36px;height:36px;object-fit:contain;display:block}
 .modes button:nth-child(1) .micon{color:#f5c542}.modes button:nth-child(2) .micon{color:#ff8a5a}
 .modes button:nth-child(3) .micon{color:#ff5a5a}.modes button:nth-child(4) .micon{color:#7aa2ff}
 .modes button:nth-child(5) .micon{color:#4ade80}.modes button:nth-child(6) .micon{color:#f7931a}

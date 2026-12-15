@@ -253,14 +253,14 @@ $('finishBtn').onclick=()=>{if(!S)return;stopPlay();
   profit:rep.finalCash-S.session.startEquity,returnRate:(rep.finalCash-S.session.startEquity)/S.session.startEquity,
   tradeCount:rep.filled.length,wins,losses,winRate:closes.length?wins/closes.length:null,
   bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null};
- showSettle(localResult);$('stSub').textContent=localResult.playerName+'・後端驗證中…';
+ showSettle(localResult);
  console.log('settle local display ms',Math.round(performance.now()-t0));
  const sid=S.session.id;settleReturning=false;
  const p=api("/session/finish",{sessionId:sid,finalIdx:S.idx,claimedFinalCash:rep.finalCash,
   trades:S.trades.map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,margin:!!t.margin}))})
  .then(d=>{try{localStorage.removeItem('t4-local-session')}catch(e){}
   if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}
-  if(d.result&&!settleReturning&&S&&S.session.id===sid)showSettle(d.result);syncAll();return true})
+  syncAll();return true})
  .catch(e=>{alert('結算驗證未通過：'+e.message);show('tradePage');return false});
  pendingFinish=p;p.finally(()=>{if(pendingFinish===p)pendingFinish=null});};
 /* chart gestures: drag pan, pinch/wheel zoom, tap crosshair */
@@ -300,7 +300,7 @@ function showSettle(r){if(!r)return;
 }
 $('settleHome').onclick=()=>{if(!S){show('homePage');return}
  const sid=S.session.id;settleReturning=true;
- try{localStorage.removeItem('t4-local-session');localStorage.setItem('t4-pending-close',sid)}catch(e){}
+ try{localStorage.setItem('t4-pending-close',sid)}catch(e){}
  S=null;show('homePage');syncAll();
  pendingClose=(async()=>{try{
    if(pendingFinish&&!(await pendingFinish))return;
