@@ -400,3 +400,6 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #futModal .fut-choice strong{font-size:18px;color:#f5c542}
 #futModal .fut-choice span{font-size:13px;color:#c6d2ea}
 #futModal .fut-choice .fut-can{color:#8fa0c2;font-size:12.5px}
+
+/* v103 未實現含獲利比例字級 */
+#tradePage #aPnl{font-size:clamp(11px,3.4vw,15px)}

@@ -77,12 +77,12 @@ function achPreview(){
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.remove('hidden');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.add('hidden'),3000)}
 function renderTrade(){
  if(!S)return;const bars=S.bars,cur=bars[bars.length-1];
- const chg=(cur.close-cur.prevClose)/cur.prevClose*100;
+ const chg=S.mode==='day'?(cur.close-S.stock.basePrice)/S.stock.basePrice*100:(cur.close-cur.prevClose)/cur.prevClose*100; // 當沖%＝當天漲跌幅（對參考價），波段/期貨＝單日
  $('tName').textContent=S.stock.name+" "+S.stock.id+(S.stock.emerging?"（興櫃・漲跌幅±50%）":"");
  $('tChg').dataset.day=S.session.day;
  $('tPrice').textContent=cur.close.toLocaleString();$('tPrice').className=chg>=0?"up":"down";
  const unit=S.mode==='futures'?'口':'股';
- if(S.mode==='day'){const mins=9*60+S.idx*5;$('tChg').textContent="當沖 "+String(Math.floor(mins/60)).padStart(2,'0')+":"+String(mins%60).padStart(2,'0')+" ("+(S.idx+1)+"/54)・"+(chg>=0?"+":"")+chg.toFixed(2)+"%"}
+ if(S.mode==='day'){const mins=9*60+S.idx*5;$('tChg').textContent="當沖 "+String(Math.floor(mins/60)).padStart(2,'0')+":"+String(mins%60).padStart(2,'0')+" ("+(S.idx+1)+"/54)・當天"+(chg>=0?"+":"")+chg.toFixed(2)+"%"}
  else $('tChg').textContent="第 "+S.session.day+" 日 ("+S.session.day+"/"+(S.mode==='futures'?60:120)+")・"+(chg>=0?"+":"")+chg.toFixed(2)+"%";
  $('tChg').className=chg>=0?"up":"down";
  const b=cross!=null&&bars[cross]?bars[cross]:cur;
@@ -103,7 +103,10 @@ function renderTrade(){
  applyPct();
  const pat=detectPattern(bars);if($('tPattern'))$('tPattern').textContent='型態：'+pat.name+(pat.bias?'（'+pat.bias+'）':'');
  const pnl=S.qty?Math.round((cur.close-S.avgCost)*S.qty*(S.mode==='futures'?ENG.FUTURES[S.contract].point:1)):0;
- $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl);$('aPnl').className=pnl>=0?"up":"down";
+ // 獲利比例以自有資金為分母、融資後完整倉位獲利為分子（融資2.5倍倉位，漲10%約+25%）
+ const own=S.mode==='futures'?ENG.FUTURES[S.contract].margin*Math.abs(S.qty):S.qty>0?S.avgCost*S.qty-(S.loan||0):S.qty<0?(S.shortCollateral||0):0;
+ const pnlPct=own>0?pnl/own*100:null;
+ $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl)+(pnlPct!=null?' '+(pnlPct>=0?'+':'')+pnlPct.toFixed(1)+'%':'');$('aPnl').className=pnl>=0?"up":"down";
  syncEstimate();drawChart();
 }
 let drawQueued=false;function scheduleDraw(){if(drawQueued)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;drawChart()})}
