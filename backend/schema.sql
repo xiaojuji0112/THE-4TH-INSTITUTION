@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS stocks(id TEXT PRIMARY KEY,name TEXT NOT NULL,sector TEXT,base_price REAL NOT NULL,emerging INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
 CREATE TABLE IF NOT EXISTS game_modes(mode TEXT PRIMARY KEY,config TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,code_hash TEXT NOT NULL UNIQUE,token_hash TEXT,avatar TEXT,created_at TEXT NOT NULL,last_seen TEXT);
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,code_hash TEXT NOT NULL UNIQUE,token_hash TEXT,avatar TEXT,title_ach INTEGER,created_at TEXT NOT NULL,last_seen TEXT);
 CREATE TABLE IF NOT EXISTS user_assets(user_id TEXT PRIMARY KEY,cash INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
 CREATE TABLE IF NOT EXISTS market_sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,mode TEXT NOT NULL,stock_id TEXT NOT NULL,seed INTEGER NOT NULL,idx INTEGER NOT NULL,start_equity INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'open',state TEXT DEFAULT 'READY',result_json TEXT,settled_at TEXT,closed_at TEXT,created_at TEXT NOT NULL,finished_at TEXT);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON market_sessions(user_id,status);
@@ -15,3 +15,5 @@ CREATE INDEX IF NOT EXISTS idx_presence_seen ON presence(last_seen);
 CREATE TABLE IF NOT EXISTS market_events(id INTEGER PRIMARY KEY,name TEXT NOT NULL,impact REAL NOT NULL);
 INSERT OR IGNORE INTO game_modes VALUES('swing','{"bars":120,"warmup":45,"limit":0.10,"emergingLimit":0.50,"feeRate":0.001425,"taxRate":0.003,"marginRatio":0.6,"shortMargin":0.9,"marginMaintenance":1.3,"shortMaintenance":1.2,"liquidationLossCap":"ownFunds"}');
 CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id));

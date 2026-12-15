@@ -19,7 +19,7 @@ async function refreshHome(){
  try{const c=JSON.parse(localStorage.getItem('t4-home-cache')||'null');if(c){$('homeName').textContent=c.name+'・'+tierOf(c.cash);$('homeCash').textContent=fmt(c.cash);$('homeCash2').textContent=fmt(c.cash)}}catch(e){}
  try{const me=await api("/me");localStorage.setItem('t4-home-cache',JSON.stringify({name:me.name,cash:me.cash}));startHeartbeat();
   $('homeName').textContent=me.name+'・'+tierOf(me.cash);
-  $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);if($('pTier'))$('pTier').textContent=tierOf(me.cash);if(me.avatar&&typeof applyAvatar==='function'){localStorage.setItem('t4-avatar',me.avatar);applyAvatar(me.avatar)}
+  $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();if(me.selectedTitle&&$('pTitle'))$('pTitle').textContent=me.selectedTitle;if($('pTier'))$('pTier').textContent=tierOf(me.cash);if(me.avatar&&typeof applyAvatar==='function'){localStorage.setItem('t4-avatar',me.avatar);applyAvatar(me.avatar)}
   if(me.bestSwing!=null)$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
  }catch(e){}
 }
@@ -244,16 +244,20 @@ async function loadBoard(){
 }
 document.querySelectorAll('#bvTabs button').forEach(b=>b.onclick=()=>{bvType=b.dataset.bv;loadBoard()});
 async function loadAch(){
- const cachedA=localStorage.getItem('t4-ach-html');
+ const cachedA=localStorage.getItem('t4-ach-html2');
  if(cachedA)$('avList').innerHTML=cachedA;else $('avList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/achievements');
-  if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total;
+  if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total+'・🪙 法人幣 '+(d.coins||0).toLocaleString();
+  if($('homeCoins'))$('homeCoins').textContent=(d.coins||0).toLocaleString();if($('pCoins'))$('pCoins').textContent=(d.coins||0).toLocaleString();
   $('avBarFill').style.width=(d.total?d.unlocked/d.total*100:0)+'%';
-  const num=a=>a.fmtType==='cash'?fmt(a.cur)+' / '+fmt(a.target):a.fmtType==='pct'?('+'+(a.cur*100).toFixed(1)+'% / +'+(a.target*100).toFixed(a.target<0.01?0:0)+'%'):(a.cur+' / '+a.target);
+  const num=a=>a.fmtType==='cash'?fmt(a.cur)+' / '+fmt(a.target):a.fmtType==='pct'?('+'+(a.cur*100).toFixed(1)+'% / +'+(a.target*100).toFixed(0)+'%'):(Math.floor(a.cur)+' / '+a.target);
+  const sel=d.list.find(a=>a.id===d.selectedTitle);
+  if(sel&&$('pTitle'))$('pTitle').textContent=sel.title;
   $('avList').innerHTML=d.list.map(a=>{
    const pct=a.target?Math.min(100,a.cur/a.target*100):0;
-   return '<div class="av-row'+(a.unlocked?' unlocked':'')+'"><div class="av-icon">'+a.icon+'</div><div class="av-main"><b>'+esc(a.name)+'</b><span class="av-title">'+esc(a.title)+'</span><p>'+esc(a.desc)+'</p><div class="av-prog"><i style="width:'+pct+'%"></i></div></div><div class="av-num">'+(a.unlocked?'已解鎖 ✓':num(a))+'</div></div>';
+   return '<div class="av-row rar-'+a.rarity+(a.unlocked?' unlocked':'')+'"'+(a.unlocked?' data-ach="'+a.id+'" title="點擊展示稱號"':'')+'><div class="av-icon">'+a.icon+'</div><div class="av-main"><b>'+esc(a.name)+'</b><span class="av-rar">'+a.rarity+'</span><span class="av-title">'+esc(a.title)+'</span><p>'+esc(a.cat)+'・'+esc(a.desc)+'・🪙'+a.coins.toLocaleString()+'</p><div class="av-prog"><i style="width:'+pct+'%"></i></div></div><div class="av-num">'+(a.unlocked?(a.id===d.selectedTitle?'展示中 ✓':'已解鎖 ✓<br>點選稱號'):num(a))+'</div></div>';
   }).join('');
-  try{localStorage.setItem('t4-ach-html',$('avList').innerHTML)}catch(e){}
+  document.querySelectorAll('#avList [data-ach]').forEach(el=>el.onclick=async()=>{try{const r=await api('/achievements/title',{id:Number(el.dataset.ach)});if($('pTitle'))$('pTitle').textContent=r.title;localStorage.removeItem('t4-ach-html2');loadAch()}catch(e){alert(e.message)}});
+  try{localStorage.setItem('t4-ach-html2',$('avList').innerHTML)}catch(e){}
  }catch(e){if(!cachedA)$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }

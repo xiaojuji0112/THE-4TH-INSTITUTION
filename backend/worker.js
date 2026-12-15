@@ -32,7 +32,7 @@ function genBars(stock,seed){
 async function auth(env,req){
  const t=(req.headers.get("Authorization")||"").replace("Bearer ","");if(!t)return null;
  const h=await sha(t);
- return await env.DB.prepare("SELECT u.id,u.name,u.avatar,a.cash,a.coins FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.token_hash=?").bind(h).first();
+ return await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,a.cash,a.coins FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.token_hash=?").bind(h).first();
 }
 async function issueToken(env,userId){
  const token=crypto.randomUUID()+crypto.randomUUID();
@@ -62,6 +62,8 @@ async function ensureSessCols(env){
  await env.DB.prepare("UPDATE market_sessions SET state=CASE WHEN status='finished' THEN 'SETTLED' ELSE 'PLAYING' END WHERE state IS NULL").run();
  const ucols=(await env.DB.prepare("PRAGMA table_info(users)").all()).results.map(c=>c.name);
  if(!ucols.includes("avatar"))await env.DB.prepare("ALTER TABLE users ADD COLUMN avatar TEXT").run();
+ if(!ucols.includes("title_ach"))await env.DB.prepare("ALTER TABLE users ADD COLUMN title_ach INTEGER").run();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
  const rcols=(await env.DB.prepare("PRAGMA table_info(player_records)").all()).results.map(c=>c.name);
  for(const [n,t] of [["best_swing_profit","INTEGER"],["best_futures_profit","INTEGER"],["best_us_profit","INTEGER"],["winrate_day","REAL"],["land_count","INTEGER"]])
   if(!rcols.includes(n))await env.DB.prepare(`ALTER TABLE player_records ADD COLUMN ${n} ${t}`).run();
@@ -110,6 +112,86 @@ async function onlineCount(env){
  await env.DB.prepare("DELETE FROM presence WHERE last_seen<=datetime('now','-7 minutes')").run();
  const o=await env.DB.prepare("SELECT COUNT(DISTINCT identity) c FROM presence WHERE last_seen>datetime('now','-7 minutes')").first();
  return o.c;
+}
+const ACH_DEFS=[[1, "初入股市", "🌱", "初次見面", "首次登入交易場", "股市新人", "普通", 5, "sessions", 1, "num"], [2, "初入股市", "🌱", "第一筆投資", "首次成功買進股票", "初出茅廬", "普通", 5, "buys", 1, "num"], [3, "初入股市", "🌱", "第一桶股票", "首次持有股票", "持股新兵", "普通", 5, "buys", 1, "num"], [4, "初入股市", "🌱", "落袋為安", "首次成功賣出股票", "初級交易員", "普通", 5, "sells", 1, "num"], [5, "初入股市", "🌱", "完整交易", "完成第一筆買進及賣出", "市場參與者", "普通", 5, "buySell", 1, "num"], [6, "初入股市", "🌱", "第一筆獲利", "首次實現正報酬", "初嚐甜頭", "普通", 5, "sellWins", 1, "num"], [7, "初入股市", "🌱", "第一次虧損", "首次實現負報酬", "學費繳納者", "普通", 5, "sellLosses", 1, "num"], [9, "初入股市", "🌱", "小試身手", "累積完成 10 筆交易", "見習操盤手", "普通", 5, "trades", 10, "num"], [10, "初入股市", "🌱", "漸入佳境", "累積完成 30 筆交易", "股票學徒", "普通", 5, "trades", 30, "num"], [11, "初入股市", "🌱", "熟悉市場", "累積完成 50 筆交易", "市場熟客", "進階", 10, "trades", 50, "num"], [12, "初入股市", "🌱", "交易常客", "累積完成 100 筆交易", "常駐交易員", "進階", 10, "trades", 100, "num"], [13, "初入股市", "🌱", "股票收藏家", "累積交易過 10 檔不同股票", "選股愛好者", "進階", 10, "distinct", 10, "num"], [14, "初入股市", "🌱", "百股初體驗", "累積交易過 30 檔不同股票", "百股探索者", "稀有", 20, "distinct", 30, "num"], [16, "初入股市", "🌱", "第一次結算", "首次完成交易場結算", "結算新人", "普通", 5, "plays", 1, "num"], [17, "初入股市", "🌱", "堅持到底", "完成 5 次交易場結算", "場次老手", "普通", 5, "plays", 5, "num"], [18, "初入股市", "🌱", "不再新手", "完成 10 次交易場結算", "資深玩家", "進階", 10, "plays", 10, "num"], [19, "初入股市", "🌱", "獨立操盤", "單場完成至少 5 筆交易", "獨立操盤手", "進階", 10, "maxTradesSession", 5, "num"], [21, "獲利王者", "👑", "紅盤初體驗", "單筆獲利達 1,000 元", "小有斬獲", "普通", 5, "maxPnl", 1000, "cash"], [22, "獲利王者", "👑", "千元俱樂部", "累積已實現獲利 10,000 元", "千元獵手", "普通", 5, "cumPos", 10000, "cash"], [23, "獲利王者", "👑", "萬元俱樂部", "累積已實現獲利 100,000 元", "萬元收割者", "進階", 10, "cumPos", 100000, "cash"], [24, "獲利王者", "👑", "十萬達人", "單筆獲利達 100,000 元", "十萬操盤手", "稀有", 20, "maxPnl", 100000, "cash"], [25, "獲利王者", "👑", "百萬獲利", "累積已實現獲利 1,000,000 元", "百萬交易員", "稀有", 20, "cumPos", 1000000, "cash"], [26, "獲利王者", "👑", "百萬單筆", "單筆獲利達 1,000,000 元", "百萬獵人", "史詩", 40, "maxPnl", 1000000, "cash"], [27, "獲利王者", "👑", "資產翻倍", "總資產達初始資金的 2 倍", "資產翻倍王", "稀有", 20, "cash", 2000000, "cash"], [28, "獲利王者", "👑", "三倍人生", "總資產達初始資金的 3 倍", "三倍操盤手", "稀有", 20, "cash", 3000000, "cash"], [29, "獲利王者", "👑", "五倍傳說", "總資產達初始資金的 5 倍", "五倍傳奇", "史詩", 40, "cash", 5000000, "cash"], [30, "獲利王者", "👑", "十倍股神", "總資產達初始資金的 10 倍", "十倍股神", "史詩", 40, "cash", 10000000, "cash"], [31, "獲利王者", "👑", "日進斗金", "單日已實現獲利達 50,000 元", "日盈金主", "稀有", 20, "maxDailyPos", 50000, "cash"], [32, "獲利王者", "👑", "一日百萬", "單日已實現獲利達 1,000,000 元", "一日百萬王", "傳說", 70, "maxDailyPos", 1000000, "cash"], [33, "獲利王者", "👑", "穩定提款", "連續 5 個結算場次獲利", "穩定提款機", "稀有", 20, "consecWinSessions", 5, "num"], [34, "獲利王者", "👑", "財富累積", "累積已實現獲利達 5,000,000 元", "財富累積者", "史詩", 40, "cumPos", 5000000, "cash"], [35, "獲利王者", "👑", "千萬俱樂部", "總資產達 10,000,000 元", "千萬富豪", "史詩", 40, "cash", 10000000, "cash"], [36, "獲利王者", "👑", "億元玩家", "總資產達 100,000,000 元", "股市大亨", "傳說", 70, "cash", 100000000, "cash"], [38, "獲利王者", "👑", "不敗獲利", "連續 10 筆交易皆獲利", "常勝交易員", "史詩", 40, "consecSellWins", 10, "num"], [39, "獲利王者", "👑", "獲利收割機", "累積實現獲利交易 100 筆", "獲利收割者", "史詩", 40, "sellWins", 100, "num"], [40, "獲利王者", "👑", "第四富豪", "總資產進入全服前 10 名", "第四富豪", "傳說", 70, "rankTop10", 1, "num"], [41, "交易技術", "🎯", "精準進場", "單筆交易最終獲利超過 10%", "精準狙擊手", "進階", 10, "maxSellRet", 0.1, "pct"], [42, "交易技術", "🎯", "完美出場", "單筆交易獲利超過 20%", "完美操盤者", "稀有", 20, "maxSellRet", 0.2, "pct"], [49, "交易技術", "🎯", "短線快手", "單場完成 10 筆交易且該場獲利", "短線快手", "稀有", 20, "tradesProfitSession", 10, "num"], [50, "交易技術", "🎯", "長線布局", "單筆持倉超過 60 個交易日並獲利", "長線投資家", "稀有", 20, "maxHoldWin", 61, "num"], [51, "交易技術", "🎯", "波段大師", "完成 10 次獲利超過 15% 的交易", "波段大師", "史詩", 40, "ret15Count", 10, "num"], [52, "交易技術", "🎯", "精準停利", "10 筆交易在獲利狀態賣出", "停利專家", "進階", 10, "sellWins", 10, "num"], [56, "交易技術", "🎯", "分批布局", "同一場分 5 次以上買進並最終獲利", "分批布局師", "稀有", 20, "batchBuyWin", 5, "num"], [57, "交易技術", "🎯", "分批出場", "同一場分 5 次以上賣出並獲利", "出場藝術家", "稀有", 20, "batchSellWin", 5, "num"], [60, "交易技術", "🎯", "完美交易日", "單場所有已完成交易均獲利（至少 3 筆賣出）", "完美交易家", "史詩", 40, "perfectSession", 1, "num"], [61, "風險與紀律", "🛡️", "首次停損", "首次虧損出場", "停損新手", "普通", 5, "sellLosses", 1, "num"], [62, "風險與紀律", "🛡️", "壯士斷腕", "單筆虧損不超過投入資金的 5%", "果斷止損者", "進階", 10, "smallLoss", 1, "num"], [63, "風險與紀律", "🛡️", "控管風險", "連續 10 筆賣出單筆虧損低於 5%", "風險控管師", "稀有", 20, "riskStreak", 10, "num"], [64, "風險與紀律", "🛡️", "保住本金", "單場結束時本金未減少", "本金守護者", "普通", 5, "winSessions", 1, "num"], [75, "風險與紀律", "🛡️", "重新站起", "虧損場次後重新完成獲利場次", "東山再起", "進階", 10, "rebound", 1, "num"], [77, "風險與紀律", "🛡️", "風險專家", "累積 100 筆交易，勝率超過 60%", "風控專家", "史詩", 40, "score77", 100, "num"], [81, "交易狂人", "⚡", "手速驚人", "累積完成 500 筆交易", "交易機器", "史詩", 40, "trades", 500, "num"], [84, "交易狂人", "⚡", "不眠交易員", "單場完成 20 筆交易", "不眠操盤手", "稀有", 20, "maxTradesSession", 20, "num"], [86, "交易狂人", "⚡", "全市場巡禮", "累積交易 50 檔不同股票", "市場巡禮者", "稀有", 20, "distinct", 50, "num"], [87, "交易狂人", "⚡", "百股獵人", "累積交易 100 檔不同股票", "百股獵人", "史詩", 40, "distinct", 100, "num"], [89, "交易狂人", "⚡", "大額交易", "單筆成交金額達 1,000,000 元", "大額交易員", "進階", 10, "maxAmount", 1000000, "cash"], [90, "交易狂人", "⚡", "千萬下單", "單筆成交金額達 10,000,000 元", "千萬下單王", "稀有", 20, "maxAmount", 10000000, "cash"], [91, "交易狂人", "⚡", "億級成交", "累積成交金額達 100,000,000 元", "億級操盤手", "史詩", 40, "cumAmount", 100000000, "cash"], [93, "交易狂人", "⚡", "全倉出擊", "單次使用 90% 以上本場資金買進", "全倉戰士", "稀有", 20, "fullBuy", 1, "num"], [96, "交易狂人", "⚡", "重倉玩家", "單次買進超過本場資金 80% 並該場獲利", "重倉之王", "史詩", 40, "heavyWin", 1, "num"], [121, "韭菜文化", "🥬", "韭菜初生", "首次發生虧損", "新鮮韭菜", "普通", 5, "sellLosses", 1, "num"], [122, "韭菜文化", "🥬", "綠油油", "單場虧損達 10%", "綠光戰士", "普通", 5, "sessionLoss10", 1, "num"], [123, "韭菜文化", "🥬", "被割第一刀", "累積實現虧損達 10,000 元", "初級韭菜", "普通", 5, "cumNeg", 10000, "cash"], [124, "韭菜文化", "🥬", "韭菜老手", "累積實現虧損達 100,000 元", "資深韭菜", "進階", 10, "cumNeg", 100000, "cash"], [125, "韭菜文化", "🥬", "韭菜田園", "累積實現虧損達 1,000,000 元", "韭菜園主", "稀有", 20, "cumNeg", 1000000, "cash"], [127, "韭菜文化", "🥬", "專業接刀", "買進後 3 日內虧損超過 10%，累積 5 次", "接刀專家", "稀有", 20, "knifeCount", 5, "num"], [129, "韭菜文化", "🥬", "永遠套牢", "單筆持倉持續虧損超過 30 個交易日", "套牢藝術家", "稀有", 20, "maxHoldLoss", 31, "num"], [130, "韭菜文化", "🥬", "長期股東", "單筆持倉虧損超過 90 個交易日", "公司合夥人", "史詩", 40, "maxHoldLoss", 91, "num"], [132, "韭菜文化", "🥬", "越攤越平", "同一場分批買進 5 次以上且該場虧損", "攤平大師", "稀有", 20, "batchBuyLoss", 5, "num"], [133, "韭菜文化", "🥬", "停損失敗", "連續 5 筆交易虧損超過 10%", "停損逃兵", "稀有", 20, "bigLossStreak", 5, "num"], [134, "韭菜文化", "🥬", "反向指標", "連續 10 次賣出虧損", "反指標本人", "史詩", 40, "consecSellLosses", 10, "num"], [135, "韭菜文化", "🥬", "買了就跌", "買進後下一個交易日下跌，累積 10 次", "買跌體質", "稀有", 20, "buyDipCount", 10, "num"], [136, "韭菜文化", "🥬", "賣了就漲", "賣出後下一個交易日上漲，累積 10 次", "賣飛專家", "稀有", 20, "sellFlyCount", 10, "num"], [137, "韭菜文化", "🥬", "一夜回到解放前", "單場資產回撤超過 50%", "解放前夕", "史詩", 40, "sessionLoss50", 1, "num"], [140, "韭菜文化", "🥬", "永遠有下一支", "累積經歷 50 筆虧損交易後仍持續遊玩", "不屈韭菜", "史詩", 40, "sellLosses", 50, "num"], [144, "投資大師", "🏦", "穩健成長", "連續 10 場結算均為正報酬", "穩健成長家", "史詩", 40, "consecWinSessions", 10, "num"], [145, "投資大師", "🏦", "複利魔法", "總資產達初始資金 3 倍且完成 50 場結算", "複利魔術師", "傳說", 70, "score145", 100, "num"], [148, "投資大師", "🏦", "百萬現金流", "單場已實現獲利達 1,000,000 元", "現金流之王", "傳說", 70, "maxSessionProfit", 1000000, "cash"], [152, "投資大師", "🏦", "產業探索者", "交易過 10 個不同產業的股票", "產業探索家", "稀有", 20, "sectors", 10, "num"], [153, "投資大師", "🏦", "全產業通", "交易過 20 個不同產業的股票", "全產業通", "史詩", 40, "sectors", 20, "num"], [155, "投資大師", "🏦", "獲利品質", "累積 100 筆獲利交易且勝率超過 70%", "獲利品質師", "傳說", 70, "score155", 100, "num"], [156, "投資大師", "🏦", "風險報酬王", "平均獲利金額為平均虧損金額 3 倍以上（至少 20 筆賣出）", "風報比之王", "傳說", 70, "rrRatio", 3, "num"], [161, "特殊挑戰", "🏆", "一戰成名", "首場交易獲利超過 10%", "一戰成名", "稀有", 20, "firstSessionRet", 0.1, "pct"], [162, "特殊挑戰", "🏆", "十連勝", "連續 10 筆交易獲利", "十連勝王", "史詩", 40, "consecSellWins", 10, "num"], [163, "特殊挑戰", "🏆", "二十連勝", "連續 20 筆交易獲利", "不敗傳說", "傳說", 70, "consecSellWins", 20, "num"], [165, "特殊挑戰", "🏆", "零失誤", "單場 10 筆賣出全部獲利", "零失誤操盤手", "傳說", 70, "perfect10", 1, "num"], [167, "特殊挑戰", "🏆", "以小博大", "單筆投入低於 10 萬，獲利超過 100 萬", "小資大贏家", "傳說", 70, "smallBig", 1, "num"], [168, "特殊挑戰", "🏆", "百倍傳說", "單筆交易報酬率達 100%", "百倍獵人", "傳說", 70, "maxSellRet", 1, "pct"], [170, "特殊挑戰", "🏆", "完美週期", "單場 120 日交易結束時總報酬率超過 50%", "完美週期王", "傳說", 70, "bestSessionRet", 0.5, "pct"], [180, "特殊挑戰", "🏆", "第四法人", "全服總資產排行榜登上第一名", "第四法人", "終極", 100, "rank1", 1, "num"], [181, "隱藏與傳說", "✨", "神秘訪客", "首次以遊客身份進入遊戲", "無名旅人", "普通", 5, "guest", 1, "num"], [185, "隱藏與傳說", "✨", "最後一擊", "單場最後一筆交易獲利超過 10%", "終局獵人", "史詩", 40, "lastHit", 0.1, "pct"], [186, "隱藏與傳說", "✨", "冷門挖掘", "交易興櫃股票並獲利超過 30%", "冷門股獵人", "史詩", 40, "emergingRet", 0.3, "pct"], [187, "隱藏與傳說", "✨", "小型股之王", "累積交易 20 檔興櫃股票", "興櫃之王", "傳說", 70, "emergingDistinct", 20, "num"], [189, "隱藏與傳說", "✨", "神秘大戶", "單筆成交金額達本場資金 95% 以上且該場獲利", "神秘大戶", "傳說", 70, "whaleWin", 1, "num"], [190, "隱藏與傳說", "✨", "一支獨秀", "單場報酬率超過 100%", "一支獨秀", "終極", 100, "bestSessionRet", 1, "pct"], [191, "隱藏與傳說", "✨", "天選之人", "連續 3 場獲得正報酬", "天選操盤手", "稀有", 20, "consecWinSessions", 3, "num"], [195, "隱藏與傳說", "✨", "萬人之上", "全服排行榜進入前 1%（總玩家至少 100 人）", "萬人之上", "終極", 100, "top1pct", 1, "num"], [198, "隱藏與傳說", "✨", "第四意志", "累積總資產達初始資金 100 倍", "第四意志", "終極", 100, "cash", 100000000, "cash"], [199, "隱藏與傳說", "✨", "市場主宰", "同時達成總資產 1 億及全服前 10 名", "市場主宰", "終極", 100, "score199", 100, "num"]];
+
+async function achStats(env,user){
+ const trades=(await env.DB.prepare("SELECT t.*,s.sector,s.emerging FROM trades t LEFT JOIN stocks s ON s.id=t.stock_id WHERE t.user_id=? ORDER BY t.created_at,t.rowid").bind(user.id).all()).results;
+ const sessions=(await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? ORDER BY created_at").bind(user.id).all()).results;
+ const settled=sessions.filter(s=>s.result_json);
+ const results=settled.map(s=>{try{return{...JSON.parse(s.result_json),sid:s.id}}catch(e){return null}}).filter(Boolean);
+ const buys=trades.filter(t=>t.side==="buy"),sells=trades.filter(t=>t.side==="sell");
+ const cost=t=>Math.max(1,t.amount-t.fee-t.tax-t.pnl);
+ const ret=t=>t.pnl/cost(t);
+ const streak=(arr,pred)=>{let m=0,c=0;for(const x of arr){c=pred(x)?c+1:0;m=Math.max(m,c)}return m};
+ const bySession={};for(const t of trades)(bySession[t.session_id]??=[]).push(t);
+ const sessProfit={};for(const r of results)sessProfit[r.sid]=r.profit;
+ const daily={};for(const t of sells)if(t.pnl>0)daily[t.created_at.slice(0,10)]=(daily[t.created_at.slice(0,10)]||0)+t.pnl;
+ // FIFO holding days + next-day moves (bars per session, cached)
+ let maxHoldWin=0,maxHoldLoss=0,knife=0,buyDip=0,sellFly=0;
+ const sessMap={};for(const s of sessions)sessMap[s.id]=s;
+ const barsCache={};
+ for(const [sid,ts] of Object.entries(bySession)){
+  const s=sessMap[sid];if(!s)continue;
+  const stock=await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
+  const bars=stock?genBars(stock,s.seed):[];barsCache[sid]=bars;
+  const lots=[];
+  for(const t of ts){
+   const nb=bars[t.bar_idx+1];
+   if(nb){if(t.side==="buy"&&nb.close<t.price)buyDip++;if(t.side==="sell"&&nb.close>t.price)sellFly++}
+   if(t.side==="buy")lots.push({qty:t.qty,idx:t.bar_idx});
+   else{let q=t.qty;while(q>0&&lots.length){const lot=lots[0],take=Math.min(q,lot.qty),hold=t.bar_idx-lot.idx;
+     if(t.pnl>0)maxHoldWin=Math.max(maxHoldWin,hold);else if(t.pnl<0)maxHoldLoss=Math.max(maxHoldLoss,hold);
+     if(hold<=3&&ret(t)<-0.10)knife++;
+     lot.qty-=take;q-=take;if(!lot.qty)lots.shift()}}
+  }
+ }
+ const rank=(await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>?").bind(user.cash).first()).c+1;
+ const totalUsers=(await env.DB.prepare("SELECT COUNT(*) c FROM users").first()).c;
+ const winSells=sells.filter(t=>t.pnl>0),lossSells=sells.filter(t=>t.pnl<0);
+ const avgWin=winSells.length?winSells.reduce((a,t)=>a+t.pnl,0)/winSells.length:0;
+ const avgLoss=lossSells.length?Math.abs(lossSells.reduce((a,t)=>a+t.pnl,0)/lossSells.length):0;
+ const winRate=sells.length?winSells.length/sells.length:0;
+ const batch=(side,profitSign)=>Math.max(0,...Object.entries(bySession).map(([sid,ts])=>{const n=ts.filter(t=>t.side===side).length;const p=sessProfit[sid];return p!=null&&Math.sign(p)===profitSign?n:0}));
+ const fullRatio=trades.filter(t=>t.side==="buy").map(t=>{const s=sessMap[t.session_id];return s&&s.start_equity?(t.amount+t.fee)/s.start_equity:0});
+ const st={
+  guest:1,sessions:sessions.length,buys:buys.length,sells:sells.length,buySell:Math.min(buys.length,sells.length),
+  trades:trades.length,distinct:new Set(trades.map(t=>t.stock_id)).size,sectors:new Set(trades.map(t=>t.sector).filter(Boolean)).size,
+  plays:results.length,winSessions:results.filter(r=>r.profit>0).length,
+  maxTradesSession:Math.max(0,...Object.values(bySession).map(ts=>ts.length)),
+  sellWins:winSells.length,sellLosses:lossSells.length,
+  maxPnl:Math.max(0,...sells.map(t=>t.pnl)),cumPos:winSells.reduce((a,t)=>a+t.pnl,0),cumNeg:Math.abs(lossSells.reduce((a,t)=>a+t.pnl,0)),
+  cash:user.cash,maxDailyPos:Math.max(0,...Object.values(daily)),
+  consecWinSessions:streak(results,r=>r.profit>0),consecSellWins:streak(sells,t=>t.pnl>0),consecSellLosses:streak(sells,t=>t.pnl<0),
+  rankTop10:(results.length>0&&rank<=10)?1:0,rank1:(results.length>0&&rank===1)?1:0,top1pct:(results.length>0&&totalUsers>=100&&rank/totalUsers<=0.01)?1:0,
+  maxSellRet:Math.max(0,...sells.map(ret)),ret15Count:sells.filter(t=>ret(t)>=0.15).length,
+  tradesProfitSession:Math.max(0,...Object.entries(bySession).map(([sid,ts])=>(sessProfit[sid]>0?ts.length:0))),
+  maxHoldWin,maxHoldLoss,batchBuyWin:batch("buy",1),batchSellWin:batch("sell",1),batchBuyLoss:batch("buy",-1),
+  perfectSession:Object.values(bySession).some(ts=>{const ss=ts.filter(t=>t.side==="sell");return ss.length>=3&&ss.every(t=>t.pnl>0)})?1:0,
+  perfect10:Object.values(bySession).some(ts=>{const ss=ts.filter(t=>t.side==="sell");return ss.length>=10&&ss.every(t=>t.pnl>0)})?1:0,
+  smallLoss:lossSells.some(t=>ret(t)>=-0.05)?1:0,
+  riskStreak:streak(sells,t=>ret(t)>-0.05),
+  rebound:results.some((r,i)=>r.profit<0&&results.slice(i+1).some(x=>x.profit>0))?1:0,
+  score77:Math.min(trades.length/100,winRate/0.6)*100,
+  maxAmount:Math.max(0,...trades.map(t=>t.amount)),cumAmount:trades.reduce((a,t)=>a+t.amount,0),
+  fullBuy:fullRatio.some(r=>r>=0.9)?1:0,
+  heavyWin:trades.some(t=>t.side==="buy"&&sessMap[t.session_id]&&(t.amount+t.fee)/sessMap[t.session_id].start_equity>=0.8&&sessProfit[t.session_id]>0)?1:0,
+  whaleWin:trades.some(t=>t.side==="buy"&&sessMap[t.session_id]&&(t.amount+t.fee)/sessMap[t.session_id].start_equity>=0.95&&sessProfit[t.session_id]>0)?1:0,
+  sessionLoss10:results.some(r=>r.returnRate<=-0.10)?1:0,sessionLoss50:results.some(r=>r.returnRate<=-0.50)?1:0,
+  knifeCount:knife,bigLossStreak:streak(sells,t=>ret(t)<-0.10),buyDipCount:buyDip,sellFlyCount:sellFly,
+  score145:Math.min(user.cash/3000000,results.length/50)*100,
+  maxSessionProfit:Math.max(0,...results.map(r=>r.profit)),
+  score155:Math.min(winSells.length/100,winRate/0.7)*100,
+  rrRatio:sells.length>=20&&avgLoss>0?avgWin/avgLoss:0,
+  firstSessionRet:results.length?Math.max(0,results[0].returnRate):0,
+  bestSessionRet:Math.max(0,...results.map(r=>r.returnRate)),
+  smallBig:sells.some(t=>cost(t)<100000&&t.pnl>1000000)?1:0,
+  lastHit:Math.max(0,...Object.values(bySession).map(ts=>{const ss=ts.filter(t=>t.side==="sell");return ss.length?ret(ss[ss.length-1]):0})),
+  emergingRet:Math.max(0,...sells.filter(t=>t.emerging).map(ret)),
+  emergingDistinct:new Set(trades.filter(t=>t.emerging).map(t=>t.stock_id)).size,
+  score199:Math.min(user.cash/100000000,(results.length>0&&rank<=10)?1:0)*100,
+ };
+ return st;
 }
 export default{async fetch(req,env){
  if(req.method==="OPTIONS")return new Response(null,{headers:cors});
@@ -171,7 +253,7 @@ export default{async fetch(req,env){
   if(p==="/me"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
-   return J({ok:true,name:user.name,avatar:user.avatar||null,cash:user.cash,coins:user.coins,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
+   return J({ok:true,name:user.name,avatar:user.avatar||null,cash:user.cash,coins:user.coins,selectedTitle:(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
   if(p==="/avatar"&&req.method==="POST"){
@@ -186,10 +268,10 @@ export default{async fetch(req,env){
    const type=["cash","swing","day","futures","us","land"].includes(url.searchParams.get("type"))?url.searchParams.get("type"):"cash";
    let rows;
    if(type==="cash"){
-    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,a.cash value FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
+    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,a.cash value FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
    }else{
     const col=COLS[type];
-    rows=(await env.DB.prepare(`SELECT u.id,u.name,u.avatar,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,${col} value FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='swing' WHERE ${col} IS NOT NULL ORDER BY ${col} DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100`).all()).results;
+    rows=(await env.DB.prepare(`SELECT u.id,u.name,u.avatar,u.title_ach,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,${col} value FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='swing' WHERE ${col} IS NOT NULL ORDER BY ${col} DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100`).all()).results;
    }
    const total=(await env.DB.prepare("SELECT COUNT(*) c FROM users").first()).c;
    const meRow=rows.findIndex(r=>r.id===user.id);
@@ -197,37 +279,32 @@ export default{async fetch(req,env){
    if(myRank==null&&type==="cash")myRank=(await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>?").bind(user.cash).first()).c+1;
    const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇交易員":c>=5e8?"王牌交易員":c>=1e8?"精英交易員":c>=3e7?"資深交易員":c>=1e7?"熟練交易員":c>=5e6?"進階交易員":c>=2e6?"新手交易員":"菜鳥交易員";
    const titleOf=r=>r.best>=1?"第四法人之神":r.best>=0.5?"傳奇操盤手":r.best>=0.3?"主升段狙擊手":r.best>=0.1?"波段獵手":r.wins>=10?"常勝法人":r.plays>=25?"市場倖存者":r.plays>=10?"股海老司機":r.cash>=1e8?"億級法人":r.cash>=1e7?"千萬法人":"韭菜之星";
-   return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,title:titleOf(r),tier:tierOf(r.cash),cash:r.cash,best:r.best,value:r.value,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
+   return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,title:(ACH_DEFS.find(a=>a[0]===r.title_ach)||[])[5]||titleOf(r),tier:tierOf(r.cash),cash:r.cash,best:r.best,value:r.value,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
   }
-  if(p==="/achievements"&&req.method==="GET"){
-   const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
-   const tr=await env.DB.prepare("SELECT COUNT(*) c,SUM(CASE WHEN side='sell' AND pnl>0 THEN 1 ELSE 0 END) sellWins FROM trades WHERE user_id=?").bind(user.id).first();
-   const st={cash:user.cash,plays:rec?rec.plays:0,wins:rec?rec.wins:0,best:rec&&rec.best_return!=null?rec.best_return:null,trades:tr.c,sellWins:tr.sellWins||0};
-   const A=(id,icon,name,desc,title,cur,target,fmtType)=>({id,icon,name,desc,title,cur:Math.min(cur,target),target,unlocked:cur>=target,fmtType:fmtType||"num"});
-   const list=[
-    A("first_trade","🌱","初入市場","完成第 1 筆交易","市場新鮮人",st.trades,1),
-    A("plays1","🎬","第一場結算","完成 1 場波段結算","第四法人見習生",st.plays,1),
-    A("plays5","🔁","漸入佳境","完成 5 場波段結算","穩定操盤手",st.plays,5),
-    A("plays10","🏃","市場常客","完成 10 場波段結算","股海老司機",st.plays,10),
-    A("plays25","🧭","身經百戰","完成 25 場波段結算","市場倖存者",st.plays,25),
-    A("wins1","🎉","首勝入袋","贏下 1 場結算","初嘗甜頭",st.wins,1),
-    A("wins5","🔥","連戰皆捷","累積贏下 5 場","獲利製造機",st.wins,5),
-    A("wins10","👑","常勝將軍","累積贏下 10 場","常勝法人",st.wins,10),
-    A("sellwin1","💰","落袋為安","單筆賣出獲利 1 次","會賣才是師傅",st.sellWins,1),
-    A("best0","📈","正報酬","單場最佳報酬大於 0%","小賺怡情",st.best==null?0:Math.max(0,st.best),0.0001,"pct"),
-    A("best10","🚀","一成行情","單場最佳報酬達 +10%","波段獵手",st.best==null?0:Math.max(0,st.best),0.10,"pct"),
-    A("best30","🌕","三成大行情","單場最佳報酬達 +30%","主升段狙擊手",st.best==null?0:Math.max(0,st.best),0.30,"pct"),
-    A("best50","⭐","翻倍在望","單場最佳報酬達 +50%","傳奇操盤手",st.best==null?0:Math.max(0,st.best),0.50,"pct"),
-    A("best100","🏆","單場翻倍","單場最佳報酬達 +100%","第四法人之神",st.best==null?0:Math.max(0,st.best),1,"pct"),
-    A("cash110","🪙","小有斬獲","總資產達 110 萬","百萬富翁",st.cash,1100000,"cash"),
-    A("cash200","💎","資產翻倍","總資產達 200 萬","翻倍法人",st.cash,2000000,"cash"),
-    A("cash500","🏦","五百萬俱樂部","總資產達 500 萬","市場大戶",st.cash,5000000,"cash"),
-    A("cash1000","🌆","千萬身家","總資產達 1,000 萬","千萬法人",st.cash,10000000,"cash"),
-    A("cash1e8","🌌","億級玩家","總資產達 1 億","億級法人",st.cash,100000000,"cash"),
-    A("trades10","✍️","勤於交易","累積交易 10 筆","交易員日常",st.trades,10),
-    A("trades50","⚙️","交易機器","累積交易 50 筆","無情下單機",st.trades,50),
-   ];
-   return J({ok:true,stats:st,unlocked:list.filter(a=>a.unlocked).length,total:list.length,list});
+if(p==="/achievements"&&req.method==="GET"){
+   await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
+   const st=await achStats(env,user);
+   const already=new Set((await env.DB.prepare("SELECT ach_id FROM user_achievements WHERE user_id=?").bind(user.id).all()).results.map(r=>r.ach_id));
+   const list=ACH_DEFS.map(([id,cat,icon,name,desc,title,rarity,coins,metric,target,fmtType])=>{
+     const curRaw=st[metric]||0;return{id,cat,icon,name,desc,title,rarity,coins,cur:Math.min(curRaw,target),target,unlocked:curRaw>=target,fmtType}});
+   // 首次解鎖才發法人幣，帳本留痕，防重複
+   for(const a of list)if(a.unlocked&&!already.has(a.id)){
+     const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_achievements(user_id,ach_id,coins,unlocked_at) VALUES(?,?,?,datetime('now'))").bind(user.id,a.id,a.coins).run();
+     if(ins.meta.changes){
+       await env.DB.prepare("UPDATE user_assets SET coins=coins+?,updated_at=datetime('now') WHERE user_id=?").bind(a.coins,user.id).run();
+       const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
+       await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"achievement_coins",a.coins,bal.coins,"ach:"+a.id).run();
+     }
+   }
+   const me2=await env.DB.prepare("SELECT a.coins,u.title_ach FROM user_assets a JOIN users u ON u.id=a.user_id WHERE a.user_id=?").bind(user.id).first();
+   return J({ok:true,coins:me2.coins,selectedTitle:me2.title_ach||null,unlocked:list.filter(a=>a.unlocked).length,total:list.length,list});
+  }
+  if(p==="/achievements/title"&&req.method==="POST"){
+   const id=Number(body.id);const def=ACH_DEFS.find(a=>a[0]===id);if(!def)return err("成就不存在",404);
+   const has=await env.DB.prepare("SELECT ach_id FROM user_achievements WHERE user_id=? AND ach_id=?").bind(user.id,id).first();
+   if(!has)return err("尚未解鎖此成就",403);
+   await env.DB.prepare("UPDATE users SET title_ach=? WHERE id=?").bind(id,user.id).run();
+   return J({ok:true,title:def[5]});
   }
   if(p==="/stocks/search"){
    const q="%"+(url.searchParams.get("q")||"")+"%";

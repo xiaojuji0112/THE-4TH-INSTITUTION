@@ -243,3 +243,13 @@ footer{font-size:11px}
 #homePage .bv-nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #homePage .bv-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
 #homePage .bv-tier,#homePage .bv-title{margin-left:0}
+
+#homePage .coinbar{flex:none;text-align:center;color:#f5c542;font-size:13px;background:#16223f;border:1px solid #26365e;border-radius:10px;padding:6px}
+#homePage .av-rar{font-size:11px;border-radius:6px;padding:1px 6px;margin-left:6px;border:1px solid}
+#homePage .rar-普通 .av-rar{color:#aebbd6;border-color:#5b6b8c}
+#homePage .rar-進階 .av-rar{color:#4ade80;border-color:#4ade80}
+#homePage .rar-稀有 .av-rar{color:#60a5fa;border-color:#60a5fa}
+#homePage .rar-史詩 .av-rar{color:#c084fc;border-color:#c084fc}
+#homePage .rar-傳說 .av-rar{color:#f5c542;border-color:#f5c542}
+#homePage .rar-終極 .av-rar{color:#f87171;border-color:#f87171}
+#homePage .av-row.unlocked{cursor:pointer}
