@@ -427,6 +427,12 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #bankruptModal .bankrupt-motto{color:#f5c542;font-weight:700;line-height:1.7;margin:0 0 18px}
 #bankruptModal .primary{width:100%}
 
+/* daily login reward modal v156（只跳文字） */
+#dailyRewardModal .daily-reward-card{text-align:center}
+#dailyRewardModal .daily-reward-day{color:#8fa0c2;font-size:16px;font-weight:700;margin:4px 0 8px}
+#dailyRewardModal .daily-reward-coins{color:#f5c542;font-size:26px;font-weight:900;margin:0 0 18px}
+#dailyRewardModal .primary{width:100%}
+
 /* 房地產地圖 v122（#homePage #mapView 命名空間，頂部與底部導覽保留） */
 #homePage #mapView{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
 #homePage #mapView.hidden{display:none!important}

@@ -24,3 +24,4 @@ CREATE TABLE IF NOT EXISTS seed_pool(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,m
 CREATE TABLE IF NOT EXISTS lands(plot_id INTEGER PRIMARY KEY,owner_id TEXT,price INTEGER NOT NULL,list_price INTEGER,level INTEGER NOT NULL DEFAULT 0,building_type TEXT,version INTEGER NOT NULL DEFAULT 0,acquired_at TEXT,last_rent_at TEXT);
 CREATE INDEX IF NOT EXISTS idx_lands_owner ON lands(owner_id);
 CREATE TABLE IF NOT EXISTS land_pending(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,amount INTEGER NOT NULL,ref TEXT,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS daily_login_rewards(user_id TEXT NOT NULL,reward_date TEXT NOT NULL,streak_day INTEGER NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,reward_date));

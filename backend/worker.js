@@ -71,6 +71,7 @@ async function ensureSessCols(env){
   await env.DB.prepare("INSERT INTO player_records(user_id,mode,best_swing_profit) VALUES(?,'swing',?) ON CONFLICT(user_id,mode) DO UPDATE SET best_swing_profit=MAX(COALESCE(best_swing_profit,-9223372036854775808),excluded.best_swing_profit)").bind(uid,Math.round(p)).run();
  try{await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_session ON market_sessions(user_id) WHERE state IN ('READY','PLAYING','SETTLING','SETTLED')").run()}catch(e){} // 一人同時一場，防並發開場刷獎勵
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS auth_attempts(ip TEXT NOT NULL,kind TEXT NOT NULL,window_start TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(ip,kind))").run();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS daily_login_rewards(user_id TEXT NOT NULL,reward_date TEXT NOT NULL,streak_day INTEGER NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,reward_date))").run(); // 每日登入獎勵：台北日期每日一次，PK 防重複領取
  sessColsReady=true;
 }
 const stateOf=s=>s.state||(s.status==="finished"?"SETTLED":"PLAYING");
@@ -349,6 +350,17 @@ async function debitCash(env,uid,amount,kind,ref){
  await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),uid,kind,-amount,bal.cash,ref).run();
  return true;
 }
+async function claimDailyLogin(env,user){
+ const dates=await env.DB.prepare("SELECT date('now','+8 hours') today,date('now','+8 hours','-1 day') yesterday").first(); // 以台北日期為準
+ const prev=await env.DB.prepare("SELECT streak_day FROM daily_login_rewards WHERE user_id=? AND reward_date=?").bind(user.id,dates.yesterday).first();
+ const day=prev?prev.streak_day+1:1,coins=100; // 第一天法人幣 100；之後每日同額、連續天數遞增，斷簽重置第一天
+ const ins=await env.DB.prepare("INSERT OR IGNORE INTO daily_login_rewards(user_id,reward_date,streak_day,coins,claimed_at) VALUES(?,?,?,?,datetime('now'))").bind(user.id,dates.today,day,coins).run();
+ if(!ins.meta.changes){const cur=await env.DB.prepare("SELECT streak_day FROM daily_login_rewards WHERE user_id=? AND reward_date=?").bind(user.id,dates.today).first();const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();return{claimed:false,day:cur?cur.streak_day:day,coins:0,balance:bal?bal.coins:user.coins,date:dates.today}}
+ await env.DB.prepare("UPDATE user_assets SET coins=coins+?,updated_at=datetime('now') WHERE user_id=?").bind(coins,user.id).run();
+ const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
+ await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"daily_login_coins",coins,bal.coins,"daily:"+dates.today).run();
+ return{claimed:true,day,coins,balance:bal.coins,date:dates.today};
+}
 export default{async fetch(req,env){
  if(req.method==="OPTIONS")return new Response(null,{headers:cors});
  const url=new URL(req.url),p=url.pathname;
@@ -432,6 +444,7 @@ export default{async fetch(req,env){
    return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash+landValue-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,bestDay:recDay?recDay.best_return:null,bestFutures:recFut?recFut.best_return:null,landValue,totalAssets:user.cash+landValue,challenge,tier:challenge.tier,landCount,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
+  if(p==="/daily-login/claim"&&req.method==="POST")return J({ok:true,...await claimDailyLogin(env,user)}); // 專用領取接口，避免一般 /me 同步誤觸發
   if(p==="/challenge/promote"&&req.method==="POST"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='challenge'").bind(user.id).first();
    const wins=rec?rec.wins:0,level=rec?(rec.tier_level||0):0,info=chalTierOf(wins,level);
