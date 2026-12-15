@@ -265,3 +265,28 @@ footer{font-size:11px}
 #homePage .shop-empty{flex:1;display:grid;place-items:center;text-align:center;color:#8fa0c2;font-size:18px;background:#16223f;border:1px dashed #35508c;border-radius:14px;line-height:1.8}
 
 #settlePage .st-motto{text-align:center;color:#c7d2ea;font-size:14px;line-height:1.6;padding:4px 8px}
+
+/* 商店頭像框 v65（#homePage 命名空間；固定尺寸不擠壓欄位） */
+#homePage .shop-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;overflow-y:auto;padding:2px}
+#homePage .shop-card{background:#16223f;border:1px solid #26365e;border-radius:14px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center}
+#homePage .shop-card.on{border-color:#f5c542}
+#homePage .shop-card b{font-size:15px}
+#homePage .shop-card span{color:#f5c542;font-size:13px}
+#homePage .shop-card button{background:#2f6bff;color:#fff;border:0;border-radius:10px;padding:9px 18px;font-size:14px;font-weight:700;cursor:pointer}
+#homePage .shop-av{width:72px;height:72px;flex:none;border-radius:50%;background:#2a2118;display:grid;place-items:center;font-size:36px;position:relative;box-sizing:border-box}
+#homePage .avatar,#homePage .bv-av,#pModal .pavatar{position:relative;box-sizing:border-box}
+#homePage .av-img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+#homePage .av-emoji{line-height:1}
+#homePage .frame-img{position:absolute;inset:-22%;width:144%;height:144%;object-fit:contain;pointer-events:none;z-index:2}
+#homePage .frame-gold{border:3px solid #f5c542;box-shadow:0 0 10px rgba(245,197,66,.65),inset 0 0 6px rgba(245,197,66,.5)}
+#homePage .frame-diamond{border:3px solid #a5f3fc;box-shadow:0 0 12px rgba(103,232,249,.8),inset 0 0 6px rgba(165,243,252,.6)}
+#homePage .frame-titanium{border:3px solid #9ca3af;box-shadow:0 0 10px rgba(156,163,175,.7),inset 0 0 6px rgba(209,213,219,.5)}
+#homePage .frame-king{border:0;box-shadow:none;overflow:visible}
+#homePage .bv-av.frame-king{overflow:visible}
+#homePage .avatar.frame-king{overflow:visible}
+#pModal .pavatar.frame-king{overflow:visible}
+#pModal .frame-img{position:absolute;inset:-22%;width:144%;height:144%;object-fit:contain;pointer-events:none;z-index:2}
+#pModal .pavatar{position:relative}
+#pModal .frame-gold{border:3px solid #f5c542;box-shadow:0 0 12px rgba(245,197,66,.65)}
+#pModal .frame-diamond{border:3px solid #a5f3fc;box-shadow:0 0 14px rgba(103,232,249,.8)}
+#pModal .frame-titanium{border:3px solid #9ca3af;box-shadow:0 0 12px rgba(156,163,175,.7)}

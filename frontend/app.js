@@ -27,6 +27,7 @@ function renderHome(me){if(!me)return;
  if($('shopCoins'))$('shopCoins').textContent=(me.coins||0).toLocaleString();
  if(me.selectedTitle){if($('pTitle'))$('pTitle').textContent=me.selectedTitle;if($('homeTitle'))$('homeTitle').textContent=me.selectedTitle}
  if($('pTier'))$('pTier').textContent=tierOf(me.cash);
+ if(typeof applyFrame==='function')applyFrame(me.avatarFrame||null);
  if(me.bestSwing!=null&&$('bestSwing'))$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
 }
 async function refreshHome(){
@@ -226,7 +227,10 @@ autoRestoreLogin();
 
 // 頭像（本機保存，後端尚無 avatar 欄位）
 const AVATARS=['👤','🧑','👨','👩','🧔','👱‍♀️','👱','🧑‍💼','👨‍💼','👩‍💼','🕵️','🦸','🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🦉','🐺','🦄'];
-function applyAvatar(v){['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(!el)return;if(v&&v.startsWith('data:')){el.innerHTML='<img alt="頭像" src="'+v+'">'}else{el.textContent=v||'👤'}})}
+let curFrame=localStorage.getItem('t4-frame')||null;
+function frameOverlay(){return curFrame==='king'&&window.T4_KING_FRAME?'<img class="frame-img" alt="" src="'+window.T4_KING_FRAME+'">':''}
+function applyAvatar(v){['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(!el)return;const inner=v&&v.startsWith('data:')?'<img class="av-img" alt="頭像" src="'+v+'">':'<span class="av-emoji">'+(v||'👤')+'</span>';el.innerHTML=inner+frameOverlay()})}
+function applyFrame(f){curFrame=f||null;try{f?localStorage.setItem('t4-frame',f):localStorage.removeItem('t4-frame')}catch(e){}['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(el)el.className=el.className.replace(/\s*frame-\w+/g,'')+(f?' frame-'+f:'')});applyAvatar(localStorage.getItem('t4-avatar'))}
 function setAvatar(v){try{localStorage.setItem('t4-avatar',v)}catch(e){}applyAvatar(v);api('/avatar',{avatar:v}).catch(()=>{})}
 applyAvatar(localStorage.getItem('t4-avatar'));
 $('avatarGrid').innerHTML=AVATARS.map(a=>'<button type="button" data-avatar="'+a+'">'+a+'</button>').join('');
@@ -258,7 +262,7 @@ function switchHomeView(view){
  $('shopView').classList.toggle('hidden',view!=='shop');
  if(view==='board')loadBoard();
  if(view==='ach')loadAch();
- if(view==='shop'){if($('shopCoins')&&$('homeCoins'))$('shopCoins').textContent=$('homeCoins').textContent;refreshHome().then(()=>{if($('shopCoins')&&$('homeCoins'))$('shopCoins').textContent=$('homeCoins').textContent})}
+ if(view==='shop'){loadShop();if($('shopCoins')&&$('homeCoins'))$('shopCoins').textContent=$('homeCoins').textContent;refreshHome().then(()=>{if($('shopCoins')&&$('homeCoins'))$('shopCoins').textContent=$('homeCoins').textContent})}
  if(view==='home')refreshHome();
 }
 document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHomeView(b.dataset.view));
@@ -280,7 +284,9 @@ async function loadBoard(){
    else val=r.value==null?'-':((r.value>=0?'+':'-')+fmt(Math.abs(r.value)));
    const sub=bvType==='cash'?'':('資產 '+fmt(r.cash));
    const av=r.avatar&&r.avatar.startsWith('data:')?'<img alt="" src="'+r.avatar+'">':esc(r.avatar||'👤');
-   return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av">'+av+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
+   const avInner=r.avatar&&r.avatar.startsWith('data:')?'<img class="av-img" alt="" src="'+r.avatar+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
+    const avHtml=avInner+(r.avatarFrame==='king'&&window.T4_KING_FRAME?'<img class="frame-img" alt="" src="'+window.T4_KING_FRAME+'">':'');
+    return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avHtml+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
   }).join('');const bs=$('bvList').scrollTop;if($('bvList').innerHTML!==bh){$('bvList').innerHTML=bh;$('bvList').scrollTop=bs}try{localStorage.setItem(ck,bh)}catch(e){}
  }catch(e){if(!cached)$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
@@ -312,6 +318,29 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
  try{localStorage.setItem('t4-ach-html2',$('avList').innerHTML)}catch(err){}
  api('/achievements/title',{id:Number(el.dataset.ach)}).then(r=>{if(r&&r.title){if($('pTitle'))$('pTitle').textContent=r.title;if($('homeTitle'))$('homeTitle').textContent=r.title}loadAch()}).catch(err=>{loadAch();alert(err.message)});};
 
+/* 商店頭像框（價格0，正式上線再定；買入自動裝上） */
+const FRAME_DEFS=[['gold','黃金頭像框','👑'],['diamond','鑽石頭像框','💎'],['titanium','鈦金頭像框','⬛'],['king','王者頭像框','🔥']];
+let shopState={items:[],equipped:null};
+function renderShop(){
+ const av=localStorage.getItem('t4-avatar');
+ $('shopGrid').innerHTML=FRAME_DEFS.map(([id,name,icon])=>{
+  const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};
+  const eq=shopState.equipped===id;
+  const inner=av&&av.startsWith('data:')?'<img class="av-img" alt="" src="'+av+'">':'<span class="av-emoji">'+(av||'👤')+'</span>';
+  const overlay=id==='king'&&window.T4_KING_FRAME?'<img class="frame-img" alt="" src="'+window.T4_KING_FRAME+'">':'';
+  const btn=eq?'<button data-shop="unequip">卸下</button>':it.owned?'<button data-shop="equip" data-id="'+id+'">裝上</button>':'<button data-shop="buy" data-id="'+id+'">購買 🪙 0</button>';
+  return '<div class="shop-card'+(eq?' on':'')+'"><div class="shop-av frame-'+id+'">'+inner+overlay+'</div><b>'+icon+' '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span>'+btn+'</div>';
+ }).join('');
+}
+async function loadShop(){renderShop();try{const d=await api('/shop');shopState=d;if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString();applyFrame(d.equipped||null);renderShop()}catch(e){}}
+$('shopGrid').onclick=async e=>{const b=e.target.closest('[data-shop]');if(!b)return;b.disabled=true;
+ try{
+  if(b.dataset.shop==='buy'){const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped);if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString()}
+  else if(b.dataset.shop==='equip'){const d=await api('/shop/equip',{itemId:b.dataset.id});applyFrame(d.equipped)}
+  else{await api('/shop/equip',{itemId:null});applyFrame(null)}
+  await loadShop();
+ }catch(err){alert(err.message);b.disabled=false}};
+applyFrame(curFrame);
 /* 定期同步：每3分鐘/回前景/結算後（心跳計時器觸發），背景更新快取不閃爍 */
 let syncing=false;
 async function syncAll(){if(syncing||!localStorage.getItem('t4-token')||document.hidden)return;syncing=true;

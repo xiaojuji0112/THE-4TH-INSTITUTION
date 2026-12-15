@@ -3,7 +3,7 @@
 async function auth(env,req){
  const t=(req.headers.get("Authorization")||"").replace("Bearer ","");if(!t)return null;
  const h=await sha(t);
- return await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,a.cash,a.coins FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.token_hash=?").bind(h).first();
+ return await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,u.avatar_frame,a.cash,a.coins FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.token_hash=?").bind(h).first();
 }
 async function issueToken(env,userId){
  const token=crypto.randomUUID()+crypto.randomUUID();
@@ -35,6 +35,8 @@ async function ensureSessCols(env){
  const ucols=(await env.DB.prepare("PRAGMA table_info(users)").all()).results.map(c=>c.name);
  if(!ucols.includes("avatar"))await env.DB.prepare("ALTER TABLE users ADD COLUMN avatar TEXT").run();
  if(!ucols.includes("title_ach"))await env.DB.prepare("ALTER TABLE users ADD COLUMN title_ach INTEGER").run();
+ if(!ucols.includes("avatar_frame"))await env.DB.prepare("ALTER TABLE users ADD COLUMN avatar_frame TEXT").run();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_items(user_id TEXT NOT NULL,item_id TEXT NOT NULL,price INTEGER NOT NULL DEFAULT 0,acquired_at TEXT NOT NULL,PRIMARY KEY(user_id,item_id))").run();
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
  const rcols=(await env.DB.prepare("PRAGMA table_info(player_records)").all()).results.map(c=>c.name);
  for(const [n,t] of [["best_swing_profit","INTEGER"],["best_futures_profit","INTEGER"],["best_us_profit","INTEGER"],["winrate_day","REAL"],["land_count","INTEGER"]])
@@ -243,7 +245,7 @@ export default{async fetch(req,env){
   if(p==="/me"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
-   return J({ok:true,name:user.name,avatar:user.avatar||null,cash:user.cash,coins:user.coins,selectedTitle:(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
+   return J({ok:true,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cash:user.cash,coins:user.coins,selectedTitle:(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
   if(p==="/avatar"&&req.method==="POST"){
@@ -258,10 +260,10 @@ export default{async fetch(req,env){
    const type=["cash","swing","day","futures","us","land"].includes(url.searchParams.get("type"))?url.searchParams.get("type"):"cash";
    let rows;
    if(type==="cash"){
-    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,a.cash value FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
+    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,u.avatar_frame,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,a.cash value FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
    }else{
     const col=COLS[type];
-    rows=(await env.DB.prepare(`SELECT u.id,u.name,u.avatar,u.title_ach,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,${col} value FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='swing' WHERE ${col} IS NOT NULL ORDER BY ${col} DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100`).all()).results;
+    rows=(await env.DB.prepare(`SELECT u.id,u.name,u.avatar,u.title_ach,u.avatar_frame,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,${col} value FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='swing' WHERE ${col} IS NOT NULL ORDER BY ${col} DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100`).all()).results;
    }
    const total=(await env.DB.prepare("SELECT COUNT(*) c FROM users").first()).c;
    const meRow=rows.findIndex(r=>r.id===user.id);
@@ -269,9 +271,35 @@ export default{async fetch(req,env){
    if(myRank==null&&type==="cash")myRank=(await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>?").bind(user.cash).first()).c+1;
    const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇交易員":c>=5e8?"王牌交易員":c>=1e8?"精英交易員":c>=3e7?"資深交易員":c>=1e7?"熟練交易員":c>=5e6?"進階交易員":c>=2e6?"新手交易員":"菜鳥交易員";
    const titleOf=r=>r.best>=1?"第四法人之神":r.best>=0.5?"傳奇操盤手":r.best>=0.3?"主升段狙擊手":r.best>=0.1?"波段獵手":r.wins>=10?"常勝法人":r.plays>=25?"市場倖存者":r.plays>=10?"股海老司機":r.cash>=1e8?"億級法人":r.cash>=1e7?"千萬法人":"韭菜之星";
-   return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,title:(ACH_DEFS.find(a=>a[0]===r.title_ach)||[])[5]||titleOf(r),tier:tierOf(r.cash),cash:r.cash,best:r.best,value:r.value,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
+   return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,avatarFrame:r.avatar_frame||null,title:(ACH_DEFS.find(a=>a[0]===r.title_ach)||[])[5]||titleOf(r),tier:tierOf(r.cash),cash:r.cash,best:r.best,value:r.value,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
   }
-if(p==="/achievements"&&req.method==="GET")return J({ok:true,...await grantAchievements(env,user)});
+const FRAMES={gold:{name:"黃金頭像框",price:0},diamond:{name:"鑽石頭像框",price:0},titanium:{name:"鈦金頭像框",price:0},king:{name:"王者頭像框",price:0}};
+  if(p==="/shop"&&req.method==="GET"){
+   const owned=(await env.DB.prepare("SELECT item_id FROM user_items WHERE user_id=?").bind(user.id).all()).results.map(r=>r.item_id);
+   return J({ok:true,coins:user.coins,equipped:user.avatar_frame||null,items:Object.entries(FRAMES).map(([id,f])=>({id,...f,owned:owned.includes(id)}))});
+  }
+  if(p==="/shop/buy"&&req.method==="POST"){
+   const id=String(body.itemId||""),f=FRAMES[id];if(!f)return err("商品不存在",404);
+   if(user.coins<f.price)return err("法人幣不足",400);
+   const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_items(user_id,item_id,price,acquired_at) VALUES(?,?,?,datetime('now'))").bind(user.id,id,f.price).run();
+   if(ins.meta.changes){
+    if(f.price)await env.DB.prepare("UPDATE user_assets SET coins=coins-?,updated_at=datetime('now') WHERE user_id=?").bind(f.price,user.id).run();
+    const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
+    await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"shop_coins",-f.price,bal.coins,"shop:"+id).run();
+   }
+   await env.DB.prepare("UPDATE users SET avatar_frame=? WHERE id=?").bind(id,user.id).run();
+   const bal2=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
+   return J({ok:true,coins:bal2.coins,equipped:id,owned:true});
+  }
+  if(p==="/shop/equip"&&req.method==="POST"){
+   const id=body.itemId?String(body.itemId):null;
+   if(id){if(!FRAMES[id])return err("商品不存在",404);
+    const has=await env.DB.prepare("SELECT item_id FROM user_items WHERE user_id=? AND item_id=?").bind(user.id,id).first();
+    if(!has)return err("尚未購買此頭像框",403);}
+   await env.DB.prepare("UPDATE users SET avatar_frame=? WHERE id=?").bind(id,user.id).run();
+   return J({ok:true,equipped:id});
+  }
+  if(p==="/achievements"&&req.method==="GET")return J({ok:true,...await grantAchievements(env,user)});
   if(p==="/achievements/title"&&req.method==="POST"){
    const id=Number(body.id);const def=ACH_DEFS.find(a=>a[0]===id);if(!def)return err("成就不存在",404);
    const has=await env.DB.prepare("SELECT ach_id FROM user_achievements WHERE user_id=? AND ach_id=?").bind(user.id,id).first();
