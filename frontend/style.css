@@ -86,7 +86,7 @@ footer{font-size:11px}
 /* 全站一屏規範 v37：禁止整頁捲動，彈性分配 */
 .phone>*{min-height:0}
 .box{overflow:hidden}
-.homebox .modes{flex:1;min-height:0;grid-template-rows:repeat(4,minmax(0,1fr))}
+.homebox .modes{flex:1;min-height:0;grid-template-rows:repeat(3,minmax(0,1fr))}
 .homebox .modes button{min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
 .homebox .announce,.homebox .player,.homebox .asset4,.homebox .modetitle,.homebox .pdetail{flex:none}
 .bottomnav{flex:none;height:calc(84px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}
@@ -229,7 +229,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .coinbar{padding:3px;font-size:12px}
 #homePage .announce{padding:7px 11px}
 /* v98 主頁模式卡：左圖右文，名稱與副標完整顯示（#homePage 命名空間） */
-#homePage .modes{flex:1;min-height:0;grid-template-rows:repeat(4,minmax(0,1fr));gap:7px}
+#homePage .modes{flex:1;min-height:0;grid-template-rows:repeat(3,minmax(0,1fr));gap:7px}
 #homePage .modes button{min-height:0;overflow:hidden;padding:6px 10px;display:grid;grid-template-columns:32px minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:1px;align-items:center;align-content:center;justify-content:stretch;text-align:left}
 #homePage .modes .micon-img{grid-row:1/span 2;width:32px;height:32px;object-fit:contain;display:block}
 #homePage .modes .micon{grid-row:1/span 2;width:32px;text-align:center;font-size:25px;line-height:1}
@@ -357,12 +357,13 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #tradePage .marginrow{display:flex;align-items:center;gap:10px;min-width:0}
 #tradePage .estimate{flex:1;min-width:0;text-align:left;font-size:13px;color:#8fa0c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tradePage .mainbtns button{padding:8px 4px;font-size:17px;font-weight:900;border-radius:14px}
-#tradePage .ctrlbtns button{padding:6px 4px;font-size:13px;font-weight:800;border-radius:14px;background:#16223f;border:1px solid #2b3d68;color:#dbe6ff}
+#tradePage .ctrlbtns{flex:none;margin-bottom:calc(-2px - env(safe-area-inset-bottom))}
+#tradePage .ctrlbtns button{padding:14px 4px;min-height:56px;font-size:16px;font-weight:800;border-radius:14px;background:#16223f;border:1px solid #2b3d68;color:#dbe6ff}
 #tradePage .ctrlbtns .play{background:#f5a623;border:0;color:#1a1405}
 #tradePage .ctrlbtns .finish{color:#ff8a8a}
 @media (max-height:780px){
  #tradePage .mainbtns button{padding:8px 4px;font-size:17px}
- #tradePage .ctrlbtns button{padding:6px 4px;font-size:13px}
+ #tradePage .ctrlbtns button{padding:11px 4px;min-height:48px;font-size:15px}
 }
 /* v90 桌面交易溢出修正（#tradePage 命名空間） */
 #tradePage{max-width:430px;overflow:hidden}
@@ -388,7 +389,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #tradePage .estimate{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}
 @media (max-height:780px){
  #tradePage .mainbtns button{padding:7px 4px;font-size:16px}
- #tradePage .ctrlbtns button{padding:5px 4px;font-size:13px}
+ #tradePage .ctrlbtns button{padding:11px 4px;min-height:48px;font-size:15px}
  #tradePage .sizerow{padding:2px 8px}
 }
 
