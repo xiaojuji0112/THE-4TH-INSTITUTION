@@ -251,6 +251,13 @@ export default{async fetch(req,env){
    return J({ok:true,todayPnl,cumReturn:(user.cash-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
+  if(p==="/records"&&req.method==="GET"){
+   const nm=url.searchParams.get("name");
+   const target=nm?await env.DB.prepare("SELECT id FROM users WHERE name=?").bind(nm).first():user;
+   if(!target)return err("找不到玩家",404);
+   const rows=(await env.DB.prepare("SELECT mode,result_json,COALESCE(settled_at,finished_at,created_at) at FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL ORDER BY at DESC LIMIT 30").bind(target.id).all()).results;
+   return J({ok:true,records:rows.map(r=>{let j={};try{j=JSON.parse(r.result_json)}catch(e){}return{date:r.at,mode:r.mode,profit:j.profit??null,ret:j.ret??j.returnRate??null}})});
+  }
   if(p==="/avatar"&&req.method==="POST"){
    const av=String(body.avatar||"");
    if(!av||av.length>60000)return err("頭像資料過大或為空");

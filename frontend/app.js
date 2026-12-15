@@ -50,7 +50,7 @@ $('confirmCode').onclick=async()=>{const n=$('playerName').value.trim();if(!n){a
  try{const d=await api("/auth/register",{name:n,code:localStorage.getItem('t4-backup')});
   localStorage.setItem('t4-token',d.token);localStorage.setItem('t4-name',d.name);show('homePage');refreshHome();restoreSession();
  }catch(e){alert(e.message)}};
-$('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$('pModal').classList.remove('hidden')};$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
+$('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$('pModal').classList.remove('hidden');loadRecords('pRecords')};$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
 
 /* ---- swing trade ---- */
 let S=null,view={count:60,end:null},cross=null;
@@ -251,7 +251,7 @@ async function autoRestoreLogin(){
 }
 autoRestoreLogin();
 
-// 頭像（本機保存，後端尚無 avatar 欄位）
+// 頭像（後端保存）
 const AVATARS=['👤','🧑','👨','👩','🧔','👱‍♀️','👱','🧑‍💼','👨‍💼','👩‍💼','🕵️','🦸','🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🦉','🐺','🦄'];
 let curFrame=localStorage.getItem('t4-frame')||null;
 function frameImg(f){return window.T4_FRAMES&&window.T4_FRAMES[f]?'<img class="frame-img" alt="" src="'+window.T4_FRAMES[f]+'">':''}
@@ -332,7 +332,7 @@ $('bvList').onclick=e=>{const row=e.target.closest('[data-player]');if(!row)retu
  const wr=r.plays?Math.round((r.wins||0)/r.plays*100)+'%':'-';
  const cell=(k,v)=>'<div><span>'+k+'</span><b>'+v+'</b></div>';
  $('plDetail').innerHTML=cell('段位',esc(r.tier||'-'))+cell('稱號',esc(r.title||'-'))+cell('總資產',fmt(r.cash))+cell('最佳報酬',r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+cell('場次',(r.plays||0)+' 場')+cell('勝率',wr)+cell('名次','第 '+r.rank+' 名')+cell('勝場',(r.wins||0)+' 場');
- $('playerModal').classList.remove('hidden')};
+ $('playerModal').classList.remove('hidden');loadRecords('plRecords',r.name)};
 $('playerClose').onclick=()=>$('playerModal').classList.add('hidden');
 $('playerModal').onclick=e=>{if(e.target.id==='playerModal')$('playerModal').classList.add('hidden')};
 document.querySelectorAll('#bvTabs button').forEach(b=>b.onclick=()=>{bvType=b.dataset.bv;loadBoard()});
@@ -441,7 +441,7 @@ const musicOn=()=>localStorage.getItem('t4-music')!=='0';
 const soundOn=()=>localStorage.getItem('t4-sound')!=='0';
 let bgm=null,actx=null;
 function startMusic(){if(!musicOn())return;
- if(!bgm){const s=document.createElement('script');s.src='frontend/music-data.js?v=60';s.onload=()=>{bgm=new Audio(window.T4_MUSIC);bgm.loop=true;bgm.volume=.35;if(musicOn())bgm.play().catch(()=>{})};document.head.appendChild(s);bgm='loading';return}
+ if(!bgm){const s=document.createElement('script');s.src='frontend/music-data.js?v=86';s.onload=()=>{bgm=new Audio(window.T4_MUSIC);bgm.loop=true;bgm.volume=.35;if(musicOn())bgm.play().catch(()=>{})};document.head.appendChild(s);bgm='loading';return}
  if(bgm!=='loading')bgm.play().catch(()=>{})}
 function stopMusic(){if(bgm&&bgm!=='loading')bgm.pause()}
 addEventListener('pointerdown',()=>setTimeout(()=>idle(startMusic),900),{once:true});
@@ -458,3 +458,11 @@ const sfx={
  ach:()=>{[784,988,1175,1568].forEach((f,i)=>beep(f,.22,i*.1,'sine',.14))}
 };
 document.addEventListener('click',e=>{if(e.target.closest('button'))requestAnimationFrame(()=>sfx.click())});
+
+const MODE_TW={swing:'波段',day:'當沖',futures:'期貨',us:'美股',etf:'ETF',crypto:'虛擬幣',fx:'外匯',challenge:'挑戰'};
+async function loadRecords(elId,name){const el=$(elId);if(!el)return;el.textContent='載入中…';
+ try{const d=await api('/records'+(name?'?name='+encodeURIComponent(name):''));
+  el.innerHTML=d.records.length?d.records.map(r=>{const dt=new Date(r.date.replace(' ','T')+'Z');const ds=isNaN(dt)?r.date.slice(5,10):(dt.getMonth()+1)+'/'+dt.getDate();
+   const pf=r.profit==null?'-':(r.profit>=0?'+':'-')+fmt(Math.abs(r.profit));const rt=r.ret==null?'':(r.ret>=0?'+':'')+(r.ret*100).toFixed(1)+'%';
+   return '<div class="recrow"><span>'+ds+'</span><span>'+(MODE_TW[r.mode]||r.mode)+'</span><b class="'+(r.profit>0?'up':r.profit<0?'down':'')+'">'+pf+'</b><span>'+rt+'</span></div>'}).join(''):'尚無戰績';
+ }catch(e){el.textContent='載入失敗'}}

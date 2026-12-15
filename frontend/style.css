@@ -343,3 +343,9 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #tradePage .mainbtns button{padding:15px 4px;font-size:19px;font-weight:800}
 #tradePage .subbtns button{padding:8px 4px;font-size:14px;opacity:.92}
 #tradePage .tradebtns:last-child button{padding:10px 4px;font-size:16px}
+
+/* v86 個人資訊卡：上方固定、戰績列表內捲 */
+#pModal .modalcard,#playerModal .modalcard{display:flex;flex-direction:column;max-height:88dvh;overflow:hidden}
+#pModal .records,#playerModal .records{margin-top:10px;text-align:left;min-height:0;display:flex;flex-direction:column}
+#pModal .reclist,#playerModal .reclist{overflow-y:auto;max-height:180px;min-height:0;margin-top:6px}
+.recrow{display:flex;gap:10px;justify-content:space-between;padding:7px 2px;border-bottom:1px solid #22345e;font-size:13px}
