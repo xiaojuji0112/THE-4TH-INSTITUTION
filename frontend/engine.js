@@ -183,8 +183,9 @@ function landPlots(){
    const isLand=!lm&&((id*7)%5===0);
    const base=Math.round((2600000*(1.25-dist)+((id*2654435761)%900000))/10000)*10000;
    const price=lm?lm[1]:isLand?Math.max(600000,Math.round(base*0.55/10000)*10000):Math.max(900000,base);
-   const name=lm?lm[0]:isLand?(LAND_NAMES[id%LAND_NAMES.length].replace(/華廈|公館|名邸|大樓/g,"")+"空地"+LAND_SUFFIX[Math.floor(id/LAND_NAMES.length)%LAND_SUFFIX.length]):(LAND_NAMES[id%LAND_NAMES.length]+LAND_SUFFIX[Math.floor(id/LAND_NAMES.length)%LAND_SUFFIX.length]);
-   plots.push({id,name,x:Math.round(x),y:Math.round(y),w:Math.round(lw),h:Math.round(lh),type:lm?"landmark":isLand?"land":"house",shape:lm?lm[2]:null,price,rentRate:lm?0.015:isLand?0.005:0.008,seed:(id*2654435761)>>>0});
+   // 初始配置：僅地標為既有建築，其餘全部空地（買地→自選建築→蓋房後才收租）
+   const name=lm?lm[0]:(LAND_NAMES[id%LAND_NAMES.length].replace(/華廈|公館|名邸|大樓/g,"")+"空地"+LAND_SUFFIX[Math.floor(id/LAND_NAMES.length)%LAND_SUFFIX.length]);
+   plots.push({id,name,x:Math.round(x),y:Math.round(y),w:Math.round(lw),h:Math.round(lh),type:lm?"landmark":"land",shape:lm?lm[2]:null,price,rentRate:lm?0.015:0,seed:(id*2654435761)>>>0});
    id++;
   }
  }
@@ -192,7 +193,31 @@ function landPlots(){
 }
 const LAND_PLOTS=landPlots();
 const landPlot=id=>LAND_PLOTS.find(p=>p.id===Number(id))||null;
-const landRentPerDay=(plot,level)=>Math.round(plot.price*(level>0?0.008:plot.rentRate)*(1+Math.max(0,(level||0)-1)*0.6));
-const landBuildCost=(plot,level)=>level<=0?Math.round(plot.price*0.5):Math.round(plot.price*Math.pow(2,level-1));
-const T4Engine={LAND_WORLD,LAND_PLOTS,landPlot,landRentPerDay,landBuildCost,EVENTS,US_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,applyTrade,applyFuturesTrade,replaySession,equityOf,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt};
+/* 可選建築類型（Huang 提供 7 種建物圖，各 Lv.1~5）：建造成本與租金率不同，後端以此驗證 */
+const LAND_BUILDINGS={
+ townhouse:{name:"精緻住宅",icon:"🏡",costMult:0.35,rentRate:0.006,hue:24},
+ apartment:{name:"住宅大樓",icon:"🏢",costMult:0.5,rentRate:0.008,hue:212},
+ office:{name:"商業辦公大樓",icon:"🏙️",costMult:0.65,rentRate:0.010,hue:222},
+ mall:{name:"購物中心",icon:"🛍️",costMult:0.7,rentRate:0.011,hue:320},
+ tech:{name:"科技園區",icon:"💠",costMult:0.8,rentRate:0.0125,hue:196},
+ hotel:{name:"豪華酒店",icon:"🏨",costMult:0.9,rentRate:0.014,hue:44},
+ finance:{name:"金融總部",icon:"🏦",costMult:1.1,rentRate:0.017,hue:262}};
+const LAND_MAX_LEVEL=5;
+const LAND_RENT_MULT=[0,1,1.9,3.2,5,8];       // Lv.1~5 租金倍率（視覺高度同步成長）
+const LAND_UPGRADE_MULT=[0,1.2,2,3.2,5];        // Lv.1→2 … Lv.4→5 升級成本（×建造成本基準）
+const landBuilding=type=>LAND_BUILDINGS[type]||null;
+// 租金：地標買下即收租；一般地塊未蓋房（level 0）租金 0，蓋出 Lv.1 以上才收租
+const landRentPerDay=(plot,level,type)=>{
+ if(plot.type==="landmark")return Math.round(plot.price*0.015);
+ const lv=Math.max(0,Math.min(LAND_MAX_LEVEL,level||0));if(lv<=0)return 0;
+ const b=LAND_BUILDINGS[type]||LAND_BUILDINGS.apartment;
+ return Math.round(plot.price*b.rentRate*LAND_RENT_MULT[lv]);
+};
+// 建造/升級成本：level 0→1 為該類型建造成本；之後依升級倍率
+const landBuildCost=(plot,level,type)=>{
+ const b=LAND_BUILDINGS[type]||LAND_BUILDINGS.apartment,base=plot.price*b.costMult;
+ if(level<=0)return Math.round(base);
+ return Math.round(base*(LAND_UPGRADE_MULT[level]||5));
+};
+const T4Engine={LAND_WORLD,LAND_PLOTS,LAND_BUILDINGS,LAND_MAX_LEVEL,LAND_RENT_MULT,landBuilding,landPlot,landRentPerDay,landBuildCost,EVENTS,US_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,applyTrade,applyFuturesTrade,replaySession,equityOf,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt};
 if(typeof module!=="undefined"&&module.exports)module.exports=T4Engine;

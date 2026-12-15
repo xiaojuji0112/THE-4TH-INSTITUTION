@@ -1,7 +1,13 @@
 /* 房地產地圖（獨立模組）：Canvas 2D 俯視、拖拽/縮放、2.5D 建築、LOD 標籤。
    地塊目錄與價格來自共用引擎 LAND_PLOTS；持有人/買賣/租金以後端為準。 */
 (function(){
-const W=T4Engine.LAND_WORLD,plots=T4Engine.LAND_PLOTS.map(p=>({...p,owner:null,mine:false,listPrice:null,level:p.type==='land'?0:1,rentPerDay:0}));
+const W=T4Engine.LAND_WORLD,plots=T4Engine.LAND_PLOTS.map(p=>({...p,owner:null,mine:false,listPrice:null,level:p.type==='landmark'?1:0,buildingType:null,rentPerDay:0}));
+/* 建物圖（Huang 提供 7 種×Lv.1~5，裁切去背後懶載入；未載入時用程式繪製備援） */
+const spriteImgs={};let spritesLoading=false;
+function ensureSprites(){if(spritesLoading||window.T4_BUILDINGS)return;spritesLoading=true;
+ const sc=document.createElement('script');sc.src='frontend/building-data.js?v=123';
+ sc.onload=()=>{Object.entries(window.T4_BUILDINGS||{}).forEach(([k,src])=>{const im=new Image();im.onload=()=>draw();im.src=src;spriteImgs[k]=im})};
+ document.head.appendChild(sc)}
 let cam={x:1200,y:850,scale:.32},sel=null,loaded=false,loading=false,raf=0;
 const cv=()=>$('mapCanvas'),ctx=()=>cv().getContext('2d');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -73,9 +79,13 @@ function drawPlot(g,p){
  const owned=!!p.owner;
  // 地塊底（人行道內緣＋草皮/地基）
  g.fillStyle=p.mine?'#274b2e':owned?'#20334f':'#1c3d2c';rr(g,p.x-4,p.y-4,p.w+8,p.h+8,8);g.fill();
- if(p.type==='land'&&p.level===0){drawEmpty(g,p)}
+ if(p.type!=='landmark'&&p.level===0){drawEmpty(g,p)}
  else if(p.shape)drawLandmark(g,p);
  else drawBuilding(g,p);
+ if(p.level>=5&&p.type!=='landmark'){const bx=p.x+p.w/2,by=p.y+p.h+2;
+  g.fillStyle='rgba(20,14,2,.92)';rr(g,bx-42,by-11,84,22,11);g.fill();
+  g.strokeStyle='#f5c542';g.lineWidth=1.6;g.stroke();
+  g.fillStyle='#ffd968';g.font='900 13px sans-serif';g.textAlign='center';g.fillText('★ Lv.5 MAX',bx,by+5)}
  if(sel&&sel.id===p.id){g.strokeStyle='#f5c542';g.lineWidth=4/cam.scale;rr(g,p.x-7,p.y-7,p.w+14,p.h+14,10);g.stroke()}
  if(p.listPrice){g.fillStyle='#f5c542';g.beginPath();g.arc(p.x+p.w-3,p.y+3,9,0,7);g.fill();
   g.fillStyle='#1a1405';g.font='900 13px sans-serif';g.textAlign='center';g.fillText('售',p.x+p.w-3,p.y+8)}
@@ -93,13 +103,28 @@ function drawEmpty(g,p){
  g.fillStyle='rgba(255,255,255,.75)';g.font='700 17px "Microsoft JhengHei",sans-serif';g.textAlign='center';
  g.fillText('空地',p.x+p.w/2,p.y+p.h/2+6);
 }
+function spriteFor(p){return p.buildingType&&p.level>0?spriteImgs[p.buildingType+p.level]:null}
+function spriteW(p){return p.w*(1.02+Math.max(0,p.level-1)*.045)}
 function buildingH(p){
- const byPrice=p.type==='landmark'?120:clamp(Math.log10(p.price/1e6+1)*42,18,86);
- return byPrice*(1+Math.max(0,p.level-1)*.35);
+ if(p.type==='landmark')return p.shape==='t101'?265:p.shape==='twist'?205:p.shape==='tower'?200:p.shape==='hall'?118:118;
+ if(p.level<=0)return 8;
+ const im=spriteFor(p);
+ if(im&&im.complete&&im.naturalWidth)return spriteW(p)*im.naturalHeight/im.naturalWidth;
+ return 62+p.level*46;
 }
 function drawBuilding(g,p){
+ const im=spriteFor(p);
+ if(im&&im.complete&&im.naturalWidth){
+  const w=spriteW(p),h=w*im.naturalHeight/im.naturalWidth;
+  const x=p.x+p.w/2-w/2,y=p.y+p.h-h+8;
+  g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(p.x+p.w/2,p.y+p.h+4,p.w*.52,11,0,0,7);g.fill();
+  if(p.mine){g.save();g.shadowColor='rgba(74,222,128,.55)';g.shadowBlur=16}
+  g.drawImage(im,x,y,w,h);
+  if(p.mine)g.restore();
+  return;
+ }
  const h=buildingH(p),inset=7,x=p.x+inset,y=p.y+inset,w=p.w-inset*2,dep=p.h-inset*2,top=y-h*.55,dx=h*.28;
- const hue=[212,222,196,262,18,44][p.id%6];
+ const hue=(T4Engine.LAND_BUILDINGS[p.buildingType]||{}).hue??[212,222,196,262,18,44][p.id%6];
  // 投影
  g.fillStyle='rgba(0,0,0,.38)';rr(g,x+dx*.7,y+dep*.35,w,dep*.72,7);g.fill();
  // 右側面
@@ -115,14 +140,22 @@ function drawBuilding(g,p){
  // 發光窗戶
  const cols=Math.max(2,Math.floor(w/17)),rows=Math.max(3,Math.floor((dep+h*.55)/19));
  for(let r=0;r<rows;r++)for(let cix=0;cix<cols;cix++){
-  const lit=seeded(p,r*31+cix*7)>.42;
+  const lit=seeded(p,r*31+cix*7)>(.62-p.level*.07);
   g.fillStyle=lit?'rgba(255,214,120,.92)':'rgba(150,190,235,.28)';
   g.fillRect(x+6+cix*(w-10)/cols,top+7+r*(dep+h*.55-12)/rows,Math.max(4,(w-10)/cols-5),7);
  }
 }
 function drawLandmark(g,p){
  const cx=p.x+p.w/2,base=p.y+p.h-6;
- g.fillStyle='rgba(0,0,0,.4)';g.beginPath();g.ellipse(cx+16,base+4,p.w*.55,13,0,0,7);g.fill();
+ g.fillStyle='rgba(0,0,0,.42)';g.beginPath();g.ellipse(cx+18,base+6,p.w*.58,14,0,0,7);g.fill();
+ // 等角地台（2.5D 立體底座）
+ const bw=p.w*.96,bh=26;
+ g.fillStyle='#2a3a56';g.beginPath();g.moveTo(cx-bw/2,base-bh/2);g.lineTo(cx,base-bh);g.lineTo(cx+bw/2,base-bh/2);g.lineTo(cx,base);g.closePath();g.fill();
+ g.fillStyle='#1c2a44';g.beginPath();g.moveTo(cx-bw/2,base-bh/2);g.lineTo(cx,base);g.lineTo(cx,base+9);g.lineTo(cx-bw/2,base-bh/2+9);g.closePath();g.fill();
+ g.fillStyle='#141f33';g.beginPath();g.moveTo(cx+bw/2,base-bh/2);g.lineTo(cx,base);g.lineTo(cx,base+9);g.lineTo(cx+bw/2,base-bh/2+9);g.closePath();g.fill();
+ g.strokeStyle=p.mine?'rgba(74,222,128,.8)':'rgba(245,197,66,.55)';g.lineWidth=2;
+ g.beginPath();g.moveTo(cx-bw/2,base-bh/2);g.lineTo(cx,base-bh);g.lineTo(cx+bw/2,base-bh/2);g.lineTo(cx,base);g.closePath();g.stroke();
+ g.save();g.shadowColor='rgba(245,197,66,.35)';g.shadowBlur=18;
  if(p.shape==='t101'){
   let y=base,w=p.w*.62;
   for(let i=0;i<8;i++){const hh=25,ww=w*(1-i*.075);
@@ -140,18 +173,24 @@ function drawLandmark(g,p){
   g.fillStyle='#c84f3d';g.beginPath();g.moveTo(p.x+2,base-48);g.lineTo(cx,base-92);g.lineTo(p.x+p.w-2,base-48);g.closePath();g.fill();
   g.fillStyle='#e8b93c';g.fillRect(cx-3,base-108,6,18);
  }else{ // tower / mall
-  const h=p.shape==='tower'?190:105,w=p.w*.72,x=cx-w/2,top=base-h;
+  const h=p.shape==='tower'?196:112,w=p.w*.72,x=cx-w/2,top=base-h;
   const gr=g.createLinearGradient(x,top,x+w,base);gr.addColorStop(0,'#546f9e');gr.addColorStop(1,'#22365c');
   g.fillStyle=gr;rr(g,x,top,w,h,8);g.fill();
   g.fillStyle='rgba(255,214,120,.9)';
   for(let r=0;r<Math.floor(h/22);r++)for(let cix=0;cix<4;cix++)if(seeded(p,r*13+cix)>.35)g.fillRect(x+8+cix*(w-14)/4,top+10+r*22,(w-14)/4-6,9);
   g.strokeStyle='#f5c542';g.lineWidth=3;rr(g,x,top,w,h,8);g.stroke();
  }
+ g.restore();
+ // 地標金色星標
+ g.fillStyle='#ffd968';g.font='900 17px sans-serif';g.textAlign='center';
+ g.fillText('★',cx,base-buildingH(p)-8);
 }
 function drawLabel(g,p,force){
  if(!force&&cam.scale<.5&&p.type!=='landmark')return;
  const price=p.listPrice||p.price;
- const lines=[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),p.owner?('持有者：'+p.owner):'系統出售'];
+ const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
+ const sub=p.type==='landmark'?'地標':p.level>0?((bt?bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):'空地';
+ const lines=[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),sub+'・'+(p.owner?('持有者：'+p.owner):'系統出售')];
  const fs=force?17:15;g.font=`700 ${fs}px "Microsoft JhengHei",sans-serif`;
  const w=Math.max(...lines.map(t=>g.measureText(t).width))+20,h=lines.length*(fs+5)+12;
  const x=clamp(p.x+p.w/2-w/2,4,W.w-w-4),y=Math.max(4,p.y-buildingH(p)-h-16);
@@ -184,25 +223,38 @@ function panelBtn(id,label,cls,fn,disabled){
 }
 function renderPanel(){
  const el=$('mapPanel');if(!el)return;
- if(!sel){el.innerHTML='<div class="map-panel-empty">點擊任意地塊或建築，查看價格與交易選項</div>';return}
+ if(!sel){el.innerHTML='<div class="map-panel-empty">點擊任意地塊：買地 → 自選建築蓋房 → 收租，建築可升級至 Lv.5</div>';return}
  const p=sel,price=p.listPrice||p.price;
- const typeName=p.type==='landmark'?'地標':p.type==='land'?(p.level?'已建造':'空地'):'住宅大樓';
- let actions='';
- if(!p.owner)actions=panelBtn('buy','購買 '+fmt(price),'gold');
+ const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
+ const typeName=p.type==='landmark'?'地標':p.level>0?((bt?bt.icon+' '+bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):(p.mine?'已購空地（未開發）':'空地');
+ const rent=p.rentPerDay||T4Engine.landRentPerDay(p,p.level,p.buildingType);
+ let actions='',picker='';
+ if(!p.owner)actions=panelBtn('buy','購買 '+(p.type==='landmark'?'地標 ':'空地 ')+fmt(price),'gold');
  else if(p.mine){
-  if(p.type!=='landmark'&&p.level<3)actions+=panelBtn('build',(p.level===0?'建造 ':'升級至 Lv.'+(p.level+1)+' ')+fmt(T4Engine.landBuildCost(p,p.level)),'gold');
+  if(p.type!=='landmark'&&p.level===0){
+   picker='<div class="map-picker"><div class="map-picker-title">選擇建築類型（蓋房後開始收租）</div><div class="map-picker-row">'
+    +Object.entries(T4Engine.LAND_BUILDINGS).map(([key,b])=>{
+      const cost=T4Engine.landBuildCost(p,0,key),r=T4Engine.landRentPerDay(p,1,key);
+      return `<button type="button" class="map-build-card" data-act="build" data-type="${key}"><span class="mb-icon">${b.icon}</span><b>${b.name}</b><span>建造 ${fmt(cost)}</span><span class="mb-rent">租金 ${fmt(r)}/日</span></button>`}).join('')
+    +'</div></div>';
+  }else if(p.type!=='landmark'&&p.level<T4Engine.LAND_MAX_LEVEL){
+   const cost=T4Engine.landBuildCost(p,p.level,p.buildingType);
+   const nextRent=T4Engine.landRentPerDay(p,p.level+1,p.buildingType);
+   actions+=panelBtn('build','升級 Lv.'+(p.level+1)+' '+fmt(cost)+'（租金→'+fmt(nextRent)+'/日）','gold');
+  }else if(p.type!=='landmark')actions+='<span class="map-max">★ Lv.5 滿級</span>';
   actions+=p.listPrice?panelBtn('unlist','取消掛牌'):panelBtn('list','掛牌出售');
  }else{
   actions=p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold'):panelBtn('force','強制收購 '+fmt(p.price*2),'danger');
  }
  el.innerHTML=`<button type="button" class="map-panel-x" data-act="close">✕</button>
-  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}${p.level?'・Lv.'+p.level:''}・信義區</span>
+  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}・信義區</span>
   <div class="map-panel-grid"><div><span>價格</span><b>${fmt(price)}</b></div>
   <div><span>持有者</span><b>${p.owner?esc(p.owner)+(p.mine?'（你）':''):'系統出售'}</b></div>
-  <div><span>租金/日</span><b>${fmt(p.rentPerDay||T4Engine.landRentPerDay(p,p.level))}</b></div></div></div>
+  <div><span>租金/日</span><b>${p.type!=='landmark'&&p.level===0?'蓋房後產生':fmt(rent)}</b></div></div>
+  ${picker}</div>
   <div class="map-panel-actions">${actions}</div>`;
 }
-async function act(kind){
+async function act(kind,btype){
  if(kind==='close'){sel=null;renderPanel();draw();return}
  if(!sel)return;
  try{
@@ -210,7 +262,12 @@ async function act(kind){
   if(kind==='buy')d=await api('/lands/buy',{plotId:sel.id});
   else if(kind==='force'){if(!confirm('以 2 倍價 '+fmt(sel.price*2)+' 強制收購「'+sel.name+'」？'))return;
    d=await api('/lands/buy',{plotId:sel.id,force:true})}
-  else if(kind==='build')d=await api('/lands/build',{plotId:sel.id});
+  else if(kind==='build'){
+   const bt=T4Engine.LAND_BUILDINGS[btype||sel.buildingType];
+   const cost=T4Engine.landBuildCost(sel,sel.level,btype||sel.buildingType);
+   const label=sel.level===0?('建造「'+(bt?bt.name:'建築')+'」Lv.1'):'升級至 Lv.'+(sel.level+1);
+   if(!confirm(label+'，花費 '+fmt(cost)+'？'))return;
+   d=await api('/lands/build',{plotId:sel.id,buildingType:btype||sel.buildingType||undefined})}
   else if(kind==='unlist')d=await api('/lands/list',{plotId:sel.id,price:null});
   else if(kind==='list'){
    const v=prompt('掛牌價（上限原價 10 倍：'+fmt(sel.price*10)+'）',String(Math.round(sel.price*1.5)));
@@ -219,7 +276,7 @@ async function act(kind){
    d=await api('/lands/list',{plotId:sel.id,price});
   }
   applyData(d);
-  toast(kind==='buy'||kind==='force'?'🏠 已買下「'+sel.name+'」':kind==='build'?'🏗️ 建造完成 Lv.'+sel.level:kind==='list'?'已掛牌出售':'已取消掛牌');
+  toast(kind==='buy'||kind==='force'?'🏠 已買下「'+sel.name+'」'+(sel.type==='landmark'?'':'，點地塊選擇建築蓋房'):kind==='build'?'🏗️ 建造完成 Lv.'+sel.level+(sel.level>=5?' ★MAX':'')+'，開始收租':kind==='list'?'已掛牌出售':'已取消掛牌');
  }catch(e){alert(e.message);loadMap()}
 }
 function bind(){
@@ -253,12 +310,12 @@ function bind(){
   const before=toWorld(e.offsetX,e.offsetY);
   cam.scale=clamp(cam.scale*Math.exp(-e.deltaY*.0012),.12,1.6);
   const after=toWorld(e.offsetX,e.offsetY);cam.x+=before.x-after.x;cam.y+=before.y-after.y;draw()},{passive:false});
- $('mapPanel').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b.dataset.act)});
+ $('mapPanel').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b.dataset.act,b.dataset.type)});
  const zin=$('mapZoomIn'),zout=$('mapZoomOut'),home=$('mapHome');
  if(zin)zin.onclick=()=>{cam.scale=clamp(cam.scale*1.3,.12,1.6);draw()};
  if(zout)zout.onclick=()=>{cam.scale=clamp(cam.scale/1.3,.12,1.6);draw()};
  if(home)home.onclick=()=>{cam={x:1200,y:850,scale:.32};draw()};
  addEventListener('resize',()=>{if(!$('mapView').classList.contains('hidden'))resize()});
 }
-window.T4Map={open(){bind();resize();loadMap()},draw,plots:()=>plots};
+window.T4Map={open(){bind();ensureSprites();resize();loadMap()},draw,plots:()=>plots};
 })();

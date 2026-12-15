@@ -51,6 +51,8 @@ async function ensureSessCols(env){
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS lands(plot_id INTEGER PRIMARY KEY,owner_id TEXT,price INTEGER NOT NULL,list_price INTEGER,level INTEGER NOT NULL DEFAULT 0,version INTEGER NOT NULL DEFAULT 0,acquired_at TEXT,last_rent_at TEXT)").run();
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS land_pending(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,amount INTEGER NOT NULL,ref TEXT,created_at TEXT NOT NULL)").run();
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_lands_owner ON lands(owner_id)").run();
+ const lcols=(await env.DB.prepare("PRAGMA table_info(lands)").all()).results.map(c=>c.name);
+ if(!lcols.includes("building_type"))await env.DB.prepare("ALTER TABLE lands ADD COLUMN building_type TEXT").run();
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
  const rcols=(await env.DB.prepare("PRAGMA table_info(player_records)").all()).results.map(c=>c.name);
  for(const [n,t] of [["best_swing_profit","INTEGER"],["best_futures_profit","INTEGER"],["best_us_profit","INTEGER"],["winrate_day","REAL"],["land_count","INTEGER"],["tier_level","INTEGER NOT NULL DEFAULT 0"]])
@@ -276,9 +278,12 @@ async function grantAchievements(env,user){
 async function ensureLands(env){
  const c=await env.DB.prepare("SELECT COUNT(*) c FROM lands").first();
  if(c.c<LAND_PLOTS.length){
-  const stmts=LAND_PLOTS.map(pl=>env.DB.prepare("INSERT OR IGNORE INTO lands(plot_id,owner_id,price,level) VALUES(?,NULL,?,?)").bind(pl.id,pl.price,pl.type==="land"?0:1));
+  const stmts=LAND_PLOTS.map(pl=>env.DB.prepare("INSERT OR IGNORE INTO lands(plot_id,owner_id,price,level) VALUES(?,NULL,?,?)").bind(pl.id,pl.price,pl.type==="landmark"?1:0));
   for(let i=0;i<stmts.length;i+=40)await env.DB.batch(stmts.slice(i,i+40));
  }
+ // 初始配置校正：未售出的非地標地塊一律空地（level 0、無建築類型）；已售出/已建造者不動
+ const lmIds=LAND_PLOTS.filter(pl=>pl.type==="landmark").map(pl=>pl.id).join(",");
+ await env.DB.prepare(`UPDATE lands SET level=0,building_type=NULL WHERE owner_id IS NULL AND plot_id NOT IN (${lmIds}) AND (level!=0 OR building_type IS NOT NULL)`).run();
 }
 async function syncLandCount(env,uid){
  const c=await env.DB.prepare("SELECT COUNT(*) c FROM lands WHERE owner_id=?").bind(uid).first();
@@ -300,7 +305,7 @@ async function claimLandMoney(env,user){
   const plot=landPlot(row.plot_id);if(!plot)continue;
   const from=row.last_rent_at?Date.parse(row.last_rent_at.replace(" ","T")+"Z"):Date.now();
   const days=Math.min(7,Math.floor((Date.now()-from)/864e5));
-  if(days>0){const amt=landRentPerDay(plot,row.level)*days;rent+=amt;
+  if(days>0){const amt=landRentPerDay(plot,row.level,row.building_type)*days;rent+=amt;
    const next=new Date(from+days*864e5).toISOString().slice(0,19).replace("T"," ");
    await env.DB.prepare("UPDATE lands SET last_rent_at=? WHERE plot_id=? AND owner_id=?").bind(next,row.plot_id,user.id).run();}
  }
@@ -317,7 +322,7 @@ async function landsView(env,user,extra={}){
  const a=await env.DB.prepare("SELECT cash,coins FROM user_assets WHERE user_id=?").bind(user.id).first();
  const mine=rows.filter(r=>r.owner_id===user.id);
  return{ok:true,...extra,cash:a.cash,coins:a.coins,myCount:mine.length,myValue:mine.reduce((s,r)=>s+r.price,0),
-  plots:rows.map(r=>{const pl=landPlot(r.plot_id);return{id:r.plot_id,owner:r.owner_name||null,mine:r.owner_id===user.id,price:r.price,listPrice:r.list_price,level:r.level,rentPerDay:landRentPerDay(pl,r.level)}})};
+  plots:rows.map(r=>{const pl=landPlot(r.plot_id);const bt=r.building_type||(r.level>0&&pl.type!=="landmark"?"apartment":null);return{id:r.plot_id,owner:r.owner_name||null,mine:r.owner_id===user.id,price:r.price,listPrice:r.list_price,level:r.level,buildingType:bt,rentPerDay:landRentPerDay(pl,r.level,bt)}})};
 }
 async function debitCash(env,uid,amount,kind,ref){
  const up=await env.DB.prepare("UPDATE user_assets SET cash=cash-?,updated_at=datetime('now') WHERE user_id=? AND cash>=?").bind(amount,uid,amount).run();
@@ -531,15 +536,21 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    if(plot.type==="landmark")return err("地標不可建造升級");
    const row=await env.DB.prepare("SELECT * FROM lands WHERE plot_id=?").bind(plot.id).first();
    if(row.owner_id!==user.id)return err("不是你的地產",403);
-   if(row.level>=3)return err("已達最高等級");
-   const cost=landBuildCost(plot,row.level);
-   if(user.cash<cost)return err("資產不足，建造需要 "+cost.toLocaleString());
-   const claim=await env.DB.prepare("UPDATE lands SET level=level+1,version=version+1 WHERE plot_id=? AND owner_id=? AND level=? AND version=?").bind(plot.id,user.id,row.level,row.version).run();
+   if(row.level>=LAND_MAX_LEVEL)return err("已達最高等級 Lv."+LAND_MAX_LEVEL);
+   // 買地→自選建築類型蓋房：Lv.0 必須選類型；已建造後類型固定、只能升級
+   let btype=row.building_type||(row.level>0?"apartment":null);
+   if(row.level===0){btype=String(body.buildingType||"");if(!LAND_BUILDINGS[btype])return err("請先選擇建築類型");}
+   else if(body.buildingType&&body.buildingType!==btype)return err("已建造建築不可更換類型");
+   await claimLandMoney(env,user); // 升級前先結算已累積租金，避免重置計租時間吃掉租金
+   const cost=landBuildCost(plot,row.level,btype);
+   const bal=await env.DB.prepare("SELECT cash FROM user_assets WHERE user_id=?").bind(user.id).first();
+   if(!bal||bal.cash<cost)return err("資產不足，建造需要 "+cost.toLocaleString());
+   const claim=await env.DB.prepare("UPDATE lands SET level=level+1,building_type=?,last_rent_at=datetime('now'),version=version+1 WHERE plot_id=? AND owner_id=? AND level=? AND version=?").bind(btype,plot.id,user.id,row.level,row.version).run();
    if(!claim.meta.changes)return err("地產狀態已改變，請重新整理",409);
    if(!await debitCash(env,user.id,cost,"land_build","land:"+plot.id)){
-    await env.DB.prepare("UPDATE lands SET level=?,version=version+1 WHERE plot_id=? AND owner_id=?").bind(row.level,plot.id,user.id).run();
+    await env.DB.prepare("UPDATE lands SET level=?,building_type=?,version=version+1 WHERE plot_id=? AND owner_id=?").bind(row.level,row.building_type,plot.id,user.id).run();
     return err("資產不足，建造已取消");}
-   return J(await landsView(env,user,{built:plot.id,level:row.level+1,paid:cost}));
+   return J(await landsView(env,user,{built:plot.id,level:row.level+1,buildingType:btype,paid:cost}));
   }
   if(p==="/achievements"&&req.method==="GET")return J({ok:true,...await grantAchievements(env,user)});
   if(p==="/achievements/title"&&req.method==="POST"){
