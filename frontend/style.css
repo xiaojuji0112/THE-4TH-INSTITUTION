@@ -316,3 +316,8 @@ footer{font-size:11px}
 #pModal .pavatar[class*="frame-"] .av-emoji{font-size:24px}
 #homePage .avatar[class*="frame-"],#homePage .bv-av[class*="frame-"],#pModal .pavatar[class*="frame-"]{background:transparent;border-radius:50%}
 #homePage .avatar img.frame-img,#homePage .bv-av img.frame-img,#pModal .pavatar img.frame-img{position:absolute;inset:-24%;width:148%;height:148%;object-fit:contain;pointer-events:none;z-index:2}
+
+/* 個人背景圖 v73 */
+#homePage .cardbg-bg_navy,#pModal .cardbg-bg_navy{background:linear-gradient(rgba(5,10,25,.45),rgba(5,10,25,.45)),var(--t4-bg-navy) center/cover;border:1px solid rgba(245,197,66,.55)}
+#homePage .cardbg-bg_blackgold,#pModal .cardbg-bg_blackgold{background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),var(--t4-bg-blackgold) center/cover;border:1px solid rgba(245,197,66,.7)}
+#homePage .cardbg-bg_king,#pModal .cardbg-bg_king{background:linear-gradient(rgba(10,5,20,.4),rgba(10,5,20,.4)),var(--t4-bg-king) center/cover;border:1px solid #f5c542}

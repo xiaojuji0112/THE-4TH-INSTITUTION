@@ -322,6 +322,7 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
 /* 商店：個人頭像框/個人背景（法人幣，價格0正式上線再定；後端保存） */
 const FRAME_DEFS=[['gold','黃金頭像框','👑','稀有','華麗金框・紅寶石鳳凰盾'],['diamond','鑽石頭像框','💎','史詩','冰藍鑽石框・鳳凰盾'],['titanium','鈦金頭像框','⬛','史詩','鈦金銀灰框・鳳凰盾'],['king','王者頭像框','🔥','傳說','紫金王者框・鳳凰盾']];
 const BG_DEFS=[['bg_navy','深海金流','稀有','深海藍金流紋名片背景'],['bg_blackgold','暗夜金紋','史詩','暗夜黑金紋名片背景'],['bg_king','王者鎏金','傳說','王者紫金鎏金名片背景']];
+if(window.T4_BGS){document.documentElement.style.setProperty('--t4-bg-navy','url('+window.T4_BGS.bg_navy+')');document.documentElement.style.setProperty('--t4-bg-blackgold','url('+window.T4_BGS.bg_blackgold+')');document.documentElement.style.setProperty('--t4-bg-king','url('+window.T4_BGS.bg_king+')')}
 let shopState={items:[],equipped:null,equippedBg:null,coins:0};
 function applyCardBg(bg){try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
  [$('playerCard'),document.querySelector('#pModal .modalcard')].forEach(el=>{if(el)el.className=el.className.replace(/\s*cardbg-\w+/g,'')+(bg?' cardbg-'+bg:'')})}
