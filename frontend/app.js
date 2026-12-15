@@ -14,11 +14,12 @@ async function api(path,body){
  if(!d.ok)throw new Error(d.error||"連線失敗");
  return d;
 }
+const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇":c>=5e8?"王牌":c>=1e8?"精英":c>=3e7?"資深":c>=1e7?"熟練":c>=5e6?"進階":c>=2e6?"新手":"菜鳥交易員";
 async function refreshHome(){
- try{const c=JSON.parse(localStorage.getItem('t4-home-cache')||'null');if(c){$('homeName').textContent=c.name+'・菜鳥交易員';$('homeCash').textContent=fmt(c.cash);$('homeCash2').textContent=fmt(c.cash)}}catch(e){}
+ try{const c=JSON.parse(localStorage.getItem('t4-home-cache')||'null');if(c){$('homeName').textContent=c.name+'・'+tierOf(c.cash);$('homeCash').textContent=fmt(c.cash);$('homeCash2').textContent=fmt(c.cash)}}catch(e){}
  try{const me=await api("/me");localStorage.setItem('t4-home-cache',JSON.stringify({name:me.name,cash:me.cash}));startHeartbeat();
-  $('homeName').textContent=me.name+'・菜鳥交易員';
-  $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);if(me.avatar&&typeof applyAvatar==='function'){localStorage.setItem('t4-avatar',me.avatar);applyAvatar(me.avatar)}
+  $('homeName').textContent=me.name+'・'+tierOf(me.cash);
+  $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);if($('pTier'))$('pTier').textContent=tierOf(me.cash);if(me.avatar&&typeof applyAvatar==='function'){localStorage.setItem('t4-avatar',me.avatar);applyAvatar(me.avatar)}
   if(me.bestSwing!=null)$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
  }catch(e){}
 }
@@ -211,14 +212,14 @@ document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHome
 async function loadBoard(){
  $('bvTabCash').classList.toggle('on',bvType==='cash');$('bvTabSwing').classList.toggle('on',bvType==='swing');
  $('bvColVal').textContent=bvType==='cash'?'總資產':'波段最佳';
- const ck='t4-board2-'+bvType,cached=localStorage.getItem(ck);
+ const ck='t4-board3-'+bvType,cached=localStorage.getItem(ck);
  if(cached)$('bvList').innerHTML=cached;else $('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/leaderboard?type='+bvType);
   $('bvMeta').textContent='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
   if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">還沒有人完成波段結算<br>去打一場，搶下第一名！</div>';return}
   $('bvList').innerHTML=d.rows.map(r=>{
    const val=bvType==='cash'?fmt(r.cash):(r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%');
-   const sub=bvType==='cash'?('波段最佳 '+(r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+'・'+r.plays+' 場'):('資產 '+fmt(r.cash)+'・'+r.wins+' 勝 / '+r.plays+' 場');
+   const sub=bvType==='cash'?'':('資產 '+fmt(r.cash)+'・'+r.wins+' 勝 / '+r.plays+' 場');
    const av=r.avatar&&r.avatar.startsWith('data:')?'<img alt="" src="'+r.avatar+'">':esc(r.avatar||'👤');
    return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av">'+av+'</div><div class="bv-name">'+esc(r.name)+(r.me?'（你）':'')+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span><small>'+sub+'</small></div><div class="bv-val">'+val+'</div></div>';
   }).join('');
