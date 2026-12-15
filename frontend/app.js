@@ -54,7 +54,7 @@ function preloadStocks(){if(stockPreloading||!localStorage.getItem('t4-token'))r
 async function refreshHome(){
  preloadStocks();prefetchFutSeed();
  renderHome(cacheGet('home'));
- try{const me=await api("/me");cacheSet('home',me);startHeartbeat();renderHome(me);if(me.bankruptReset)queueBankrupt();
+ try{const me=await api("/me");cacheSet('home',me);startHeartbeat();renderHome(me);seedAchPreview();if(me.bankruptReset)queueBankrupt();
   if(typeof applyAvatar==='function'){if(me.avatar)localStorage.setItem('t4-avatar',me.avatar);else localStorage.removeItem('t4-avatar');applyAvatar(me.avatar||null)} // 無頭像帳號不殘留上一位玩家頭像
  }catch(e){}
 }
@@ -124,7 +124,7 @@ function localFromView(d,stored){
  S={...d,mode,contract,allBars:all,idx:stored?stored.idx:d.session.idx,
   trades:stored?stored.trades:(d.trades||[]).map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,pnl:t.pnl||0})),
   cash:stored?stored.cash:d.cash,qty:stored?stored.qty:d.qty,avgCost:stored?stored.avgCost:d.avgCost,loan:stored?stored.loan||0:0,shortCollateral:stored?stored.shortCollateral||0:0,shortProceeds:stored?stored.shortProceeds||0:0,tradeMode:stored?(stored.tradeMode||(stored.marginOn?'margin':'cash')):'cash',marginOn:stored?!!stored.marginOn:false,
-  previewSeen:stored?stored.previewSeen||[]:[],lev:stored?(stored.lev||1):1,posLev:stored?(stored.posLev||1):1};
+  previewSeen:[...new Set([...(stored?stored.previewSeen||[]:[]),...achPreviewStored()])],lev:stored?(stored.lev||1):1,posLev:stored?(stored.posLev||1):1};
  syncLocal();return S;
 }
 function syncLocal(){const cur=S.allBars[S.idx];S.bars=S.allBars.slice(0,S.idx+1);S.price=cur.close;S.prevClose=cur.prevClose;S.event=cur.event;
@@ -132,10 +132,19 @@ function syncLocal(){const cur=S.allBars[S.idx];S.bars=S.allBars.slice(0,S.idx+1
  clearTimeout(syncLocal._t);syncLocal._t=setTimeout(()=>{try{const rec={sessionId:S.session.id,idx:S.idx,cash:S.cash,qty:S.qty,avgCost:S.avgCost,trades:S.trades,previewSeen:S.previewSeen,loan:S.loan||0,shortCollateral:S.shortCollateral||0,shortProceeds:S.shortProceeds||0,marginOn:!!S.marginOn,tradeMode:S.tradeMode||'cash',lev:S.lev||1,posLev:S.posLev||1};
   if(S.session.id==='pending'&&S.seedId)Object.assign(rec,{seed:S.seed,seedId:S.seedId,mode:S.mode,contract:S.contract,stock:S.stock,startEquity:S.session.startEquity});
   localStorage.setItem('t4-local-session',JSON.stringify(rec))}catch(e){}},250)}
+/* 成就預覽只跳一次（帳號層級永久紀錄，不隨每場重置；已解鎖成就同步標記不再預覽） */
+function achPreviewKey(){const id=localStorage.getItem('t4-backup')||localStorage.getItem('t4-name')||'guest';let h=2166136261;for(let i=0;i<id.length;i++){h^=id.charCodeAt(i);h=Math.imul(h,16777619)}return 't4-ach-preview-'+(h>>>0).toString(36)}
+function achPreviewStored(){try{const a=JSON.parse(localStorage.getItem(achPreviewKey())||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'):[]}catch(e){return[]}}
+function achPreviewMark(names){const seen=[...new Set([...achPreviewStored(),...(names||[])])];try{localStorage.setItem(achPreviewKey(),JSON.stringify(seen))}catch(e){}
+ if(S)S.previewSeen=[...new Set([...(S.previewSeen||[]),...seen])];return seen}
+let achSeedAt=0,achSeedKey='';
+async function seedAchPreview(){const k=achPreviewKey();if(achSeedKey===k&&Date.now()-achSeedAt<60000)return;achSeedKey=k;achSeedAt=Date.now();
+ try{const d=await api('/achievements');if(d.list)achPreviewMark(d.list.filter(a=>a.unlocked).map(a=>a.name))}catch(e){achSeedAt=0}}
 function achPreview(){
+ if(!S)return;S.previewSeen=achPreviewMark([]);
  const buys=S.trades.filter(t=>t.side==='buy').length,sells=S.trades.filter(t=>t.side==='sell');
  const ms=[['第一筆投資',buys>=1],['落袋為安',sells.length>=1],['第一筆獲利',sells.some(t=>t.pnl>0)],['獨立操盤',S.trades.length>=5],['小試身手',S.trades.length>=10]];
- for(const [name,hit] of ms)if(hit&&!S.previewSeen.includes(name)){S.previewSeen.push(name);syncLocal();
+ for(const [name,hit] of ms)if(hit&&!S.previewSeen.includes(name)){achPreviewMark([name]);syncLocal();
   setTimeout(()=>toast('🏅 成就預覽：'+name+'（結算後後端確認解鎖）'),1300);break}
 }
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.remove('hidden');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.add('hidden'),3000)}
@@ -646,7 +655,7 @@ async function loadAch(){
  const cachedA=localStorage.getItem('t4-ach-html3'),cmetaA=cacheGet('achmeta');
  if(cachedA&&$('avList').innerHTML!==cachedA){const s=$('avList').scrollTop;$('avList').innerHTML=cachedA;$('avList').scrollTop=s}else if(!cachedA&&!$('avList').querySelector('.av-row'))$('avList').innerHTML='<div class="bv-empty">載入中…</div>';
  if(cmetaA){$('avMeta').textContent=cmetaA.meta;$('avBarFill').style.width=cmetaA.bar+'%';if($('pAch'))$('pAch').textContent=cmetaA.pach}
- try{const d=await api('/achievements');const prevU=Number(localStorage.getItem('t4-ach-unlocked')||-1);if(prevU>=0&&d.unlocked>prevU)sfx.ach();localStorage.setItem('t4-ach-unlocked',d.unlocked);
+ try{const d=await api('/achievements');achPreviewMark(d.list.filter(a=>a.unlocked).map(a=>a.name));const prevU=Number(localStorage.getItem('t4-ach-unlocked')||-1);if(prevU>=0&&d.unlocked>prevU)sfx.ach();localStorage.setItem('t4-ach-unlocked',d.unlocked);
   if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total+'・🪙 法人幣 '+(d.coins||0).toLocaleString();
   if($('homeCoins'))$('homeCoins').textContent=(d.coins||0).toLocaleString();if($('pCoins'))$('pCoins').textContent=(d.coins||0).toLocaleString();
   const bar=d.total?d.unlocked/d.total*100:0;$('avBarFill').style.width=bar+'%';cacheSet('achmeta',{meta:$('avMeta').textContent,bar,pach:d.unlocked+' / '+d.total});
