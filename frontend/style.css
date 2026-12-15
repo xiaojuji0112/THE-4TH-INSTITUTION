@@ -222,6 +222,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .rar-史詩 .av-rar{color:#c084fc;border-color:#c084fc}
 #homePage .rar-傳說 .av-rar{color:#f5c542;border-color:#f5c542}
 #homePage .rar-終極 .av-rar{color:#f87171;border-color:#f87171}
+#homePage .rar-神話 .av-rar{color:#f87171;border-color:#f87171;background:rgba(248,113,113,.12)}
 #homePage .av-row.unlocked{cursor:pointer}
 
 #homePage .homebox{gap:6px}
