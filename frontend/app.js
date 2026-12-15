@@ -145,5 +145,9 @@ $('searchBtn').onclick=async()=>{const q=$('stockSearch').value.trim();if(!q)ret
 async function loadMarketStatus(){try{const d=await api("/market/status");$('msSessions').textContent=d.todaySessions;$('msOnline').textContent=d.online}catch(e){}}
 loadMarketStatus();
 let hbTimer=null;
-function startHeartbeat(){if(hbTimer||!localStorage.getItem('t4-token'))return;const beat=()=>api("/presence",{}).catch(()=>{});beat();hbTimer=setInterval(()=>{if(!document.hidden)beat()},60000)}
-if(localStorage.getItem('t4-token')){refreshHome();startHeartbeat()}
+function visitorId(){let v=localStorage.getItem('t4-visitor');if(!v){v=crypto.randomUUID?crypto.randomUUID():'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);localStorage.setItem('t4-visitor',v)}return v}
+function beatPresence(){return api("/presence",{visitorId:visitorId()}).then(d=>{if($('msOnline'))$('msOnline').textContent=d.online}).catch(()=>{})}
+function startHeartbeat(){beatPresence();if(hbTimer)return;hbTimer=setInterval(()=>{if(!document.hidden){beatPresence();loadMarketStatus()}},180000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)beatPresence()});
+startHeartbeat();
+if(localStorage.getItem('t4-token')){refreshHome()}

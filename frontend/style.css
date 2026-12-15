@@ -1,9 +1,9 @@
 *{box-sizing:border-box;margin:0}
-html,body{width:100%;min-height:100%;overflow-x:hidden}
-body{background:#0a0f1c;color:#fff;font-family:"Microsoft JhengHei","微軟正黑體",system-ui,sans-serif;min-height:100dvh;display:flex;justify-content:center}
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#0a0f1c;color:#fff;font-family:"Microsoft JhengHei","微軟正黑體",system-ui,sans-serif;height:100dvh;display:flex;justify-content:center;position:fixed;inset:0}
 img{max-width:100%;height:auto}
 .hidden{display:none!important}
-.phone{width:100%;max-width:430px;min-width:0;min-height:100dvh;padding:calc(14px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;background:linear-gradient(180deg,#0d1426,#0a0f1c)}
+.phone{width:100%;max-width:430px;min-width:0;height:100dvh;max-height:100dvh;overflow:hidden;padding:calc(14px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;background:linear-gradient(180deg,#0d1426,#0a0f1c)}
 .logo{display:flex;align-items:center;gap:12px;justify-content:center;min-width:0}
 .mark{width:54px;height:54px;border-radius:14px;object-fit:cover;flex:none}
 h1{font-size:clamp(28px,9vw,40px);letter-spacing:2px;line-height:1.1;white-space:nowrap}
@@ -77,7 +77,7 @@ footer{text-align:center;color:#8fa0c2;font-size:12px}
 .tprice{text-align:right;flex:none}.tprice b{font-size:22px;display:block}.tprice span{font-size:13px}
 .up{color:#ff5a5a}.down{color:#2ecc71}
 .ohlc{color:#aebbd6;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chartwrap{position:relative;flex:1;min-height:38dvh;background:#0d1528;border:1px solid #26365e;border-radius:14px;overflow:hidden}
+.chartwrap{position:relative;flex:1;min-height:0;background:#0d1528;border:1px solid #26365e;border-radius:14px;overflow:hidden}
 #chart{width:100%;height:100%;display:block;touch-action:none}
 .eventtag{position:absolute;top:8px;left:8px;background:rgba(42,33,24,.92);color:#f5c542;border:1px solid #f5c542;border-radius:999px;padding:4px 10px;font-size:12px;max-width:92%}
 .asset5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;text-align:center;background:#101a30;border:1px solid #26365e;border-radius:12px;padding:8px 4px}
@@ -106,3 +106,35 @@ footer{font-size:11px}
 .mstatus b{color:#f5c542;font-weight:700}
 .mdot{width:8px;height:8px;border-radius:50%;background:#2ecc71;box-shadow:0 0 6px #2ecc71;flex:none}
 .msep{opacity:.5}
+
+/* 全站一屏規範 v37：禁止整頁捲動，彈性分配 */
+.phone>*{min-height:0}
+.box{overflow:hidden}
+.homebox .modes{flex:1;min-height:0;grid-template-rows:repeat(4,minmax(0,1fr))}
+.homebox .modes button{min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+.homebox .announce,.homebox .player,.homebox .asset4,.homebox .modetitle,.homebox .pdetail{flex:none}
+.bottomnav{flex:none;height:calc(84px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}
+#tradePage>*{flex:none}
+#tradePage .chartwrap{flex:1;min-height:0}
+@media (max-height:780px){
+ .phone{gap:8px;padding-top:calc(8px + env(safe-area-inset-top))}
+ .box{gap:clamp(8px,2dvh,16px);padding:clamp(12px,2.4dvh,20px) 14px}
+ .field,#login,#guest{min-height:56px}
+ .mark{width:40px;height:40px}
+ h1{font-size:clamp(24px,8vw,34px)}
+ .bottomnav{height:calc(72px + env(safe-area-inset-bottom))}
+ .bottomnav button{font-size:24px;padding:4px 0}
+ .bottomnav span{font-size:13px}
+ .modes b{font-size:14px}
+ .announce{padding:8px 11px}
+ #tradePage{gap:5px}
+ .panel{gap:5px;padding:8px}
+ .tradebtns button{padding:9px 4px}
+}
+@media (max-height:640px){
+ .field,#login,#guest{min-height:48px}
+ .motto{font-size:13px;line-height:1.4}
+ .card>p{margin-bottom:6px}
+ .homebox.expanded .announce{display:none}
+ .estimate{font-size:12px}
+}
