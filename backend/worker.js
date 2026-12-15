@@ -236,8 +236,10 @@ async function grantAchievements(env,user){
    await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
    const st=await achStats(env,user);
    const already=new Set((await env.DB.prepare("SELECT ach_id FROM user_achievements WHERE user_id=?").bind(user.id).all()).results.map(r=>r.ach_id));
+   const RAR_RANK={'神話':6,'終極':5,'傳說':4,'史詩':3,'稀有':2,'進階':1,'普通':0};
    const list=ACH_DEFS.map(([id,cat,icon,name,desc,title,rarity,coins,metric,target,fmtType])=>{
      const curRaw=st[metric]||0,unlocked=curRaw>=target,hidden=cat==='隱藏與傳說'&&!unlocked;return{id,cat,icon:hidden?'❓':icon,name:hidden?'???':name,desc:hidden?'隱藏成就，解鎖後揭曉':desc,title:hidden?'???':title,rarity,coins,cur:hidden?0:Math.min(curRaw,target),target:hidden?1:target,unlocked,fmtType}});
+   list.sort((a,b)=>(RAR_RANK[b.rarity]??0)-(RAR_RANK[a.rarity]??0)||a.id-b.id); // 稀有度高→低（神話/終極→普通）
    // 首次解鎖才發法人幣，帳本留痕，防重複
    for(const a of list)if(a.unlocked&&!already.has(a.id)){
      const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_achievements(user_id,ach_id,coins,unlocked_at) VALUES(?,?,?,datetime('now'))").bind(user.id,a.id,a.coins).run();
