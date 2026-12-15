@@ -23,7 +23,7 @@ function cacheGet(k){try{const c=JSON.parse(localStorage.getItem('t4c-'+cacheSco
 const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇交易員":c>=5e8?"王牌交易員":c>=1e8?"精英交易員":c>=3e7?"資深交易員":c>=1e7?"熟練交易員":c>=5e6?"進階交易員":c>=2e6?"新手交易員":"菜鳥交易員";
 function renderHome(me){if(!me)return;
  $('homeName').textContent=me.name+'・'+tierOf(me.cash);
- $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);
+ $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);if($('pCash'))$('pCash').textContent=fmt(me.cash);if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.cash));
  if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();
  if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();
  if($('shopCoins'))$('shopCoins').textContent=(me.coins||0).toLocaleString();
@@ -57,7 +57,7 @@ $('confirmCode').onclick=async()=>{const n=$('playerName').value.trim();if(!n){a
  try{const d=await api("/auth/register",{name:n,code:localStorage.getItem('t4-backup')});
   localStorage.setItem('t4-token',d.token);localStorage.setItem('t4-name',d.name);show('homePage');refreshHome();restoreSession();
  }catch(e){alert(e.message)}};
-$('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$('pModal').classList.remove('hidden');loadRecords('pRecords')};$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
+$('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$('pModal').classList.remove('hidden');refreshHome();loadRecords('pRecords')};$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
 
 /* ---- swing trade ---- */
 let S=null,view={count:60,end:null},cross=null,pendingFinish=null,settleReturning=false,pendingClose=null;
