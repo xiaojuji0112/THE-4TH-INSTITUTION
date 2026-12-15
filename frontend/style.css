@@ -308,3 +308,10 @@ footer{font-size:11px}
 #shopPv .frame-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #shopPv .shop-pv-bg{height:110px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f5c542;margin:10px 0}
 #shopPv .shop-rar{font-size:12px;border:1px solid;border-radius:6px;padding:1px 7px}
+
+/* 頭像完整包進框內 v71：頭像縮小置中圓形，框疊外層 */
+#homePage .avatar[class*="frame-"] .av-img,#homePage .bv-av[class*="frame-"] .av-img,#pModal .pavatar[class*="frame-"] .av-img{width:74%;height:74%;border-radius:50%;margin:auto}
+#homePage .avatar[class*="frame-"] .av-emoji{font-size:17px}
+#homePage .bv-av[class*="frame-"] .av-emoji{font-size:14px}
+#pModal .pavatar[class*="frame-"] .av-emoji{font-size:24px}
+#homePage .avatar[class*="frame-"],#homePage .bv-av[class*="frame-"],#pModal .pavatar[class*="frame-"]{background:transparent;border-radius:50%}
