@@ -30,40 +30,85 @@ function genBars(stock,seed){
  }
  return bars;
 }
-function applyTrade(st,side,qty,price){
- if(side!=="buy"&&side!=="sell")throw new Error("交易方向錯誤");
+const MARGIN_RATIO=0.6,SHORT_MARGIN=0.9,MARGIN_RATE=0.065/365,BORROW_RATE=0.0003;
+function normSt(st){return{cash:st.cash,qty:st.qty||0,avgCost:st.avgCost||0,loan:st.loan||0,shortCollateral:st.shortCollateral||0,shortProceeds:st.shortProceeds||0}}
+function equityOf(st,price){st=normSt(st);return Math.round(st.cash+(st.qty>0?st.qty*price-st.loan:0)+(st.qty<0?st.shortCollateral+st.shortProceeds+st.qty*price:0))}
+function maintenanceOf(st,price){st=normSt(st);
+ if(st.qty>0&&st.loan>0)return st.qty*price/st.loan*100;
+ if(st.qty<0)return (st.shortCollateral+st.shortProceeds)/(-st.qty*price)*100;
+ return null}
+function accrueDay(st,price){st=normSt(st);let cost=0;
+ if(st.loan>0)cost+=Math.round(st.loan*MARGIN_RATE);
+ if(st.qty<0)cost+=Math.round(-st.qty*price*BORROW_RATE);
+ st.cash-=cost;return{...st,accrued:cost}}
+function applyTrade(st0,side,qty,price,margin){
+ if(!["buy","sell","short","cover"].includes(side))throw new Error("交易方向錯誤");
  if(!Number.isSafeInteger(qty)||qty<=0||qty>1e9)throw new Error("股數異常，已拒絕");
  if(!(price>0))throw new Error("價格異常");
- const amount=Math.round(price*qty),fee=Math.max(20,Math.round(amount*FEE));
- let cash=st.cash,held=st.qty,avgCost=st.avgCost,pnl=0,tax=0;
+ const st=normSt(st0),amount=Math.round(price*qty),fee=Math.max(20,Math.round(amount*FEE));
+ let pnl=0,tax=0;
  if(side==="buy"){
-  if(amount+fee>cash)throw new Error("可用資金不足");
-  avgCost=(avgCost*held+amount+fee)/(held+qty);held+=qty;cash-=amount+fee;
- }else{
-  if(qty>held)throw new Error("賣出股數超過持有數量");
-  tax=Math.round(amount*TAX);pnl=amount-fee-tax-Math.round(avgCost*qty);
-  cash+=amount-fee-tax;held-=qty;if(!held)avgCost=0;
+  if(st.qty<0)throw new Error("有融券空單，請先回補");
+  const loanAdd=margin?Math.round(amount*MARGIN_RATIO):0,self=amount-loanAdd+fee;
+  if(self>st.cash)throw new Error(margin?"自備款不足（需四成）":"可用資金不足");
+  st.avgCost=(st.avgCost*st.qty+amount+fee)/(st.qty+qty);st.qty+=qty;st.cash-=self;st.loan+=loanAdd;
+ }else if(side==="sell"){
+  if(qty>st.qty)throw new Error("賣出股數超過持有數量");
+  tax=Math.round(amount*TAX);pnl=amount-fee-tax-Math.round(st.avgCost*qty);
+  const repay=st.loan?Math.round(st.loan*qty/st.qty):0;
+  st.cash+=amount-fee-tax-repay;st.loan-=repay;st.qty-=qty;if(!st.qty){st.avgCost=0;st.loan=0}
+ }else if(side==="short"){
+  if(st.qty>0)throw new Error("有持股，請先賣出再融券賣出");
+  tax=Math.round(amount*TAX);
+  const coll=Math.round(amount*SHORT_MARGIN);
+  if(coll+fee+tax>st.cash)throw new Error("融券保證金不足（需九成）");
+  const held=-st.qty;
+  st.avgCost=(st.avgCost*held+amount)/(held+qty);st.qty-=qty;
+  st.cash-=coll+fee+tax;st.shortCollateral+=coll;st.shortProceeds+=amount;
+ }else{ // cover 融券回補
+  const held=-st.qty;if(held<=0||qty>held)throw new Error("回補股數超過融券數量");
+  pnl=Math.round(st.avgCost*qty)-amount-fee;
+  const relC=Math.round(st.shortCollateral*qty/held),relP=Math.round(st.shortProceeds*qty/held);
+  st.cash+=relC+relP-amount-fee;st.shortCollateral-=relC;st.shortProceeds-=relP;st.qty+=qty;
+  if(!st.qty){st.avgCost=0;st.shortCollateral=0;st.shortProceeds=0}
  }
- return {cash,qty:held,avgCost,filled:{side,qty,price,amount,fee,tax,pnl}};
+ return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:!!margin}};
 }
-// 整場重算：以種子重生行情，逐筆以該根收盤價重算費用/損益，最後強制賣出剩餘持倉
+// 維持率<120% 爆倉強制平倉；損失以該單自備款為上限（不足額不扣其他現金）
+function checkLiquidation(st0,price){
+ const st=normSt(st0),m=maintenanceOf(st,price);
+ if(m==null||m>=120||!st.qty)return{...st,liquidated:null,maintenance:m};
+ const qty=Math.abs(st.qty),side=st.qty>0?"sell":"cover";
+ const r=applyTrade(st,side,qty,price);
+ if(r.cash<st.cash&&side==="sell")r.cash=st.cash; // 只賠自備款：平倉不再倒扣
+ if(r.cash<0)r.cash=0;
+ return{...r,liquidated:{...r.filled,forced:true},maintenance:m};
+}
+// 整場重算：種子重生行情，逐日計息/借券費、維持率爆倉，逐筆重算，最後強制平倉
 function replaySession(stock,seed,startEquity,trades,finalIdx){
  if(!Array.isArray(trades)||trades.length>2000)throw new Error("交易紀錄異常");
  if(!Number.isSafeInteger(finalIdx)||finalIdx<WARM-1||finalIdx>=TOTAL)throw new Error("結算日異常");
  const bars=genBars(stock,seed);
- let st={cash:startEquity,qty:0,avgCost:0},lastIdx=WARM-1;const filled=[];
- for(const t of trades){
-  if(!t||!Number.isSafeInteger(t.bar_idx)||t.bar_idx<WARM-1||t.bar_idx>finalIdx||t.bar_idx<lastIdx)throw new Error("交易時間異常");
-  lastIdx=t.bar_idx;
-  const r=applyTrade(st,t.side,Number(t.qty),bars[t.bar_idx].close);
-  st={cash:r.cash,qty:r.qty,avgCost:r.avgCost};filled.push({...r.filled,bar_idx:t.bar_idx});
+ let st={cash:startEquity,qty:0,avgCost:0,loan:0,shortCollateral:0,shortProceeds:0};
+ const filled=[];let ti=0,lastIdx=WARM-1;
+ for(let idx=WARM-1;idx<=finalIdx;idx++){
+  if(idx>WARM-1)st=accrueDay(st,bars[idx].close);
+  while(ti<trades.length&&trades[ti]&&trades[ti].bar_idx===idx){
+   const t=trades[ti++];
+   const r=applyTrade(st,t.side,Number(t.qty),bars[idx].close,!!t.margin);
+   st=normSt(r);filled.push({...r.filled,bar_idx:idx});
+  }
+  const lq=checkLiquidation(st,bars[idx].close);
+  if(lq.liquidated){st=normSt(lq);filled.push({...lq.liquidated,bar_idx:idx})}
  }
+ if(ti<trades.length)throw new Error("交易時間異常");
  let forced=null;
- if(st.qty>0){
-  const r=applyTrade(st,"sell",st.qty,bars[finalIdx].close);
-  st={cash:r.cash,qty:r.qty,avgCost:r.avgCost};forced={...r.filled,bar_idx:finalIdx};filled.push(forced);
+ if(st.qty!==0){
+  const side=st.qty>0?"sell":"cover";
+  const r=applyTrade(st,side,Math.abs(st.qty),bars[finalIdx].close);
+  st=normSt(r);forced={...r.filled,bar_idx:finalIdx};filled.push(forced);
  }
- return {finalCash:st.cash,filled,forced};
+ return {finalCash:Math.max(0,st.cash),filled,forced};
 }
-const T4Engine={EVENTS,WARM,TOTAL,FEE,TAX,rng,genBars,applyTrade,replaySession};
+const T4Engine={EVENTS,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,rng,genBars,applyTrade,replaySession,equityOf,maintenanceOf,accrueDay,checkLiquidation,normSt};
 if(typeof module!=="undefined"&&module.exports)module.exports=T4Engine;

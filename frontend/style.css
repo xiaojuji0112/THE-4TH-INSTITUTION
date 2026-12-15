@@ -87,6 +87,7 @@ footer{text-align:center;color:#8fa0c2;font-size:12px}
 .prow input[type=range]{flex:1;min-width:0;accent-color:#f5c542}
 .prow input[type=number]{width:76px;min-width:0;background:#0d1528;border:1px solid #2b3d68;border-radius:8px;color:#fff;padding:8px;font-size:15px}
 .estimate{color:#d8c9a3;font-size:13px;text-align:center}
+.asset6{grid-template-columns:repeat(6,minmax(0,1fr))!important}.marginbtn{background:#16223f;border:1px solid #f5c542;color:#f5c542;border-radius:9px;padding:7px 12px;font-size:14px;font-weight:700}.marginbtn.on{background:#f5c542;color:#111}.marginhint{color:#8fa0c2;font-size:12px}
 .tradebtns{display:flex;gap:8px}.tradebtns button{flex:1;padding:12px 4px;font-size:17px}
 .buy{background:#d92d20;border:0;color:#fff}.sell{background:#12805c;border:0;color:#fff}
 .sell2{background:transparent;border:1px solid #12805c;color:#2ecc71}

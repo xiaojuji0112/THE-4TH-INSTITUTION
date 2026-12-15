@@ -57,13 +57,13 @@ function localFromView(d,stored){
  const all=ENG.genBars({base_price:d.stock.basePrice,emerging:d.stock.emerging?1:0},d.seed);
  S={...d,allBars:all,idx:stored?stored.idx:d.session.idx,
   trades:stored?stored.trades:(d.trades||[]).map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,pnl:t.pnl||0})),
-  cash:stored?stored.cash:d.cash,qty:stored?stored.qty:d.qty,avgCost:stored?stored.avgCost:d.avgCost,
+  cash:stored?stored.cash:d.cash,qty:stored?stored.qty:d.qty,avgCost:stored?stored.avgCost:d.avgCost,loan:stored?stored.loan||0:0,shortCollateral:stored?stored.shortCollateral||0:0,shortProceeds:stored?stored.shortProceeds||0:0,marginOn:stored?!!stored.marginOn:false,
   previewSeen:stored?stored.previewSeen||[]:[]};
  syncLocal();return S;
 }
 function syncLocal(){const cur=S.allBars[S.idx];S.bars=S.allBars.slice(0,S.idx+1);S.price=cur.close;S.prevClose=cur.prevClose;S.event=cur.event;
- S.session.idx=S.idx;S.session.day=Math.max(0,S.idx-44);S.equity=S.cash+Math.round(S.qty*cur.close);
- clearTimeout(syncLocal._t);syncLocal._t=setTimeout(()=>{try{localStorage.setItem('t4-local-session',JSON.stringify({sessionId:S.session.id,idx:S.idx,cash:S.cash,qty:S.qty,avgCost:S.avgCost,trades:S.trades,previewSeen:S.previewSeen}))}catch(e){}},250)}
+ S.session.idx=S.idx;S.session.day=Math.max(0,S.idx-44);S.equity=ENG.equityOf(S,cur.close);
+ clearTimeout(syncLocal._t);syncLocal._t=setTimeout(()=>{try{localStorage.setItem('t4-local-session',JSON.stringify({sessionId:S.session.id,idx:S.idx,cash:S.cash,qty:S.qty,avgCost:S.avgCost,trades:S.trades,previewSeen:S.previewSeen,loan:S.loan||0,shortCollateral:S.shortCollateral||0,shortProceeds:S.shortProceeds||0,marginOn:!!S.marginOn}))}catch(e){}},250)}
 function achPreview(){
  const buys=S.trades.filter(t=>t.side==='buy').length,sells=S.trades.filter(t=>t.side==='sell');
  const ms=[['第一筆投資',buys>=1],['落袋為安',sells.length>=1],['第一筆獲利',sells.some(t=>t.pnl>0)],['獨立操盤',S.trades.length>=5],['小試身手',S.trades.length>=10]];
@@ -82,7 +82,9 @@ function renderTrade(){
  $('tOhlc').textContent=`第 ${Math.max(0,b.i-44)} 日 開 ${b.open} 高 ${b.high} 低 ${b.low} 收 ${b.close} 量 ${b.volume.toLocaleString()} 張`;
  if(cur.event){$('tEvent').textContent="📰 "+cur.event;$('tEvent').classList.remove('hidden')}else $('tEvent').classList.add('hidden');
  $('aEquity').textContent=fmt(S.equity);$('aCash').textContent=fmt(S.cash);
- $('aQty').textContent=S.qty.toLocaleString()+" 股";$('aAvg').textContent=S.qty?S.avgCost.toFixed(2):"-";
+ $('aQty').textContent=(S.qty<0?'融券 ':'')+Math.abs(S.qty).toLocaleString()+" 股";$('aAvg').textContent=S.qty?S.avgCost.toFixed(2):"-";
+ const maint=ENG.maintenanceOf(S,cur.close);if($('aMaint')){$('aMaint').textContent=maint==null?'-':maint.toFixed(0)+'%';$('aMaint').className=maint!=null&&maint<130?'down':''}
+ if($('marginBtn')){$('marginBtn').textContent='融資：'+(S.marginOn?'開':'關');$('marginBtn').classList.toggle('on',!!S.marginOn);$('buyBtn').textContent=S.marginOn?'融資買進':'買進';$('sellBtn').textContent=S.loan>0?'融資賣出':'賣出'}
  const pnl=S.qty?Math.round((cur.close-S.avgCost)*S.qty):0;
  $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl);$('aPnl').className=pnl>=0?"up":"down";
  syncEstimate();drawChart();
@@ -118,7 +120,7 @@ function setQty(q){q=Math.max(0,Math.floor(q||0));$('qtyInput').value=q;$('amtIn
 function syncEstimate(){
  if(!S)return;const q=Math.max(0,Math.floor(Number($('qtyInput').value)||0)),amt=Math.round(q*curPrice());
  const fee=q?Math.max(20,Math.round(amt*0.001425)):0,tax=Math.round(amt*0.003);
- $('estimate').textContent=q?`預估金額 ${fmt(amt)}・手續費 ${fmt(fee)}・買後剩 ${fmt(S.cash-amt-fee)}・賣出稅 ${fmt(tax)}`:"輸入比例、股數或金額";
+ $('estimate').textContent=q?(S.marginOn?`融資買進 ${fmt(amt)}・自備 ${fmt(Math.round(amt*0.4)+fee)}・借款 ${fmt(Math.round(amt*0.6))}・利息年6.5%`:`預估金額 ${fmt(amt)}・手續費 ${fmt(fee)}・融券保證金 ${fmt(Math.round(amt*0.9))}・借券費日0.03%`):"輸入比例、股數或金額";
 }
 function applyPct(){if(!S)return;const pct=Math.min(100,Math.max(0,Number($('pctNum').value)||0));
  $('pctRange').value=pct;setQty(S.cash*pct/100/curPrice())}
@@ -140,29 +142,46 @@ $('modeSwing').onclick=()=>startSwing();
 function doTrade(side,qty,btn){
  if(!S)return;qty=Math.floor(qty);
  if(!qty||qty<=0)return alert('請輸入股數');
- try{const r=ENG.applyTrade({cash:S.cash,qty:S.qty,avgCost:S.avgCost},side,qty,S.price);
-  S.cash=r.cash;S.qty=r.qty;S.avgCost=r.avgCost;
-  S.trades.push({side,qty,bar_idx:S.idx,pnl:r.filled.pnl});
-  syncLocal();renderTrade();sfx[side==='buy'?'buy':'sell']();
-  toast(`${side==="buy"?"🔴 買進":"🟢 賣出"} ${S.stock.name} ${qty.toLocaleString()} 股 @ ${r.filled.price}・${fmt(r.filled.amount)}`);
+ try{const margin=side==='buy'&&!!S.marginOn;
+  const r=ENG.applyTrade(S,side,qty,S.price,margin);
+  Object.assign(S,ENG.normSt(r));
+  S.trades.push({side,qty,bar_idx:S.idx,pnl:r.filled.pnl,margin});
+  const label={buy:margin?'🔴 融資買進':'🔴 買進',sell:S.loan>0||r.filled.margin?'🟢 融資賣出':'🟢 賣出',short:'🟢 融券賣出',cover:'🔴 融券回補'}[side];
+  syncLocal();renderTrade();sfx[(side==='buy'||side==='cover')?'buy':'sell']();
+  toast(`${label} ${S.stock.name} ${qty.toLocaleString()} 股 @ ${r.filled.price}・${fmt(r.filled.amount)}`);
+  checkMaint();
   achPreview();
  }catch(e){alert(e.message)}
 }
 $('buyBtn').onclick=e=>doTrade("buy",Number($('qtyInput').value),e.currentTarget);
 $('sellBtn').onclick=e=>doTrade("sell",Number($('qtyInput').value),e.currentTarget);
-$('sellAllBtn').onclick=e=>doTrade("sell",S?S.qty:0,e.currentTarget);
+$('sellAllBtn').onclick=e=>doTrade(S&&S.qty<0?'cover':'sell',S?Math.abs(S.qty):0,e.currentTarget);
+$('shortBtn').onclick=e=>doTrade('short',Number($('qtyInput').value),e.currentTarget);
+$('coverBtn').onclick=e=>doTrade('cover',Number($('qtyInput').value),e.currentTarget);
+$('marginBtn').onclick=()=>{if(!S)return;S.marginOn=!S.marginOn;syncLocal();renderTrade()};
+function checkMaint(){if(!S||!S.qty)return;const lq=ENG.checkLiquidation(S,S.price);if(lq.liquidated){Object.assign(S,ENG.normSt(lq));syncLocal();renderTrade();toast('⚠️ 維持率低於120% 爆倉強制平倉，只賠自備款');return}const m=ENG.maintenanceOf(S,S.price);if(m!=null&&m<130)toast('⚠️ 維持率 '+m.toFixed(0)+'% 低於130% 追繳警告')}
 $('nextBtn').onclick=()=>{if(!S)return;
  if(S.idx>=ENG.TOTAL-1)return toast("已到第 120 日，請結算");
- S.idx++;view.end=null;cross=null;syncLocal();renderTrade();
+ S.idx++;view.end=null;cross=null;Object.assign(S,ENG.normSt(ENG.accrueDay(S,S.allBars[S.idx].close)));syncLocal();renderTrade();checkMaint();
  if(S.session.day>=120)toast("已到第 120 日，請結算");};
-$('finishBtn').onclick=async()=>{if(!S)return;
- $('finishBtn').disabled=true;$('finishBtn').textContent='結算驗證中…';
- try{const claimed=ENG.replaySession({base_price:S.stock.basePrice,emerging:S.stock.emerging?1:0},S.seed,S.session.startEquity,S.trades,S.idx).finalCash;
-  const d=await api("/session/finish",{sessionId:S.session.id,finalIdx:S.idx,claimedFinalCash:claimed,
-   trades:S.trades.map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx}))});
-  try{localStorage.removeItem('t4-local-session')}catch(e){}
-  S=d;showSettle(d.result);
- }catch(e){alert(e.message)}finally{$('finishBtn').disabled=false;$('finishBtn').textContent='結算'}};
+$('finishBtn').onclick=()=>{if(!S)return;
+ const t0=performance.now();
+ const rep=ENG.replaySession({base_price:S.stock.basePrice,emerging:S.stock.emerging?1:0},S.seed,S.session.startEquity,S.trades,S.idx);
+ const closes=rep.filled.filter(f=>f.side==='sell'||f.side==='cover');
+ const wins=closes.filter(f=>f.pnl>0).length,losses=closes.filter(f=>f.pnl<0).length;
+ const localResult={playerName:localStorage.getItem('t4-name')||'',initialCash:S.session.startEquity,finalCash:rep.finalCash,
+  profit:rep.finalCash-S.session.startEquity,returnRate:(rep.finalCash-S.session.startEquity)/S.session.startEquity,
+  tradeCount:rep.filled.length,wins,losses,winRate:closes.length?wins/closes.length:null,
+  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null};
+ showSettle(localResult);$('stSub').textContent=localResult.playerName+'・後端驗證中…';
+ console.log('settle local display ms',Math.round(performance.now()-t0));
+ const sid=S.session.id;
+ api("/session/finish",{sessionId:sid,finalIdx:S.idx,claimedFinalCash:rep.finalCash,
+  trades:S.trades.map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,margin:!!t.margin}))})
+ .then(d=>{try{localStorage.removeItem('t4-local-session')}catch(e){}
+  if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}
+  if(d.result)showSettle(d.result);syncAll()})
+ .catch(e=>{alert('結算驗證未通過：'+e.message);show('tradePage')});};
 /* chart gestures: drag pan, pinch/wheel zoom, tap crosshair */
 (()=>{const cv=$('chart');let drag=null,pinch=0;
  const idxAt=clientX=>{if(!S)return null;const r=cv.getBoundingClientRect();
@@ -235,7 +254,7 @@ let curFrame=localStorage.getItem('t4-frame')||null;
 function frameImg(f){return window.T4_FRAMES&&window.T4_FRAMES[f]?'<img class="frame-img" alt="" src="'+window.T4_FRAMES[f]+'">':''}
 function frameOverlay(){return frameImg(curFrame)}
 function applyAvatar(v){['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(!el)return;const inner=v&&v.startsWith('data:')?'<img class="av-img" alt="頭像" src="'+v+'">':'<span class="av-emoji">'+(v||'👤')+'</span>';el.innerHTML=inner+frameOverlay()})}
-function syncBoardAvatar(){try{['cash','swing','day','futures','us','land'].forEach(t=>localStorage.removeItem('t4-board4-'+t))}catch(e){}const row=document.querySelector('#bvList .bv-row.me .bv-av');if(row){const v=localStorage.getItem('t4-avatar');row.className='bv-av'+(curFrame?' frame-'+curFrame:'');row.innerHTML=(v&&v.startsWith('data:')?'<img class="av-img" alt="" src="'+v+'">':'<span class="av-emoji">'+(v||'👤')+'</span>')+frameImg(curFrame)}}
+function syncBoardAvatar(){boardCache={};if($('bvList'))$('bvList').dataset.hash='';const row=document.querySelector('#bvList .bv-row.me .bv-av');if(row){const v=localStorage.getItem('t4-avatar');row.className='bv-av'+(curFrame?' frame-'+curFrame:'');row.innerHTML=(v&&v.startsWith('data:')?'<img class="av-img" alt="" src="'+v+'">':'<span class="av-emoji">'+(v||'👤')+'</span>')+frameImg(curFrame)}}
 function applyFrame(f){curFrame=f||null;try{f?localStorage.setItem('t4-frame',f):localStorage.removeItem('t4-frame')}catch(e){}['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(el)el.className=el.className.replace(/\s*frame-\w+/g,'')+(f?' frame-'+f:'')});applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar()}
 function setAvatar(v){try{localStorage.setItem('t4-avatar',v)}catch(e){}applyAvatar(v);syncBoardAvatar();api('/avatar',{avatar:v}).then(()=>{syncBoardAvatar();if(!$('boardView').classList.contains('hidden'))loadBoard()}).catch(()=>{})}
 applyAvatar(localStorage.getItem('t4-avatar'));
@@ -257,6 +276,7 @@ $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if
 $('logoutBtn').onclick=()=>{localStorage.removeItem('t4-token');localStorage.removeItem('t4-local-session');$('setModal').classList.add('hidden');show('loginPage')};
 
 // 排行榜 / 成就（僅切換中間內容，頂部標題與底部導覽保留）
+let boardCache={},boardRows=[];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let bvType='cash';
 function switchHomeView(view){
@@ -273,29 +293,45 @@ function switchHomeView(view){
 }
 document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHomeView(b.dataset.view));
 const BV_META={cash:{col:'總資產',empty:'尚無紀錄'},swing:{col:'最佳單場獲利',empty:'還沒有人完成波段結算<br>去打一場，搶下第一名！'},day:{col:'當沖勝率',empty:'當沖場尚未開放<br>尚無紀錄'},futures:{col:'最佳單場獲利',empty:'期貨場尚未開放<br>尚無紀錄'},us:{col:'最佳單場獲利',empty:'美股場尚未開放<br>尚無紀錄'},land:{col:'持有地點',empty:'地產尚未開放<br>尚無紀錄'}};
+function renderBoardRows(rows){
+ const bh=rows.map((r,i)=>{
+  let val;
+  if(bvType==='cash')val=fmt(r.cash);
+  else if(bvType==='day')val=r.value==null?'-':(r.value*100).toFixed(1)+'%';
+  else if(bvType==='land')val=r.value==null?'-':r.value+' 處';
+  else val=r.value==null?'-':((r.value>=0?'+':'-')+fmt(Math.abs(r.value)));
+  const sub=bvType==='cash'?'':('資產 '+fmt(r.cash));
+  const avInner=r.avatar&&r.avatar.startsWith('data:')?'<img class="av-img" alt="" src="'+r.avatar+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
+  return '<div class="bv-row'+(r.me?' me':'')+'" data-player="'+i+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
+ }).join('');
+ const bs=$('bvList').scrollTop;
+ if($('bvList').dataset.hash!==bh){$('bvList').innerHTML=bh;$('bvList').dataset.hash=bh;$('bvList').scrollTop=bs}
+}
 async function loadBoard(){
  document.querySelectorAll('#bvTabs button').forEach(b=>b.classList.toggle('on',b.dataset.bv===bvType));
  $('bvColVal').textContent=BV_META[bvType].col;
- const ck='t4-board4-'+bvType,cached=localStorage.getItem(ck),cmeta=cacheGet('boardmeta-'+bvType);
- if(cached&&$('bvList').innerHTML!==cached){const s=$('bvList').scrollTop;$('bvList').innerHTML=cached;$('bvList').scrollTop=s}else if(!cached&&!$('bvList').querySelector('.bv-row'))$('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
- if(cmeta)$('bvMeta').textContent=cmeta;
+ const mem=boardCache[bvType];
+ if(mem){boardRows=mem.rows;$('bvMeta').textContent=mem.meta;renderBoardRows(mem.rows)}
+ else if(!$('bvList').querySelector('.bv-row'))$('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/leaderboard?type='+bvType+'&_='+Date.now());
-  const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');$('bvMeta').textContent=meta;cacheSet('boardmeta-'+bvType,meta);
-  if(!d.rows.length){const eh='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';if($('bvList').innerHTML!==eh)$('bvList').innerHTML=eh;idleWrite(ck,eh);return}
-  const bh=d.rows.map(r=>{
-   let val;
-   if(bvType==='cash')val=fmt(r.cash);
-   else if(bvType==='day')val=r.value==null?'-':(r.value*100).toFixed(1)+'%';
-   else if(bvType==='land')val=r.value==null?'-':r.value+' 處';
-   else val=r.value==null?'-':((r.value>=0?'+':'-')+fmt(Math.abs(r.value)));
-   const sub=bvType==='cash'?'':('資產 '+fmt(r.cash));
-   const av=r.avatar&&r.avatar.startsWith('data:')?'<img alt="" src="'+r.avatar+'">':esc(r.avatar||'👤');
-   const avInner=r.avatar&&r.avatar.startsWith('data:')?'<img class="av-img" alt="" src="'+r.avatar+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
-    const avHtml=avInner+frameImg(r.avatarFrame);
-    return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avHtml+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
-  }).join('');const bs=$('bvList').scrollTop;if($('bvList').innerHTML!==bh){$('bvList').innerHTML=bh;$('bvList').scrollTop=bs}idleWrite(ck,bh)
- }catch(e){if(!cached)$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
+  const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
+  $('bvMeta').textContent=meta;boardRows=d.rows;boardCache[bvType]={rows:d.rows,meta};
+  if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';$('bvList').dataset.hash='';return}
+  renderBoardRows(d.rows);
+ }catch(e){if(!mem&&!$('bvList').querySelector('.bv-row'))$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
+$('bvList').onclick=e=>{const row=e.target.closest('[data-player]');if(!row)return;const r=boardRows[Number(row.dataset.player)];if(!r)return;
+ ensureAssets();
+ const box=$('playerCardBox');box.className='modalcard'+(r.cardBg?' cardbg-'+r.cardBg:'');
+ const av=$('plAvatar');av.className='pavatar'+(r.avatarFrame?' frame-'+r.avatarFrame:'');
+ av.innerHTML=(r.avatar&&r.avatar.startsWith('data:')?'<img class="av-img" alt="" src="'+r.avatar+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>')+frameImg(r.avatarFrame);
+ $('plName').textContent=r.name;
+ const wr=r.plays?Math.round((r.wins||0)/r.plays*100)+'%':'-';
+ const cell=(k,v)=>'<div><span>'+k+'</span><b>'+v+'</b></div>';
+ $('plDetail').innerHTML=cell('段位',esc(r.tier||'-'))+cell('稱號',esc(r.title||'-'))+cell('總資產',fmt(r.cash))+cell('最佳報酬',r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+cell('場次',(r.plays||0)+' 場')+cell('勝率',wr)+cell('名次','第 '+r.rank+' 名')+cell('勝場',(r.wins||0)+' 場');
+ $('playerModal').classList.remove('hidden')};
+$('playerClose').onclick=()=>$('playerModal').classList.add('hidden');
+$('playerModal').onclick=e=>{if(e.target.id==='playerModal')$('playerModal').classList.add('hidden')};
 document.querySelectorAll('#bvTabs button').forEach(b=>b.onclick=()=>{bvType=b.dataset.bv;loadBoard()});
 async function loadAch(){
  const cachedA=localStorage.getItem('t4-ach-html2'),cmetaA=cacheGet('achmeta');
@@ -328,9 +364,9 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
 const FRAME_DEFS=[['gold','黃金頭像框','👑','稀有','華麗金框・紅寶石鳳凰盾'],['diamond','鑽石頭像框','💎','史詩','冰藍鑽石框・鳳凰盾'],['titanium','鈦金頭像框','⬛','史詩','鈦金銀灰框・鳳凰盾'],['king','王者頭像框','🔥','傳說','紫金王者框・鳳凰盾']];
 const BG_DEFS=[['bg_navy','深海金流','稀有','深海藍金流紋名片背景'],['bg_blackgold','暗夜金紋','史詩','暗夜黑金紋名片背景'],['bg_king','王者鎏金','傳說','王者紫金鎏金名片背景']];
 function applyBgVars(){if(window.T4_BGS){document.documentElement.style.setProperty('--t4-bg-navy','url('+window.T4_BGS.bg_navy+')');document.documentElement.style.setProperty('--t4-bg-blackgold','url('+window.T4_BGS.bg_blackgold+')');document.documentElement.style.setProperty('--t4-bg-king','url('+window.T4_BGS.bg_king+')')}}
-let assetsLoaded=false;function ensureAssets(){if(assetsLoaded)return;assetsLoaded=true;['frontend/frame-data.js?v=78','frontend/bg-data.js?v=78'].forEach(src=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>{applyBgVars();applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar();if(!$('shopView').classList.contains('hidden'))renderShop()};document.head.appendChild(sc)})}
+let assetsLoaded=false;function ensureAssets(){if(assetsLoaded)return;assetsLoaded=true;['frontend/frame-data.js?v=81','frontend/bg-data.js?v=81'].forEach(src=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>{applyBgVars();applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar();if(!$('shopView').classList.contains('hidden'))renderShop()};document.head.appendChild(sc)})}
 idle(ensureAssets);
-let shopState={items:[],equipped:null,equippedBg:null,coins:0};
+let shopState={items:[],equipped:null,equippedBg:null,customTitle:null,coins:0};
 function applyCardBg(bg){try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
  [$('playerCard'),document.querySelector('#pModal .modalcard')].forEach(el=>{if(el)el.className=el.className.replace(/\s*cardbg-\w+/g,'')+(bg?' cardbg-'+bg:'')})}
 function shopBtn(it,eq,type,id){
@@ -347,7 +383,9 @@ function renderShop(){
   const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equippedBg===id;
   return '<div class="shop-row'+(eq?' on':'')+'" data-preview="bg:'+id+'"><div class="shop-bgprev cardbg-'+id+'"></div><div class="shop-main"><b>🎴 '+name+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span></div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'bg',id)+'</div></div>';
  }).join('');
- $('shopGrid').innerHTML='<div class="shop-sec">個人頭像框</div>'+frames+'<div class="shop-sec">個人背景</div>'+bgs;
+ const tit=shopState.items.find(x=>x.id==='custom_title')||{price:0,owned:false};
+ const titleRow='<div class="shop-row'+(shopState.customTitle?' on':'')+'"><div class="shop-av">🏷️</div><div class="shop-main"><b>自訂稱號</b><span class="shop-rar rar-稀有">稀有</span>'+(shopState.customTitle?'<small>目前：'+esc(shopState.customTitle)+'</small>':'')+'</div><div class="shop-right"><span class="shop-price">🪙 '+(tit.price||0)+' 法人幣</span><button data-shop="title">'+(shopState.customTitle?'改名':'購買')+'</button></div></div>';
+ $('shopGrid').innerHTML='<div class="shop-sec">個人稱號</div>'+titleRow+'<div class="shop-sec">個人頭像框</div>'+frames+'<div class="shop-sec">個人背景</div>'+bgs;
 }
 function shopPreview(kind,id){
  const def=(kind==='frame'?FRAME_DEFS:BG_DEFS).find(d=>d[0]===id);if(!def)return;
@@ -364,7 +402,17 @@ $('shopGrid').onclick=async e=>{
  if(!b){const row=e.target.closest('[data-preview]');if(row){const [k,id]=row.dataset.preview.split(':');shopPreview(k,id)}return}
  b.disabled=true;
  try{
-  if(b.dataset.shop==='buy'){const it=shopState.items.find(x=>x.id===b.dataset.id);if(it&&(shopState.coins||0)<it.price){alert('法人幣不足');b.disabled=false;return}
+  if(b.dataset.shop==='title'){
+   const title=(prompt('輸入自訂稱號（限 8 字）',shopState.customTitle||'')||'').trim();
+   if(!title){b.disabled=false;return}
+   if([...title].length>8){alert('稱號限 8 字');b.disabled=false;return}
+   const d=await api('/shop/buy',{itemId:'custom_title',title});
+   shopState.customTitle=d.customTitle;
+   if($('homeTitle'))$('homeTitle').textContent=d.customTitle;
+   if($('pTitle'))$('pTitle').textContent=d.customTitle;
+   syncBoardAvatar();
+  }
+  else if(b.dataset.shop==='buy'){const it=shopState.items.find(x=>x.id===b.dataset.id);if(it&&(shopState.coins||0)<it.price){alert('法人幣不足');b.disabled=false;return}
    const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString()}
   else if(b.dataset.shop==='equip'){const d=await api('/shop/equip',{itemId:b.dataset.id,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
   else{const d=await api('/shop/equip',{itemId:null,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
