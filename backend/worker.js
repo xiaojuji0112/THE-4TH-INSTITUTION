@@ -340,7 +340,8 @@ async function landsView(env,user,extra={}){
  const rows=(await env.DB.prepare("SELECT l.*,u.name owner_name FROM lands l LEFT JOIN users u ON u.id=l.owner_id ORDER BY l.plot_id").all()).results;
  const a=await env.DB.prepare("SELECT cash,coins FROM user_assets WHERE user_id=?").bind(user.id).first();
  const mine=rows.filter(r=>r.owner_id===user.id);
- return{ok:true,...extra,cash:a.cash,coins:a.coins,myCount:mine.length,myValue:mine.reduce((s,r)=>s+r.price,0),
+ const landValue=mine.reduce((sum,r)=>{const pl=landPlot(r.plot_id);let v=r.price;if(pl&&pl.type!=="landmark"&&r.level>0){const bt=r.building_type||"apartment";for(let lv=0;lv<r.level;lv++)v+=landBuildCost(pl,lv,bt)}return sum+v},0); // 地產市值＝購入價＋建造/升級投入，與 /me 同口徑，買房後主頁總資產即時同步
+ return{ok:true,...extra,cash:a.cash,coins:a.coins,myCount:mine.length,myValue:landValue,landValue,totalAssets:a.cash+landValue,
   plots:rows.map(r=>{const pl=landPlot(r.plot_id);const bt=r.building_type||(r.level>0&&pl.type!=="landmark"?"apartment":null);return{id:r.plot_id,owner:r.owner_name||null,mine:r.owner_id===user.id,price:r.price,listPrice:r.list_price,level:r.level,buildingType:bt,rentPerDay:landRentPerDay(pl,r.level,bt)}})};
 }
 async function debitCash(env,uid,amount,kind,ref){

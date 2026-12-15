@@ -324,7 +324,7 @@ function applyData(d){
  if($('mapCash'))$('mapCash').textContent=fmt(d.cash);
  if($('mapCoins'))$('mapCoins').textContent=(d.coins||0).toLocaleString();
  if($('mapMine'))$('mapMine').textContent=(d.myCount||0)+' 處・'+fmt(d.myValue||0);
- const me=cacheGet('home');if(me){me.cash=d.cash;me.coins=d.coins;me.landCount=d.myCount;cacheSet('home',me);renderHome(me)}
+ const me=cacheGet('home');if(me){me.cash=d.cash;me.coins=d.coins;me.landCount=d.myCount;if(d.landValue!=null)me.landValue=d.landValue;me.totalAssets=d.totalAssets!=null?d.totalAssets:d.cash+(me.landValue||0);me.cumReturn=(me.totalAssets-1000000)/1000000;me.peakCash=Math.max(me.peakCash||0,me.totalAssets);cacheSet('home',me);renderHome(me)} // 買地/蓋房/領租後主頁總資產（現金＋地產市值）即時同步，不用等重新整理
  if(sel)sel=plots[sel.id];
  renderPanel();draw();
 }

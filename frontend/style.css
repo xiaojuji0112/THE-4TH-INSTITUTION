@@ -164,7 +164,8 @@ h1{font-size:clamp(24px,8vw,34px)}
 #homePage .bv-tabs button.on{background:#2a2118;border-color:#f5c542;color:#f5c542}
 #homePage .bv-cols{display:flex;justify-content:space-between;color:#8fa0c2;font-size:12px;padding:0 12px;flex:none}
 #homePage .bv-list,#homePage .av-list{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:7px;padding-right:2px}
-#homePage .bv-row{display:flex;align-items:center;background:#16223f;border:1px solid #26365e;border-radius:12px;flex:none}
+#homePage .bv-row{display:flex;align-items:center;background:#16223f;border:1px solid #26365e;border-radius:12px;flex:none;cursor:pointer} /* 點名字/整列跳個人資訊與戰績 */
+#homePage .bv-row:active{transform:scale(.99)}
 #homePage .bv-row.me{border-color:#f5c542;background:#2a2118}
 #homePage .bv-rank{flex:none;text-align:center;font-weight:800;color:#8fa0c2}
 #homePage .bv-row:nth-child(1) .bv-rank{color:#f5c542}
