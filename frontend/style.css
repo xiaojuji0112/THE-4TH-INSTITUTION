@@ -327,7 +327,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #tradePage .asset5 span{display:block}
 #tradePage .tradebtns{display:flex;gap:8px}#tradePage .tradebtns button{flex:1}
 #tradePage .buy{background:#d92d20;border:0;color:#fff}#tradePage .sell{background:#12805c;border:0;color:#fff}
-#tradePage{gap:4px}
+#tradePage{gap:3px;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(6px + env(safe-area-inset-bottom))}
 #tradePage .tradehead{align-items:flex-start}
 #tradePage .tstock b{font-size:clamp(18px,5.4vw,24px)}
 #tradePage .tstock .ohlc{display:block;font-size:12px;margin-top:2px;line-height:1.3}
@@ -335,19 +335,19 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #tradePage .tprice span{font-size:12px;white-space:normal;display:block}
 #tradePage .chartwrap{flex:1;min-height:0}
 #tradePage .patternrow{flex:none}
-#tradePage .patterntag{display:inline-block;background:rgba(42,33,24,.92);color:#f5c542;border:1px solid #f5c542;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
+#tradePage .patterntag{display:inline-block;background:rgba(42,33,24,.92);color:#f5c542;border:1px solid #f5c542;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
 #tradePage .asset5{background:transparent;border:0;padding:2px 0;text-align:left}
 #tradePage .asset5 span{font-size:11px}
 #tradePage .asset5 b{font-size:clamp(13px,4vw,17px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 #tradePage .marginrow{display:flex;align-items:center;gap:10px;min-width:0}
 #tradePage .estimate{flex:1;min-width:0;text-align:left;font-size:13px;color:#8fa0c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tradePage .mainbtns button{padding:13px 4px;font-size:20px;font-weight:900;border-radius:14px}
-#tradePage .ctrlbtns button{padding:9px 4px;font-size:15px;font-weight:800;border-radius:14px;background:#16223f;border:1px solid #2b3d68;color:#dbe6ff}
+#tradePage .mainbtns button{padding:8px 4px;font-size:17px;font-weight:900;border-radius:14px}
+#tradePage .ctrlbtns button{padding:6px 4px;font-size:13px;font-weight:800;border-radius:14px;background:#16223f;border:1px solid #2b3d68;color:#dbe6ff}
 #tradePage .ctrlbtns .play{background:#f5a623;border:0;color:#1a1405}
 #tradePage .ctrlbtns .finish{color:#ff8a8a}
 @media (max-height:780px){
- #tradePage .mainbtns button{padding:13px 4px;font-size:19px}
- #tradePage .ctrlbtns button{padding:10px 4px;font-size:15px}
+ #tradePage .mainbtns button{padding:8px 4px;font-size:17px}
+ #tradePage .ctrlbtns button{padding:6px 4px;font-size:13px}
 }
 /* v90 桌面交易溢出修正（#tradePage 命名空間） */
 #tradePage{max-width:430px;overflow:hidden}
@@ -362,17 +362,17 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 }
 
 /* v91 滑動比例條＋All in＋融資/融券分段（#tradePage 命名空間） */
-#tradePage .sizerow{display:flex;align-items:center;gap:8px;min-width:0;background:#101a33;border:1px solid #26365e;border-radius:12px;padding:7px 10px}
+#tradePage .sizerow{display:flex;align-items:center;gap:8px;min-width:0;background:#101a33;border:1px solid #26365e;border-radius:12px;padding:3px 10px}
 #tradePage .pctlabel{flex:none;min-width:44px;font-size:16px;font-weight:900;color:#f5c542;text-align:center}
 #tradePage #pctRange{flex:1;min-width:0;accent-color:#f5c542;height:28px;margin:0}
 #tradePage .qtylabel{flex:none;min-width:64px;text-align:right;font-size:13px;color:#dbe6ff;white-space:nowrap}
 #tradePage .sizerow .allin{flex:none;width:auto;padding:8px 12px;font-size:15px;font-weight:900;background:#16223f;border:1px solid #f5c542;color:#f5c542;border-radius:10px}
 #tradePage .seg{display:flex;flex:none;background:#0d1528;border:1px solid #2b3d68;border-radius:999px;padding:2px}
-#tradePage .seg button{width:auto;padding:6px 14px;font-size:14px;font-weight:800;background:transparent;border:0;border-radius:999px;color:#8fa0c2}
+#tradePage .seg button{width:auto;padding:4px 14px;font-size:14px;font-weight:800;background:transparent;border:0;border-radius:999px;color:#8fa0c2}
 #tradePage .seg button.on{background:#f5c542;color:#111}
 #tradePage .estimate{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}
 @media (max-height:780px){
- #tradePage .mainbtns button{padding:11px 4px;font-size:18px}
- #tradePage .ctrlbtns button{padding:8px 4px;font-size:14px}
- #tradePage .sizerow{padding:4px 8px}
+ #tradePage .mainbtns button{padding:7px 4px;font-size:16px}
+ #tradePage .ctrlbtns button{padding:5px 4px;font-size:13px}
+ #tradePage .sizerow{padding:2px 8px}
 }
