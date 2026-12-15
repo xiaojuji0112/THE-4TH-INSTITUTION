@@ -652,7 +652,7 @@ function renderShop(){
   return '<div class="shop-row'+(eq?' on':'')+'" data-preview="bg:'+id+'"><div class="shop-bgprev cardbg-'+id+'"></div><div class="shop-main"><b>🎴 '+name+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span></div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'bg',id)+'</div></div>';
  }).join('');
  const tit=shopState.items.find(x=>x.id==='custom_title')||{price:0,owned:false};
- const titleRow='<div class="shop-row'+(shopState.customTitle?' on':'')+'"><div class="shop-av">🏷️</div><div class="shop-main"><b>自訂稱號</b><span class="shop-rar rar-稀有">稀有</span>'+(shopState.customTitle?'<small>目前：'+esc(shopState.customTitle)+'</small>':'')+'</div><div class="shop-right"><span class="shop-price">🪙 '+(tit.price||0)+' 法人幣</span><button data-shop="title">'+(shopState.customTitle?'改名':'購買')+'</button></div></div>';
+ const titleRow='<div class="shop-row'+(shopState.customTitle?' on':'')+'"><div class="shop-av">🏷️</div><div class="shop-main"><b>自訂稱號</b><span class="shop-rar rar-稀有">稀有</span>'+(shopState.customTitle?'<small>目前：'+esc(shopState.customTitle)+'</small>':'')+'<small>購買一次僅限該稱號・換稱號需重新購買</small>'+'</div><div class="shop-right"><span class="shop-price">🪙 '+(tit.price||0)+' 法人幣</span><button data-shop="title">'+(shopState.customTitle?'換稱號':'購買')+'</button></div></div>';
  $('shopGrid').innerHTML='<div class="shop-sec">個人稱號</div>'+titleRow+'<div class="shop-sec">個人頭像框</div>'+frames+'<div class="shop-sec">個人背景</div>'+bgs;
 }
 function shopPreview(kind,id){
@@ -679,13 +679,14 @@ $('shopGrid').onclick=async e=>{
  }catch(err){alert(err.message);b.disabled=false}};
 $('shopPvClose').onclick=()=>$('shopPv').classList.add('hidden');
 $('shopPv').onclick=e=>{if(e.target.id==='shopPv')$('shopPv').classList.add('hidden')};
-function openTitleModal(){$('titleInput').value=shopState.customTitle||'';$('titleErr').classList.add('hidden');$('titleConfirm').textContent=shopState.customTitle?'確認改名':'確認購買';$('titleModal').classList.remove('hidden');setTimeout(()=>$('titleInput').focus(),50)}
+function openTitleModal(){$('titleInput').value=shopState.customTitle||'';$('titleErr').classList.add('hidden');$('titleConfirm').textContent=shopState.customTitle?'重新購買':'確認購買';$('titleModal').classList.remove('hidden');setTimeout(()=>$('titleInput').focus(),50)}
 $('titleClose').onclick=()=>$('titleModal').classList.add('hidden');
 $('titleModal').onclick=e=>{if(e.target.id==='titleModal')$('titleModal').classList.add('hidden')};
 $('titleInput').onkeydown=e=>{if(e.key==='Enter')$('titleConfirm').click()};
 $('titleConfirm').onclick=async()=>{const title=$('titleInput').value.trim();const err=$('titleErr');
  if(!title){err.textContent='請輸入稱號';err.classList.remove('hidden');return}
  if([...title].length>8){err.textContent='稱號限 8 字';err.classList.remove('hidden');return}
+ if(title===shopState.customTitle){err.textContent='已是目前稱號，不需重新購買';err.classList.remove('hidden');return}
  const btn=$('titleConfirm');btn.disabled=true;btn.textContent='處理中…';
  try{const d=await api('/shop/buy',{itemId:'custom_title',title});
   shopState.customTitle=d.customTitle;
@@ -693,7 +694,7 @@ $('titleConfirm').onclick=async()=>{const title=$('titleInput').value.trim();con
   if($('pTitle'))$('pTitle').textContent=d.customTitle;
   $('titleModal').classList.add('hidden');syncBoardAvatar();await loadShop();
  }catch(e2){err.textContent=e2.message||'購買失敗，請再試一次';err.classList.remove('hidden')}
- finally{btn.disabled=false;btn.textContent=shopState.customTitle?'確認改名':'確認購買'}};
+ finally{btn.disabled=false;btn.textContent=shopState.customTitle?'重新購買':'確認購買'}};
 applyCardBg(localStorage.getItem('t4-cardbg'));
 applyFrame(curFrame);
 /* 定期同步：每3分鐘/回前景/結算後（心跳計時器觸發），背景更新快取不閃爍 */

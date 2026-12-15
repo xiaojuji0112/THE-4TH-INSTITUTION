@@ -481,19 +481,25 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    let title=null;
    if(f.type==="title"){title=String(body.title||"").trim();
     if(!title||[...title].length>8||/[<>&"'\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(title))return err("稱號限 1–8 字且不可含特殊字元")} // 先驗證再扣幣，避免無效稱號先扣 2000 幣
+   if(f.type==="title"){ // 自訂稱號購買一次僅限該稱號，換稱號需重新購買（每次扣 2000 法人幣）
+    if(title===user.custom_title)return err("已是目前稱號，不需重新購買",400);
+    const claim=await env.DB.prepare("UPDATE users SET custom_title=?,title_ach=NULL WHERE id=? AND (custom_title IS NULL OR custom_title<>?)").bind(title,user.id,title).run();
+    if(!claim||!claim.meta.changes)return err("已是目前稱號，不需重新購買",400);
+    const dec=await env.DB.prepare("UPDATE user_assets SET coins=coins-?,updated_at=datetime('now') WHERE user_id=? AND coins>=?").bind(f.price,user.id,f.price).run();
+    if(!dec.meta.changes){await env.DB.prepare("UPDATE users SET custom_title=?,title_ach=? WHERE id=? AND custom_title=?").bind(user.custom_title||null,user.title_ach||null,user.id,title).run();return err("法人幣不足，換稱號需重新購買（2000 法人幣）",400)}
+    await env.DB.prepare("INSERT OR IGNORE INTO user_items(user_id,item_id,price,acquired_at) VALUES(?,?,?,datetime('now'))").bind(user.id,id,f.price).run();
+    const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
+    await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"shop_coins",-f.price,bal.coins,"shop:"+id).run();
+    return J({ok:true,coins:bal.coins,customTitle:title,equipped:user.avatar_frame,equippedBg:user.card_bg,owned:true});
+   }
    const ownedRow=await env.DB.prepare("SELECT item_id FROM user_items WHERE user_id=? AND item_id=?").bind(user.id,id).first();
-   if(!ownedRow&&user.coins<f.price)return err("法人幣不足",400); // 已擁有（含自訂稱號改名）不重複收費
+   if(!ownedRow&&user.coins<f.price)return err("法人幣不足",400); // 已擁有商品（頭像框/背景）不重複收費
    const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_items(user_id,item_id,price,acquired_at) VALUES(?,?,?,datetime('now'))").bind(user.id,id,f.price).run();
    if(ins.meta.changes){
     if(f.price){const dec=await env.DB.prepare("UPDATE user_assets SET coins=coins-?,updated_at=datetime('now') WHERE user_id=? AND coins>=?").bind(f.price,user.id,f.price).run();
      if(!dec.meta.changes){await env.DB.prepare("DELETE FROM user_items WHERE user_id=? AND item_id=?").bind(user.id,id).run();return err("法人幣不足",400)}} // 原子扣幣，防並發購買扣成負數
     const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
     await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"shop_coins",-f.price,bal.coins,"shop:"+id).run();
-   }
-   if(f.type==="title"){
-    await env.DB.prepare("UPDATE users SET custom_title=?,title_ach=NULL WHERE id=?").bind(title,user.id).run();
-    const bal2=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
-    return J({ok:true,coins:bal2.coins,customTitle:title,equipped:user.avatar_frame,equippedBg:user.card_bg,owned:true});
    }
    await env.DB.prepare(f.type==="bg"?"UPDATE users SET card_bg=? WHERE id=?":"UPDATE users SET avatar_frame=? WHERE id=?").bind(id,user.id).run();
    const bal2=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();

@@ -11,7 +11,7 @@ function loadSpriteData(src,globalKey,prefix){
 function ensureSprites(){if(spritesLoading)return;spritesLoading=true;
  if(!window.T4_BUILDINGS)loadSpriteData('frontend/building-data.js?v=126','T4_BUILDINGS','');
  if(!window.T4_LANDMARKS)loadSpriteData('frontend/landmark-data.js?v=128','T4_LANDMARKS','lm_')}
-let cam={x:1314,y:896,scale:.48} // 初始放大顯示，標籤直接可見,sel=null,loaded=false,loading=false,raf=0;
+let cam={x:1314,y:896,scale:.48},sel=null,loaded=false,loading=false,raf=0; // 初始放大顯示，標籤直接可見
 const cv=()=>$('mapCanvas'),ctx=()=>cv().getContext('2d');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function resize(){const c=cv(),r=c.parentElement.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
