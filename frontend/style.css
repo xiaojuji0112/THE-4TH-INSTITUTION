@@ -227,9 +227,22 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .homebox{gap:6px}
 #homePage .coinbar{padding:3px;font-size:12px}
 #homePage .announce{padding:7px 11px}
-#homePage .modes{flex:1;min-height:0;grid-template-rows:repeat(4,minmax(0,1fr))}
-#homePage .modes button{min-height:0;overflow:hidden;padding:6px 10px}
+/* v98 主頁模式卡：左圖右文，名稱與副標完整顯示（#homePage 命名空間） */
+#homePage .modes{flex:1;min-height:0;grid-template-rows:repeat(4,minmax(0,1fr));gap:7px}
+#homePage .modes button{min-height:0;overflow:hidden;padding:6px 10px;display:grid;grid-template-columns:32px minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:1px;align-items:center;align-content:center;justify-content:stretch;text-align:left}
+#homePage .modes .micon-img{grid-row:1/span 2;width:32px;height:32px;object-fit:contain;display:block}
+#homePage .modes .micon{grid-row:1/span 2;width:32px;text-align:center;font-size:25px;line-height:1}
+#homePage .modes b{grid-column:2;margin:0;font-size:15px;line-height:1.25;white-space:normal;overflow:visible;text-overflow:clip;min-width:0}
+#homePage .modes span{grid-column:2;font-size:11px;line-height:1.3;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;min-width:0}
 #homePage .bottomnav{flex:none}
+@media (max-height:780px){
+ #homePage .modes{gap:6px}
+ #homePage .modes button{grid-template-columns:28px minmax(0,1fr);column-gap:7px;padding:4px 9px}
+ #homePage .modes .micon-img{width:28px;height:28px}
+ #homePage .modes .micon{width:28px;font-size:22px}
+ #homePage .modes b{font-size:14px}
+ #homePage .modes span{font-size:10px}
+}
 
 #homePage #shopView{flex:1;min-height:0;display:flex;flex-direction:column;gap:9px}
 #homePage .shop-empty{flex:1;display:grid;place-items:center;text-align:center;color:#8fa0c2;font-size:18px;background:#16223f;border:1px dashed #35508c;border-radius:14px;line-height:1.8}
