@@ -145,7 +145,7 @@ function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract){
  let st={cash:startEquity,qty:0,avgCost:0,loan:0,shortCollateral:0,shortProceeds:0};
  const filled=[];let ti=0;
  for(let idx=Math.max(0,warm-1);idx<=finalIdx;idx++){
-  if((mode==="swing"||mode==="crypto")&&idx>warm-1)st=accrueDay(st,bars[idx].close);
+  if((mode==="swing"||mode==="crypto"||mode==="challenge")&&idx>warm-1)st=accrueDay(st,bars[idx].close);
   while(ti<trades.length&&trades[ti]&&trades[ti].bar_idx===idx){
    const t=trades[ti++];
    const r=applyTrade(st,t.side,Number(t.qty),bars[idx].close,!!t.margin,mode,contract,t.lev);

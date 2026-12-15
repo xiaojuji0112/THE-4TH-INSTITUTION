@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,sess
 CREATE TABLE IF NOT EXISTS trades(id TEXT PRIMARY KEY,order_id TEXT NOT NULL,user_id TEXT NOT NULL,session_id TEXT NOT NULL,stock_id TEXT NOT NULL,side TEXT NOT NULL,qty INTEGER NOT NULL,price REAL NOT NULL,amount INTEGER NOT NULL,fee INTEGER NOT NULL,tax INTEGER NOT NULL,pnl INTEGER NOT NULL DEFAULT 0,bar_idx INTEGER NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS asset_ledger(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,delta INTEGER NOT NULL,balance_after INTEGER NOT NULL,ref TEXT,created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON asset_ledger(user_id,created_at);
-CREATE TABLE IF NOT EXISTS player_records(user_id TEXT NOT NULL,mode TEXT NOT NULL,best_return REAL,best_swing_profit INTEGER,best_futures_profit INTEGER,best_us_profit INTEGER,winrate_day REAL,land_count INTEGER,plays INTEGER NOT NULL DEFAULT 0,wins INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,mode));
+CREATE TABLE IF NOT EXISTS player_records(user_id TEXT NOT NULL,mode TEXT NOT NULL,best_return REAL,best_swing_profit INTEGER,best_futures_profit INTEGER,best_us_profit INTEGER,winrate_day REAL,land_count INTEGER,plays INTEGER NOT NULL DEFAULT 0,wins INTEGER NOT NULL DEFAULT 0,tier_level INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,mode));
 CREATE TABLE IF NOT EXISTS presence(identity TEXT PRIMARY KEY,user_id TEXT,visitor_id TEXT,last_seen TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_presence_seen ON presence(last_seen);
 CREATE TABLE IF NOT EXISTS market_events(id INTEGER PRIMARY KEY,name TEXT NOT NULL,impact REAL NOT NULL);

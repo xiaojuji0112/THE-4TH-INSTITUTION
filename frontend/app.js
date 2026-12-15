@@ -22,15 +22,17 @@ const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:1200})
 function idleWrite(k,v){idle(()=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}})}
 function cacheSet(k,v){idleWrite('t4c-'+cacheScope()+'-'+k,JSON.stringify({t:Date.now(),v}))}
 function cacheGet(k){try{const c=JSON.parse(localStorage.getItem('t4c-'+cacheScope()+'-'+k)||'null');return c?c.v:null}catch(e){return null}}
-const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇交易員":c>=5e8?"王牌交易員":c>=1e8?"精英交易員":c>=3e7?"資深交易員":c>=1e7?"熟練交易員":c>=5e6?"進階交易員":c>=2e6?"新手交易員":"菜鳥交易員";
+const CHAL_TIERS=[[0,"菜鳥交易員"],[3,"新手交易員"],[8,"進階交易員"],[15,"熟練交易員"],[25,"資深交易員"],[40,"精英交易員"],[60,"王牌交易員"],[90,"傳奇交易員"],[130,"第四法人"]];
+const chalTierOf=(w,level)=>{w=Math.max(0,w|0);const lv=Math.max(0,Math.min(CHAL_TIERS.length-1,level|0));const t=CHAL_TIERS[lv],next=CHAL_TIERS[lv+1]||null;return{tier:t[1],level:lv,from:t[0],next:next?next[1]:null,nextAt:next?next[0]:null,toNext:next?Math.max(0,next[0]-w):0,canPromote:!!next&&w>=next[0]}};
+const tierOf=c=>c?chalTierOf(c.wins,c.tierLevel).tier:'菜鳥交易員'; // 段位由挑戰賽彈窗點選晉升，不依資產/勝場自動提升
 function renderHome(me){if(!me)return;
- $('homeName').textContent=me.name+'・'+tierOf(me.cash);
+ $('homeName').textContent=me.name+'・'+tierOf(me.challenge);
  $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);if($('pCash'))$('pCash').textContent=fmt(me.cash);if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.cash));
  if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();
  if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();
  if($('shopCoins'))$('shopCoins').textContent=(me.coins||0).toLocaleString();
  if(me.selectedTitle){if($('pTitle'))$('pTitle').textContent=me.selectedTitle;if($('homeTitle'))$('homeTitle').textContent=me.selectedTitle}
- if($('pTier'))$('pTier').textContent=tierOf(me.cash);
+ if($('pTier'))$('pTier').textContent=tierOf(me.challenge);
  const tp=me.todayPnl||0,cr=me.cumReturn!=null?me.cumReturn:(me.cash-1000000)/1000000;
  [['homeToday',(tp>=0?'+':'-')+fmt(Math.abs(tp)),tp],['homeCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr],['pCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr]].forEach(([id,t,v])=>{const el=$(id);if(el){el.textContent=t;el.className=v>0?'up':v<0?'down':''}});
  if($('pPlays'))$('pPlays').textContent=(me.plays||0)+' 場'+(me.wins!=null?'・勝 '+me.wins:'');
@@ -149,7 +151,7 @@ function renderTrade(){
   else{$('aMaint').textContent=maint==null?'-':maint.toFixed(0)+'%';$('aMaint').className=maint!=null&&maint<130?'down':''}}
  S.marginOn=S.tradeMode==='margin';
  if($('levBtn')){$('levBtn').classList.toggle('hidden',S.mode!=='crypto');$('levBtn').textContent='槓桿：'+(S.lev||1)+'倍';$('levBtn').classList.toggle('on',(S.lev||1)>1)}
- $('modeSeg').classList.toggle('hidden',S.mode==='us'||S.mode==='futures'); // 美股單純買進賣出，不顯示融資融券
+ $('modeSeg').classList.toggle('hidden',S.mode==='us'||S.mode==='futures'); // 美股單純買進賣出；挑戰賽可融資融券
  document.querySelectorAll('#modeSeg button').forEach(b=>{b.classList.toggle('on',b.dataset.mode===S.tradeMode);
   b.style.display=(S.mode==='futures'||(S.mode==='crypto'&&b.dataset.mode==='margin'))?'none':'';
   b.textContent=S.mode==='crypto'?(b.dataset.mode==='short'?'做空':'做多'):({cash:'現股',margin:'融資',short:'融券'}[b.dataset.mode]||b.textContent)});
@@ -157,7 +159,7 @@ function renderTrade(){
  else if(S.mode==='day'){ // 資買→券賣沖銷、券賣→資買回補
   $('buyBtn').textContent=S.qty<0?'▲ 融資買進回補':(S.tradeMode==='margin'?'▲ 融資買進':S.tradeMode==='short'?'▲ 融資買進回補':'▲ 買進');
   $('sellBtn').textContent=S.qty>0?(S.loan>0?'▼ 融券賣出沖銷':'▼ 賣出'):(S.tradeMode==='short'?'▼ 融券賣出':S.tradeMode==='margin'?'▼ 融資賣出':'▼ 賣出')}
- else if(S.mode==='us'){$('buyBtn').textContent='▲ 買進';$('sellBtn').textContent='▼ 賣出'} // 美股無融資融券
+ else if(S.mode==='us'){$('buyBtn').textContent='▲ 買進';$('sellBtn').textContent='▼ 賣出'} // 美股無融資融券；挑戰賽走下方融資融券標籤
  else if(S.mode==='crypto'){$('buyBtn').textContent=S.qty<0?'▲ 回補':(S.tradeMode==='short'?'▲ 回補':'▲ 做多買進');
   $('sellBtn').textContent=S.qty>0?'▼ 平倉賣出':(S.tradeMode==='short'?'▼ 做空賣出':'▼ 賣出')}
  else{$('buyBtn').textContent=S.qty<0?'▲ 融券回補':(S.tradeMode==='margin'?'▲ 融資買進':S.tradeMode==='short'?'▲ 融券回補':'▲ 買進');
@@ -303,7 +305,7 @@ async function startMode(mode,contract,pickId){
  const homeCache=cacheGet('home')||{};
  const useSeed=mode==='futures'&&futSeed&&Date.now()-futSeed.t<25*60e3&&!homeCache.openSession;
  if(mode==='futures'&&!useSeed)prefetchFutSeed();
- if(pick){const cash=homeCache.cash||(useSeed&&futSeed.cash)||1000000,seed=useSeed?futSeed.seed:(Math.random()*4294967296)>>>0;
+ if(pick){const cash=mode==='challenge'?10000000:(homeCache.cash||(useSeed&&futSeed.cash)||1000000),seed=useSeed?futSeed.seed:(Math.random()*4294967296)>>>0;
   S=localFromView({seed,local:true,cash,qty:0,avgCost:0,trades:[],stock:pick,
    session:{id:'pending',mode,contract:mode==='futures'?pick.id:null,idx:Math.max(0,ENG.modeCfg(mode).warm-1),day:mode==='day'?0:1,startEquity:cash,state:'PLAYING'}},null);
   if(useSeed){S.seedId=futSeed.id;S.pendingSync=false;setPctQty(50);renderTrade();syncFuturesStart(S);return} // 本機立即交易，背景同步不鎖操作
@@ -335,6 +337,20 @@ function openPick(mode){const list=mode==='us'?ENG.US_STOCKS:ENG.CRYPTO_LIST;
  $('pickModal').classList.remove('hidden')}
 $('modeUS').onclick=()=>openPick('us');
 $('modeCrypto').onclick=()=>openPick('crypto');
+function renderChallenge(me){const c=(me&&me.challenge)||{wins:0,plays:0};const w=c.wins||0,info=chalTierOf(w,c.tierLevel);
+ $('chalTier').innerHTML='<span class="chal-cur">'+info.tier+'</span>'+(info.next?'<span class="chal-arrow" aria-label="晉升">→</span><span class="chal-next-tier">'+info.next+'</span>':'<span class="chal-arrow">★</span><span class="chal-next-tier">最高段位</span>');$('chalWins').textContent=w+' 勝';$('chalTotalWins').textContent=w+' 勝';$('chalPlays').textContent=(c.plays||0)+' 場';
+ $('chalNext').textContent=!info.next?'已達最高段位「第四法人」':info.canPromote?('已累積 '+w+' 勝，可晉升「'+info.next+'」'):('再贏 '+info.toNext+' 場可晉升「'+info.next+'」（累積 '+info.nextAt+' 勝）');
+ const pb=$('chalPromote');pb.disabled=!info.canPromote;pb.textContent=info.canPromote?('晉升「'+info.next+'」'):'晉升段位';
+ const span=info.nextAt!=null?info.nextAt-info.from:1;$('chalBarFill').style.width=Math.min(100,Math.max(0,(w-info.from)/span*100))+'%';
+ $('chalLadder').innerHTML=CHAL_TIERS.map(([n,name])=>'<div class="'+(name===info.tier?'on':w>=n?'done':'')+'"><span>'+name+'</span><b>'+n+' 勝</b></div>').join('<span class="chal-ladder-arrow">→</span>')}
+async function openChallenge(){renderChallenge(cacheGet('home'));$('chalModal').classList.remove('hidden');
+ try{const me=await api('/me');cacheSet('home',me);renderHome(me);renderChallenge(me)}catch(e){}}
+$('modeChallenge').onclick=openChallenge;
+$('chalClose').onclick=()=>$('chalModal').classList.add('hidden');
+$('chalModal').onclick=e=>{if(e.target.id==='chalModal')$('chalModal').classList.add('hidden')};
+$('chalPromote').onclick=async()=>{const pb=$('chalPromote');pb.disabled=true;pb.textContent='晉升中…';
+ try{const d=await api('/challenge/promote',{});const me=cacheGet('home')||{};me.challenge=d.challenge;cacheSet('home',me);renderHome(me);renderChallenge(me);toast('🏆 晉升「'+d.challenge.tier+'」')}catch(e){alert(e.message);openChallenge()}};
+$('chalStart').onclick=()=>{$('chalModal').classList.add('hidden');startMode('challenge')};
 $('pickClose').onclick=()=>$('pickModal').classList.add('hidden');
 
 function doTrade(side,qty,btn){
@@ -367,7 +383,7 @@ function advanceBar(){if(!S)return false;if(S.pendingSync){toast('行情同步�
  const total=ENG.modeCfg(S.mode).total;
  if(S.idx>=total-1){stopPlay();toast(S.mode==='day'?"已收盤，請結算（強制平倉）":"已到最後一根，請結算");return false}
  S.idx++;view.end=null;cross=null;
- if(S.mode==='swing'||S.mode==='crypto')Object.assign(S,ENG.normSt(ENG.accrueDay(S,S.allBars[S.idx].close)));
+ if(S.mode==='swing'||S.mode==='crypto'||S.mode==='challenge')Object.assign(S,ENG.normSt(ENG.accrueDay(S,S.allBars[S.idx].close)));
  syncLocal();renderTrade();checkMaint();
  if(S.idx>=total-1){stopPlay();toast(S.mode==='day'?"已收盤，請結算（強制平倉）":"已到最後一根，請結算")}return true}
 $('nextBtn').onclick=()=>advanceBar();
