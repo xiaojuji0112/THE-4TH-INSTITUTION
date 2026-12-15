@@ -241,7 +241,7 @@ async function loadBoard(){
  document.querySelectorAll('#bvTabs button').forEach(b=>b.classList.toggle('on',b.dataset.bv===bvType));
  $('bvColVal').textContent=BV_META[bvType].col;
  const ck='t4-board4-'+bvType,cached=localStorage.getItem(ck),cmeta=cacheGet('boardmeta-'+bvType);
- if(cached&&$('bvList').innerHTML!==cached){const s=$('bvList').scrollTop;$('bvList').innerHTML=cached;$('bvList').scrollTop=s}else $('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
+ if(cached&&$('bvList').innerHTML!==cached){const s=$('bvList').scrollTop;$('bvList').innerHTML=cached;$('bvList').scrollTop=s}else if(!cached&&!$('bvList').querySelector('.bv-row'))$('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  if(cmeta)$('bvMeta').textContent=cmeta;
  try{const d=await api('/leaderboard?type='+bvType);
   const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');$('bvMeta').textContent=meta;cacheSet('boardmeta-'+bvType,meta);
@@ -261,7 +261,7 @@ async function loadBoard(){
 document.querySelectorAll('#bvTabs button').forEach(b=>b.onclick=()=>{bvType=b.dataset.bv;loadBoard()});
 async function loadAch(){
  const cachedA=localStorage.getItem('t4-ach-html2'),cmetaA=cacheGet('achmeta');
- if(cachedA&&$('avList').innerHTML!==cachedA){const s=$('avList').scrollTop;$('avList').innerHTML=cachedA;$('avList').scrollTop=s}else $('avList').innerHTML='<div class="bv-empty">載入中…</div>';
+ if(cachedA&&$('avList').innerHTML!==cachedA){const s=$('avList').scrollTop;$('avList').innerHTML=cachedA;$('avList').scrollTop=s}else if(!cachedA&&!$('avList').querySelector('.av-row'))$('avList').innerHTML='<div class="bv-empty">載入中…</div>';
  if(cmetaA){$('avMeta').textContent=cmetaA.meta;$('avBarFill').style.width=cmetaA.bar+'%';if($('pAch'))$('pAch').textContent=cmetaA.pach}
  try{const d=await api('/achievements');const prevU=Number(localStorage.getItem('t4-ach-unlocked')||-1);if(prevU>=0&&d.unlocked>prevU)sfx.ach();localStorage.setItem('t4-ach-unlocked',d.unlocked);
   if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total+'・🪙 法人幣 '+(d.coins||0).toLocaleString();
@@ -277,7 +277,14 @@ async function loadAch(){
   try{localStorage.setItem('t4-ach-html2',ah)}catch(e){}
  }catch(e){if(!cachedA&&!$('avList').children.length)$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
-$('avList').onclick=async e=>{const el=e.target.closest('[data-ach]');if(!el)return;try{const r=await api('/achievements/title',{id:Number(el.dataset.ach)});if($('pTitle'))$('pTitle').textContent=r.title;if($('homeTitle'))$('homeTitle').textContent=r.title;loadAch()}catch(err){alert(err.message)}};
+$('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
+ /* 本機立即更新稱號展示，背景同步後端；不清空、不顯示載入中 */
+ const tEl=el.querySelector('.av-title'),title=tEl?tEl.textContent:'';
+ document.querySelectorAll('#avList [data-ach] .av-num').forEach(n=>{if(n.textContent.includes('展示中'))n.innerHTML='已解鎖 ✓<br>點選稱號'});
+ const numEl=el.querySelector('.av-num');if(numEl)numEl.textContent='展示中 ✓';
+ if(title){if($('pTitle'))$('pTitle').textContent=title;if($('homeTitle'))$('homeTitle').textContent=title}
+ try{localStorage.setItem('t4-ach-html2',$('avList').innerHTML)}catch(err){}
+ api('/achievements/title',{id:Number(el.dataset.ach)}).then(r=>{if(r&&r.title){if($('pTitle'))$('pTitle').textContent=r.title;if($('homeTitle'))$('homeTitle').textContent=r.title}loadAch()}).catch(err=>{loadAch();alert(err.message)});};
 
 /* 定期同步：每3分鐘/回前景/結算後（心跳計時器觸發），背景更新快取不閃爍 */
 let syncing=false;
