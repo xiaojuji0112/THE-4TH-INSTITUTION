@@ -635,7 +635,8 @@ let assetsLoaded=false;function ensureAssets(){if(assetsLoaded)return;assetsLoad
 idle(ensureAssets);
 let shopState={items:[],equipped:null,equippedBg:null,customTitle:null,coins:0};
 function applyCardBg(bg){if(bg&&!BG_DEFS.some(d=>d[0]===bg))bg=null;try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
- [$('playerCard'),document.querySelector('#pModal .modalcard')].forEach(el=>{if(el)el.className=el.className.replace(/\s*cardbg-\w+/g,'')+(bg?' cardbg-'+bg:'')})}
+ [$('playerCard'),document.querySelector('#pModal .modalcard')].forEach(el=>{if(el)el.className=el.className.replace(/\s*cardbg-\w+/g,'')+(bg?' cardbg-'+bg:'')});
+ boardRows.forEach(r=>{if(r.me)r.cardBg=bg});Object.values(boardCache).forEach(c=>c.rows&&c.rows.forEach(r=>{if(r.me)r.cardBg=bg}))} // 自己換背景即時同步排行榜玩家卡，不等下次抓榜
 function shopBtn(it,eq,type,id){
  if(eq)return '<button data-shop="unequip" data-type="'+type+'" class="using">使用中</button>';
  if(it.owned)return '<button data-shop="equip" data-type="'+type+'" data-id="'+id+'">已擁有・裝上</button>';

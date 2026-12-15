@@ -257,7 +257,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .shop-sec{flex:none;color:#f5c542;font-weight:700;font-size:15px}
 #homePage .shop-bgprev{width:78px;height:56px;flex:none;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#f5c542;border:1px solid #35508c}
 #homePage .shop-bgprev small{color:#c7d2ea;font-size:10px;letter-spacing:1px}
-#homePage .cardbg-bg_navy,#pModal .cardbg-bg_navy{background-blend-mode:screen}
+#homePage .cardbg-bg_navy,#pModal .cardbg-bg_navy,#playerModal .cardbg-bg_navy{background-blend-mode:screen}
 /* 商店規格 v69（兩分類列表/稀有度/預覽；#homePage 命名空間） */
 #homePage .shop-grid{gap:0}
 #homePage .shop-row{border:0;border-bottom:1px solid rgba(245,197,66,.28);border-radius:0;background:transparent;cursor:pointer}
@@ -277,10 +277,10 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #shopPv .shop-pv-bg{height:110px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f5c542;margin:10px 0}
 #shopPv .shop-rar{font-size:12px;border:1px solid;border-radius:6px;padding:1px 7px}
 /* 個人背景圖 v73 */
-#homePage .cardbg-bg_navy,#pModal .cardbg-bg_navy{background:linear-gradient(rgba(5,10,25,.45),rgba(5,10,25,.45)),var(--t4-bg-navy) center/cover;border:1px solid rgba(245,197,66,.55)}
-#homePage .cardbg-bg_city,#pModal .cardbg-bg_city{background:linear-gradient(rgba(5,10,25,.4),rgba(5,10,25,.4)),var(--t4-bg-city) center/cover;border:1px solid rgba(245,197,66,.7)}
-#homePage .cardbg-bg_bull,#pModal .cardbg-bg_bull{background:linear-gradient(rgba(5,10,25,.35),rgba(5,10,25,.35)),var(--t4-bg-bull) center/cover;border:1px solid #f5c542}
-#homePage .cardbg-bg_taipei,#pModal .cardbg-bg_taipei{background:linear-gradient(rgba(5,10,25,.4),rgba(5,10,25,.4)),var(--t4-bg-taipei) center/cover;border:1px solid #f5c542}
+#homePage .cardbg-bg_navy,#pModal .cardbg-bg_navy,#playerModal .cardbg-bg_navy{background:linear-gradient(rgba(5,10,25,.45),rgba(5,10,25,.45)),var(--t4-bg-navy) center/cover;border:1px solid rgba(245,197,66,.55)}
+#homePage .cardbg-bg_city,#pModal .cardbg-bg_city,#playerModal .cardbg-bg_city{background:linear-gradient(rgba(5,10,25,.4),rgba(5,10,25,.4)),var(--t4-bg-city) center/cover;border:1px solid rgba(245,197,66,.7)}
+#homePage .cardbg-bg_bull,#pModal .cardbg-bg_bull,#playerModal .cardbg-bg_bull{background:linear-gradient(rgba(5,10,25,.35),rgba(5,10,25,.35)),var(--t4-bg-bull) center/cover;border:1px solid #f5c542}
+#homePage .cardbg-bg_taipei,#pModal .cardbg-bg_taipei,#playerModal .cardbg-bg_taipei{background:linear-gradient(rgba(5,10,25,.4),rgba(5,10,25,.4)),var(--t4-bg-taipei) center/cover;border:1px solid #f5c542}
 /* 鈴鐺旁在線人數 v76 */
 #homePage .topicons{align-items:center}
 #homePage .online-count{display:inline-block;color:#c7d2ea;font-size:13px;letter-spacing:0;white-space:nowrap}
