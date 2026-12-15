@@ -189,3 +189,46 @@ $('setSound').onchange=e=>localStorage.setItem('t4-sound',e.target.checked?'1':'
 $('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBackup').textContent);$('setCopy').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('setBackup').textContent)}};
 $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
 $('logoutBtn').onclick=()=>{localStorage.removeItem('t4-token');$('setModal').classList.add('hidden');show('loginPage')};
+
+// 排行榜 / 成就（僅切換中間內容，頂部標題與底部導覽保留）
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let bvType='cash';
+function switchHomeView(view){
+ if(view==='shop'||view==='map'){alert(view==='shop'?'商店建置中，敬請期待':'地圖建置中，敬請期待');return}
+ document.querySelectorAll('#homeNav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
+ document.querySelectorAll('#homePage .hm').forEach(el=>el.classList.toggle('hidden',view!=='home'));
+ $('boardView').classList.toggle('hidden',view!=='board');
+ $('achView').classList.toggle('hidden',view!=='ach');
+ if(view==='board')loadBoard();
+ if(view==='ach')loadAch();
+ if(view==='home')refreshHome();
+}
+document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHomeView(b.dataset.view));
+async function loadBoard(){
+ $('bvTabCash').classList.toggle('on',bvType==='cash');$('bvTabSwing').classList.toggle('on',bvType==='swing');
+ $('bvColVal').textContent=bvType==='cash'?'總資產':'波段最佳';
+ $('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
+ try{const d=await api('/leaderboard?type='+bvType);
+  $('bvMeta').textContent='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
+  if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">還沒有人完成波段結算<br>去打一場，搶下第一名！</div>';return}
+  $('bvList').innerHTML=d.rows.map(r=>{
+   const val=bvType==='cash'?fmt(r.cash):(r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%');
+   const sub=bvType==='cash'?('波段最佳 '+(r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+'・'+r.plays+' 場'):('資產 '+fmt(r.cash)+'・'+r.wins+' 勝 / '+r.plays+' 場');
+   return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-name">'+esc(r.name)+(r.me?'（你）':'')+'<small>'+sub+'</small></div><div class="bv-val">'+val+'</div></div>';
+  }).join('');
+ }catch(e){$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
+}
+$('bvTabCash').onclick=()=>{bvType='cash';loadBoard()};
+$('bvTabSwing').onclick=()=>{bvType='swing';loadBoard()};
+async function loadAch(){
+ $('avList').innerHTML='<div class="bv-empty">載入中…</div>';
+ try{const d=await api('/achievements');
+  if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total;
+  $('avBarFill').style.width=(d.total?d.unlocked/d.total*100:0)+'%';
+  const num=a=>a.fmtType==='cash'?fmt(a.cur)+' / '+fmt(a.target):a.fmtType==='pct'?('+'+(a.cur*100).toFixed(1)+'% / +'+(a.target*100).toFixed(a.target<0.01?0:0)+'%'):(a.cur+' / '+a.target);
+  $('avList').innerHTML=d.list.map(a=>{
+   const pct=a.target?Math.min(100,a.cur/a.target*100):0;
+   return '<div class="av-row'+(a.unlocked?' unlocked':'')+'"><div class="av-icon">'+a.icon+'</div><div class="av-main"><b>'+esc(a.name)+'</b><span class="av-title">'+esc(a.title)+'</span><p>'+esc(a.desc)+'</p><div class="av-prog"><i style="width:'+pct+'%"></i></div></div><div class="av-num">'+(a.unlocked?'已解鎖 ✓':num(a))+'</div></div>';
+  }).join('');
+ }catch(e){$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
+}

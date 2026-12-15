@@ -187,3 +187,35 @@ footer{font-size:11px}
 
 #homePage .brandrow{display:flex;align-items:center;gap:10px}
 #homePage .homemark{width:40px;height:40px;object-fit:contain}
+
+/* 排行榜 / 成就（頁面命名空間，僅中間內容切換） */
+#homePage #boardView,#homePage #achView{flex:1;min-height:0;display:flex;flex-direction:column;gap:9px}
+#homePage .bv-head,#homePage .av-head{display:flex;justify-content:space-between;align-items:baseline;flex:none}
+#homePage .bv-head b,#homePage .av-head b{font-size:19px;color:#f5c542}
+#homePage .bv-head span,#homePage .av-head span{color:#8fa0c2;font-size:12px}
+#homePage .bv-tabs{display:flex;gap:8px;flex:none}
+#homePage .bv-tabs button{flex:1;padding:9px;font-size:15px;background:#16223f;border:1px solid #26365e;color:#8fa0c2;border-radius:10px}
+#homePage .bv-tabs button.on{background:#2a2118;border-color:#f5c542;color:#f5c542}
+#homePage .bv-cols{display:flex;justify-content:space-between;color:#8fa0c2;font-size:12px;padding:0 12px;flex:none}
+#homePage .bv-list,#homePage .av-list{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:7px;padding-right:2px}
+#homePage .bv-row{display:flex;align-items:center;gap:10px;background:#16223f;border:1px solid #26365e;border-radius:12px;padding:10px 12px;flex:none}
+#homePage .bv-row.me{border-color:#f5c542;background:#2a2118}
+#homePage .bv-rank{width:34px;flex:none;text-align:center;font-weight:800;color:#8fa0c2}
+#homePage .bv-row:nth-child(1) .bv-rank{color:#f5c542}#homePage .bv-row:nth-child(2) .bv-rank{color:#e5e7eb}#homePage .bv-row:nth-child(3) .bv-rank{color:#f0a35e}
+#homePage .bv-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+#homePage .bv-name small{display:block;color:#8fa0c2;font-weight:400;font-size:11px}
+#homePage .bv-val{flex:none;text-align:right;font-weight:800;color:#f5c542}
+#homePage .bv-empty{color:#8fa0c2;text-align:center;padding:28px 10px;line-height:1.7}
+#homePage .av-bar{height:8px;background:#26365e;border-radius:4px;flex:none;overflow:hidden}
+#homePage .av-bar i{display:block;height:100%;width:0;background:#f5c542;border-radius:4px}
+#homePage .av-row{display:flex;gap:11px;align-items:center;background:#16223f;border:1px solid #26365e;border-radius:12px;padding:10px 12px;flex:none;opacity:.55}
+#homePage .av-row.unlocked{opacity:1;border-color:#f5c542;background:#2a2118}
+#homePage .av-icon{font-size:26px;width:38px;text-align:center;flex:none}
+#homePage .av-main{flex:1;min-width:0}
+#homePage .av-main b{font-size:15px}
+#homePage .av-main .av-title{color:#f5c542;font-size:11px;border:1px solid #f5c542;border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+#homePage .av-main p{color:#8fa0c2;font-size:12px;margin:2px 0 5px}
+#homePage .av-prog{height:5px;background:#26365e;border-radius:3px;overflow:hidden}
+#homePage .av-prog i{display:block;height:100%;background:#f5c542}
+#homePage .av-num{flex:none;color:#8fa0c2;font-size:12px;text-align:right;min-width:52px}
+#homePage .av-row.unlocked .av-num{color:#f5c542;font-weight:800}

@@ -163,6 +163,51 @@ export default{async fetch(req,env){
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
    return J({ok:true,name:user.name,cash:user.cash,coins:user.coins,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
+
+  if(p==="/leaderboard"&&req.method==="GET"){
+   const type=url.searchParams.get("type")==="swing"?"swing":"cash";
+   let rows;
+   if(type==="swing"){
+    rows=(await env.DB.prepare("SELECT u.id,u.name,a.cash,r.best_return best,r.plays,r.wins FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='swing' WHERE r.plays>0 AND r.best_return IS NOT NULL ORDER BY r.best_return DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
+   }else{
+    rows=(await env.DB.prepare("SELECT u.id,u.name,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
+   }
+   const total=(await env.DB.prepare("SELECT COUNT(*) c FROM users").first()).c;
+   const meRow=rows.findIndex(r=>r.id===user.id);
+   let myRank=meRow>=0?meRow+1:null;
+   if(myRank==null&&type==="cash")myRank=(await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>?").bind(user.cash).first()).c+1;
+   return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,cash:r.cash,best:r.best,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
+  }
+  if(p==="/achievements"&&req.method==="GET"){
+   const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
+   const tr=await env.DB.prepare("SELECT COUNT(*) c,SUM(CASE WHEN side='sell' AND pnl>0 THEN 1 ELSE 0 END) sellWins FROM trades WHERE user_id=?").bind(user.id).first();
+   const st={cash:user.cash,plays:rec?rec.plays:0,wins:rec?rec.wins:0,best:rec&&rec.best_return!=null?rec.best_return:null,trades:tr.c,sellWins:tr.sellWins||0};
+   const A=(id,icon,name,desc,title,cur,target,fmtType)=>({id,icon,name,desc,title,cur:Math.min(cur,target),target,unlocked:cur>=target,fmtType:fmtType||"num"});
+   const list=[
+    A("first_trade","🌱","初入市場","完成第 1 筆交易","市場新鮮人",st.trades,1),
+    A("plays1","🎬","第一場結算","完成 1 場波段結算","第四法人見習生",st.plays,1),
+    A("plays5","🔁","漸入佳境","完成 5 場波段結算","穩定操盤手",st.plays,5),
+    A("plays10","🏃","市場常客","完成 10 場波段結算","股海老司機",st.plays,10),
+    A("plays25","🧭","身經百戰","完成 25 場波段結算","市場倖存者",st.plays,25),
+    A("wins1","🎉","首勝入袋","贏下 1 場結算","初嘗甜頭",st.wins,1),
+    A("wins5","🔥","連戰皆捷","累積贏下 5 場","獲利製造機",st.wins,5),
+    A("wins10","👑","常勝將軍","累積贏下 10 場","常勝法人",st.wins,10),
+    A("sellwin1","💰","落袋為安","單筆賣出獲利 1 次","會賣才是師傅",st.sellWins,1),
+    A("best0","📈","正報酬","單場最佳報酬大於 0%","小賺怡情",st.best==null?0:Math.max(0,st.best),0.0001,"pct"),
+    A("best10","🚀","一成行情","單場最佳報酬達 +10%","波段獵手",st.best==null?0:Math.max(0,st.best),0.10,"pct"),
+    A("best30","🌕","三成大行情","單場最佳報酬達 +30%","主升段狙擊手",st.best==null?0:Math.max(0,st.best),0.30,"pct"),
+    A("best50","⭐","翻倍在望","單場最佳報酬達 +50%","傳奇操盤手",st.best==null?0:Math.max(0,st.best),0.50,"pct"),
+    A("best100","🏆","單場翻倍","單場最佳報酬達 +100%","第四法人之神",st.best==null?0:Math.max(0,st.best),1,"pct"),
+    A("cash110","🪙","小有斬獲","總資產達 110 萬","百萬富翁",st.cash,1100000,"cash"),
+    A("cash200","💎","資產翻倍","總資產達 200 萬","翻倍法人",st.cash,2000000,"cash"),
+    A("cash500","🏦","五百萬俱樂部","總資產達 500 萬","市場大戶",st.cash,5000000,"cash"),
+    A("cash1000","🌆","千萬身家","總資產達 1,000 萬","千萬法人",st.cash,10000000,"cash"),
+    A("cash1e8","🌌","億級玩家","總資產達 1 億","億級法人",st.cash,100000000,"cash"),
+    A("trades10","✍️","勤於交易","累積交易 10 筆","交易員日常",st.trades,10),
+    A("trades50","⚙️","交易機器","累積交易 50 筆","無情下單機",st.trades,50),
+   ];
+   return J({ok:true,stats:st,unlocked:list.filter(a=>a.unlocked).length,total:list.length,list});
+  }
   if(p==="/stocks/search"){
    const q="%"+(url.searchParams.get("q")||"")+"%";
    const rows=(await env.DB.prepare("SELECT id,name,sector,base_price,emerging FROM stocks WHERE id LIKE ? OR name LIKE ? ORDER BY id LIMIT 20").bind(q,q).all()).results;
