@@ -246,7 +246,9 @@ export default{async fetch(req,env){
   if(p==="/me"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
-   return J({ok:true,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
+   const todayRows=(await env.DB.prepare("SELECT result_json FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL AND date(COALESCE(settled_at,finished_at,created_at),'+8 hours')=date('now','+8 hours')").bind(user.id).all()).results;
+   let todayPnl=0;for(const r of todayRows){try{const j=JSON.parse(r.result_json);if(typeof j.profit==="number")todayPnl+=j.profit}catch(e){}}
+   return J({ok:true,todayPnl,cumReturn:(user.cash-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
   if(p==="/avatar"&&req.method==="POST"){
