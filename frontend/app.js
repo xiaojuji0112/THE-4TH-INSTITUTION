@@ -629,12 +629,12 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
 
 /* 商店：個人頭像框/個人背景（法人幣，價格0正式上線再定；後端保存） */
 const FRAME_DEFS=[['gold','黃金頭像框','👑','稀有','華麗金框・紅寶石鳳凰盾'],['diamond','鑽石頭像框','💎','史詩','冰藍鑽石框・鳳凰盾'],['titanium','鈦金頭像框','⬛','史詩','鈦金銀灰框・鳳凰盾'],['king','王者頭像框','🔥','傳說','紫金王者框・鳳凰盾']];
-const BG_DEFS=[['bg_navy','深海金流','稀有','深海藍金流紋名片背景'],['bg_blackgold','暗夜金紋','史詩','暗夜黑金紋名片背景'],['bg_king','王者鎏金','傳說','王者紫金鎏金名片背景']];
-function applyBgVars(){if(window.T4_BGS){document.documentElement.style.setProperty('--t4-bg-navy','url('+window.T4_BGS.bg_navy+')');document.documentElement.style.setProperty('--t4-bg-blackgold','url('+window.T4_BGS.bg_blackgold+')');document.documentElement.style.setProperty('--t4-bg-king','url('+window.T4_BGS.bg_king+')')}}
-let assetsLoaded=false;function ensureAssets(){if(assetsLoaded)return;assetsLoaded=true;['frontend/frame-data.js?v=85','frontend/bg-data.js?v=85'].forEach(src=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>{applyBgVars();applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar();if(boardRows.length){$('bvList').dataset.hash='';renderBoardRows(boardRows)}if(!$('shopView').classList.contains('hidden'))renderShop()};document.head.appendChild(sc)})}
+const BG_DEFS=[['bg_navy','深海金流','稀有','深海藍金流紋名片背景'],['bg_city','夜幕都會','史詩','都會夜景與 K 線名片背景'],['bg_bull','金牛狂潮','傳說','金牛奔騰・牛市狂潮名片背景'],['bg_taipei','信義之巔','傳說','台北101 夜景名片背景']];
+function applyBgVars(){if(window.T4_BGS)BG_DEFS.forEach(([id])=>{if(window.T4_BGS[id])document.documentElement.style.setProperty('--t4-'+id.replace('_','-'),'url('+window.T4_BGS[id]+')')})}
+let assetsLoaded=false;function ensureAssets(){if(assetsLoaded)return;assetsLoaded=true;['frontend/frame-data.js?v=85','frontend/bg-data.js?v=132'].forEach(src=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>{applyBgVars();applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar();if(boardRows.length){$('bvList').dataset.hash='';renderBoardRows(boardRows)}if(!$('shopView').classList.contains('hidden'))renderShop()};document.head.appendChild(sc)})}
 idle(ensureAssets);
 let shopState={items:[],equipped:null,equippedBg:null,customTitle:null,coins:0};
-function applyCardBg(bg){try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
+function applyCardBg(bg){if(bg&&!BG_DEFS.some(d=>d[0]===bg))bg=null;try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
  [$('playerCard'),document.querySelector('#pModal .modalcard')].forEach(el=>{if(el)el.className=el.className.replace(/\s*cardbg-\w+/g,'')+(bg?' cardbg-'+bg:'')})}
 function shopBtn(it,eq,type,id){
  if(eq)return '<button data-shop="unequip" data-type="'+type+'" class="using">使用中</button>';
