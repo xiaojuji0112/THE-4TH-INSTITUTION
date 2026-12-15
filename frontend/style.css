@@ -36,3 +36,20 @@ footer{margin-top:0}
 
 .codegroup{display:flex;flex-direction:column;gap:10px}
 .motto-line{text-align:center;color:#c7d2ea;font-size:16px;letter-spacing:2px}
+
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:4px 2px}
+.topbar b{font-size:20px}.topbar span{display:block;color:#7aa2ff;font-size:10px;letter-spacing:3px}
+.homebox{gap:12px;justify-content:flex-start}
+.player{display:flex;gap:12px;align-items:center;background:#16223f;border-radius:14px;padding:14px}
+.avatar{width:48px;height:48px;border-radius:12px;background:#2a2118;display:grid;place-items:center;font-size:24px}
+.pinfo{flex:1}.pinfo b{font-size:16px}.badge{color:#f5c542;font-size:11px;border:1px solid #f5c542;border-radius:6px;padding:1px 6px;margin-left:6px}
+.lv{color:#aebbd6;font-size:12px;margin-top:4px}.expbar{height:6px;background:#26365e;border-radius:3px;margin-top:5px}.expbar i{display:block;height:100%;background:#f5c542;border-radius:3px}
+.arrow{color:#8fa0c2;font-size:22px}
+.assetrow{display:flex;justify-content:space-between;padding:2px 4px}.assetrow span{color:#8fa0c2;font-size:12px;display:block}.assetrow b{font-size:22px}.gold{color:#f5c542}.red{color:#ff5a5a}.right{text-align:right}
+.modetitle{display:flex;justify-content:space-between;align-items:center}.modetitle span{color:#8fa0c2;font-size:10px;letter-spacing:2px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modes button{background:#16223f;border:1px solid #26365e;color:#fff;text-align:left;padding:14px;border-radius:14px;font-size:20px}
+.modes b{display:block;font-size:16px;margin:6px 0 2px}.modes span{color:#8fa0c2;font-size:12px;font-weight:400}
+.announce{background:#2a2118;border-radius:12px;padding:12px 14px;font-size:14px}.announce span{display:block;color:#d8c9a3;font-size:13px;margin-top:3px}
+.bottomnav{margin-top:auto;display:flex;justify-content:space-around;border-top:1px solid #26365e;padding-top:10px}
+.bottomnav button{width:auto;background:none;border:0;color:#8fa0c2;font-size:20px;padding:4px 8px}.bottomnav span{display:block;font-size:11px;margin-top:2px}.bottomnav .on{color:#f5c542}
