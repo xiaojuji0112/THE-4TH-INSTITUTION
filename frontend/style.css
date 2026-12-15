@@ -68,32 +68,6 @@ footer{text-align:center;color:#8fa0c2;font-size:12px}
 .bottomnav button{flex:1;font-size:28px;padding:8px 0}
 .bottomnav span{font-size:15px}
 
-/* swing trade page */
-#tradePage{gap:7px}
-.tradehead{display:flex;align-items:center;gap:10px;min-width:0}
-.tradehead .back{width:38px;height:38px;flex:none;background:#16223f;border:1px solid #26365e;color:#fff;font-size:24px;padding:0;border-radius:10px}
-.tstock{flex:1;min-width:0}.tstock b{font-size:19px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tstock span{color:#8fa0c2;font-size:12px}
-.tprice{text-align:right;flex:none}.tprice b{font-size:22px;display:block}.tprice span{font-size:13px}
-.up{color:#ff5a5a}.down{color:#2ecc71}
-.ohlc{color:#aebbd6;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chartwrap{position:relative;flex:1;min-height:0;background:#0d1528;border:1px solid #26365e;border-radius:14px;overflow:hidden}
-#chart{width:100%;height:100%;display:block;touch-action:none}
-.eventtag{position:absolute;top:8px;left:8px;background:rgba(42,33,24,.92);color:#f5c542;border:1px solid #f5c542;border-radius:999px;padding:4px 10px;font-size:12px;max-width:92%}
-.asset5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;text-align:center;background:#101a30;border:1px solid #26365e;border-radius:12px;padding:8px 4px}
-.asset5 span{color:#8fa0c2;font-size:11px;display:block}.asset5 b{font-size:clamp(12px,3.8vw,16px);overflow-wrap:anywhere}
-.panel{display:flex;flex-direction:column;gap:7px;background:#101a30;border:1px solid #26365e;border-radius:14px;padding:10px}
-.prow{display:flex;align-items:center;gap:8px;min-width:0}.prow label{color:#aebbd6;font-size:13px;flex:none}
-.prow input[type=range]{flex:1;min-width:0;accent-color:#f5c542}
-.prow input[type=number]{width:76px;min-width:0;background:#0d1528;border:1px solid #2b3d68;border-radius:8px;color:#fff;padding:8px;font-size:15px}
-.estimate{color:#d8c9a3;font-size:13px;text-align:center}
-.asset6{grid-template-columns:repeat(6,minmax(0,1fr))!important}.marginbtn{background:#16223f;border:1px solid #f5c542;color:#f5c542;border-radius:9px;padding:7px 12px;font-size:14px;font-weight:700}.marginbtn.on{background:#f5c542;color:#111}.marginhint{color:#8fa0c2;font-size:12px}
-.tradebtns{display:flex;gap:8px}.tradebtns button{flex:1;padding:12px 4px;font-size:17px}
-.buy{background:#d92d20;border:0;color:#fff}.sell{background:#12805c;border:0;color:#fff}
-.sell2{background:transparent;border:1px solid #12805c;color:#2ecc71}
-.next{background:#f5c542;border:0;color:#1a1405}.ghost2{background:transparent;border:1px solid #35508c;color:#7aa2ff}
-.searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0;background:#0d1528;border:1px solid #2b3d68;border-radius:8px;color:#fff;padding:9px;font-size:14px}
-.searchrow button{width:auto;flex:none;background:#16223f;border:1px solid #35508c;color:#7aa2ff;padding:9px 12px;font-size:14px}
 .toast{position:fixed;top:calc(10px + env(safe-area-inset-top));left:0;right:0;z-index:50;background:#f5c542;color:#1a1405;font-weight:800;text-align:center;padding:14px 10px;font-size:16px}
 
 .mark{width:46px;height:46px}
@@ -128,9 +102,6 @@ footer{font-size:11px}
  .bottomnav span{font-size:13px}
  .modes b{font-size:14px}
  .announce{padding:8px 11px}
- #tradePage{gap:5px}
- .panel{gap:5px;padding:8px}
- .tradebtns button{padding:9px 4px}
 }
 @media (max-height:640px){
  .field,#login,#guest{min-height:48px}
@@ -342,7 +313,22 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #pModal .recprofit,#playerModal .recprofit{text-align:right;white-space:nowrap}
 #pModal .ecret,#playerModal .ecret{text-align:right;white-space:nowrap}
 
-/* v88 交易介面照第一代截圖（#tradePage 命名空間，單一權威） */
+.up{color:#ff5a5a}.down{color:#2ecc71}
+/* v89 交易介面照第一代截圖（#tradePage 命名空間，單一權威） */
+#tradePage .tradehead{display:flex;gap:10px;min-width:0}
+#tradePage .tstock{flex:1;min-width:0}#tradePage .tstock b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tradePage .tstock span{color:#8fa0c2}
+#tradePage .tprice{text-align:right;flex:none}#tradePage .tprice b{display:block}
+#tradePage .ohlc{color:#aebbd6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tradePage .chartwrap{position:relative;background:#0d1528;border:1px solid #26365e;border-radius:14px;overflow:hidden}
+#tradePage #chart{width:100%;height:100%;display:block;touch-action:none}
+#tradePage .eventtag{position:absolute;top:8px;left:8px;background:rgba(42,33,24,.92);color:#f5c542;border:1px solid #f5c542;border-radius:999px;padding:4px 10px;font-size:12px;max-width:92%}
+#tradePage .asset5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+#tradePage .asset5 span{display:block}
+#tradePage .marginbtn{background:#16223f;border:1px solid #f5c542;color:#f5c542;font-weight:700}
+#tradePage .marginbtn.on{background:#f5c542;color:#111}
+#tradePage .tradebtns{display:flex;gap:8px}#tradePage .tradebtns button{flex:1}
+#tradePage .buy{background:#d92d20;border:0;color:#fff}#tradePage .sell{background:#12805c;border:0;color:#fff}
 #tradePage{gap:6px}
 #tradePage .tradehead{align-items:flex-start}
 #tradePage .tstock b{font-size:clamp(20px,6vw,28px)}
