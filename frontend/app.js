@@ -14,13 +14,25 @@ async function api(path,body){
  if(!d.ok)throw new Error(d.error||"連線失敗");
  return d;
 }
+/* 本機快取（僅顯示加速，解鎖/法人幣/資產以後端為準） */
+const cacheScope=()=>encodeURIComponent(localStorage.getItem('t4-name')||'guest');
+function cacheSet(k,v){try{localStorage.setItem('t4c-'+cacheScope()+'-'+k,JSON.stringify({t:Date.now(),v}))}catch(e){}}
+function cacheGet(k){try{const c=JSON.parse(localStorage.getItem('t4c-'+cacheScope()+'-'+k)||'null');return c?c.v:null}catch(e){return null}}
 const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇交易員":c>=5e8?"王牌交易員":c>=1e8?"精英交易員":c>=3e7?"資深交易員":c>=1e7?"熟練交易員":c>=5e6?"進階交易員":c>=2e6?"新手交易員":"菜鳥交易員";
+function renderHome(me){if(!me)return;
+ $('homeName').textContent=me.name+'・'+tierOf(me.cash);
+ $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);
+ if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();
+ if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();
+ if($('shopCoins'))$('shopCoins').textContent=(me.coins||0).toLocaleString();
+ if(me.selectedTitle){if($('pTitle'))$('pTitle').textContent=me.selectedTitle;if($('homeTitle'))$('homeTitle').textContent=me.selectedTitle}
+ if($('pTier'))$('pTier').textContent=tierOf(me.cash);
+ if(me.bestSwing!=null&&$('bestSwing'))$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
+}
 async function refreshHome(){
- try{const c=JSON.parse(localStorage.getItem('t4-home-cache')||'null');if(c){$('homeName').textContent=c.name+'・'+tierOf(c.cash);$('homeCash').textContent=fmt(c.cash);$('homeCash2').textContent=fmt(c.cash)}}catch(e){}
- try{const me=await api("/me");localStorage.setItem('t4-home-cache',JSON.stringify({name:me.name,cash:me.cash}));startHeartbeat();
-  $('homeName').textContent=me.name+'・'+tierOf(me.cash);
-  $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();if(me.selectedTitle){if($('pTitle'))$('pTitle').textContent=me.selectedTitle;if($('homeTitle'))$('homeTitle').textContent=me.selectedTitle}if($('pTier'))$('pTier').textContent=tierOf(me.cash);if(me.avatar&&typeof applyAvatar==='function'){localStorage.setItem('t4-avatar',me.avatar);applyAvatar(me.avatar)}
-  if(me.bestSwing!=null)$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
+ renderHome(cacheGet('home'));
+ try{const me=await api("/me");cacheSet('home',me);startHeartbeat();renderHome(me);
+  if(me.avatar&&typeof applyAvatar==='function'){localStorage.setItem('t4-avatar',me.avatar);applyAvatar(me.avatar)}
  }catch(e){}
 }
 $('login').onclick=async()=>{const code=$('code').value.trim();if(!code)return alert('請先輸入備用碼，或使用遊客登入');
@@ -152,10 +164,10 @@ function showSettle(r){if(!r)return;
   cell("最佳單筆",r.bestTrade==null?"-":(r.bestTrade>0?"+":"")+fmt(r.bestTrade),"up")+
   cell("最差單筆",r.worstTrade==null?"-":fmt(r.worstTrade),"down")+
   cell("本場最終排名","第 "+r.rank+" 名")+cell("股票",r.stockName+" "+r.stockId);
- show('settlePage');refreshHome();
+ show('settlePage');syncAll();
 }
 $('settleHome').onclick=async()=>{try{if(S)await api("/session/close",{sessionId:S.session.id})}catch(e){}
- S=null;show('homePage');refreshHome()};
+ S=null;show('homePage');syncAll()};
 async function restoreSession(){if(!localStorage.getItem('t4-token'))return;
  try{const me=await api("/me");
   if(me.sessionState==="SETTLED"||me.sessionState==="PLAYING"){
@@ -168,8 +180,8 @@ loadMarketStatus();
 let hbTimer=null;
 function visitorId(){let v=localStorage.getItem('t4-visitor');if(!v){v=crypto.randomUUID?crypto.randomUUID():'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);localStorage.setItem('t4-visitor',v)}return v}
 function beatPresence(){return api("/presence",{visitorId:visitorId()}).then(d=>{if($('msOnline'))$('msOnline').textContent=d.online}).catch(()=>{})}
-function startHeartbeat(){beatPresence();if(hbTimer)return;hbTimer=setInterval(()=>{if(!document.hidden){beatPresence();loadMarketStatus()}},180000)}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)beatPresence()});
+function startHeartbeat(){beatPresence();if(hbTimer)return;hbTimer=setInterval(()=>{if(!document.hidden){beatPresence();loadMarketStatus();syncAll()}},180000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){beatPresence();syncAll()}});
 startHeartbeat();
 async function autoRestoreLogin(){
  if(!localStorage.getItem('t4-token'))return;
@@ -226,10 +238,11 @@ const BV_META={cash:{col:'總資產',empty:'尚無紀錄'},swing:{col:'最佳單
 async function loadBoard(){
  document.querySelectorAll('#bvTabs button').forEach(b=>b.classList.toggle('on',b.dataset.bv===bvType));
  $('bvColVal').textContent=BV_META[bvType].col;
- const ck='t4-board4-'+bvType,cached=localStorage.getItem(ck);
- if(cached&&!$('bvList').children.length)$('bvList').innerHTML=cached;else if(!cached&&!$('bvList').children.length)$('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
+ const ck='t4-board4-'+bvType,cached=localStorage.getItem(ck),cmeta=cacheGet('boardmeta-'+bvType);
+ if(cached&&$('bvList').innerHTML!==cached){const s=$('bvList').scrollTop;$('bvList').innerHTML=cached;$('bvList').scrollTop=s}else $('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
+ if(cmeta)$('bvMeta').textContent=cmeta;
  try{const d=await api('/leaderboard?type='+bvType);
-  $('bvMeta').textContent='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
+  const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');$('bvMeta').textContent=meta;cacheSet('boardmeta-'+bvType,meta);
   if(!d.rows.length){const eh='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';if($('bvList').innerHTML!==eh)$('bvList').innerHTML=eh;try{localStorage.setItem(ck,eh)}catch(e){}return}
   const bh=d.rows.map(r=>{
    let val;
@@ -245,12 +258,13 @@ async function loadBoard(){
 }
 document.querySelectorAll('#bvTabs button').forEach(b=>b.onclick=()=>{bvType=b.dataset.bv;loadBoard()});
 async function loadAch(){
- const cachedA=localStorage.getItem('t4-ach-html2');
- if(cachedA&&!$('avList').children.length)$('avList').innerHTML=cachedA;else if(!cachedA&&!$('avList').children.length)$('avList').innerHTML='<div class="bv-empty">載入中…</div>';
+ const cachedA=localStorage.getItem('t4-ach-html2'),cmetaA=cacheGet('achmeta');
+ if(cachedA&&$('avList').innerHTML!==cachedA){const s=$('avList').scrollTop;$('avList').innerHTML=cachedA;$('avList').scrollTop=s}else $('avList').innerHTML='<div class="bv-empty">載入中…</div>';
+ if(cmetaA){$('avMeta').textContent=cmetaA.meta;$('avBarFill').style.width=cmetaA.bar+'%';if($('pAch'))$('pAch').textContent=cmetaA.pach}
  try{const d=await api('/achievements');
   if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total+'・🪙 法人幣 '+(d.coins||0).toLocaleString();
   if($('homeCoins'))$('homeCoins').textContent=(d.coins||0).toLocaleString();if($('pCoins'))$('pCoins').textContent=(d.coins||0).toLocaleString();
-  $('avBarFill').style.width=(d.total?d.unlocked/d.total*100:0)+'%';
+  const bar=d.total?d.unlocked/d.total*100:0;$('avBarFill').style.width=bar+'%';cacheSet('achmeta',{meta:$('avMeta').textContent,bar,pach:d.unlocked+' / '+d.total});
   const num=a=>a.fmtType==='cash'?fmt(a.cur)+' / '+fmt(a.target):a.fmtType==='pct'?('+'+(a.cur*100).toFixed(1)+'% / +'+(a.target*100).toFixed(0)+'%'):(Math.floor(a.cur)+' / '+a.target);
   const sel=d.list.find(a=>a.id===d.selectedTitle);
   if(sel){if($('pTitle'))$('pTitle').textContent=sel.title;if($('homeTitle'))$('homeTitle').textContent=sel.title}
@@ -262,3 +276,8 @@ async function loadAch(){
  }catch(e){if(!cachedA&&!$('avList').children.length)$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
 $('avList').onclick=async e=>{const el=e.target.closest('[data-ach]');if(!el)return;try{const r=await api('/achievements/title',{id:Number(el.dataset.ach)});if($('pTitle'))$('pTitle').textContent=r.title;if($('homeTitle'))$('homeTitle').textContent=r.title;loadAch()}catch(err){alert(err.message)}};
+
+/* 定期同步：每3分鐘/回前景/結算後（心跳計時器觸發），背景更新快取不閃爍 */
+let syncing=false;
+async function syncAll(){if(syncing||!localStorage.getItem('t4-token')||document.hidden)return;syncing=true;
+ try{await Promise.allSettled([refreshHome(),loadBoard(),loadAch()])}finally{syncing=false}}
