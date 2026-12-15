@@ -286,7 +286,7 @@ if(p==="/achievements"&&req.method==="GET"){
    const st=await achStats(env,user);
    const already=new Set((await env.DB.prepare("SELECT ach_id FROM user_achievements WHERE user_id=?").bind(user.id).all()).results.map(r=>r.ach_id));
    const list=ACH_DEFS.map(([id,cat,icon,name,desc,title,rarity,coins,metric,target,fmtType])=>{
-     const curRaw=st[metric]||0;return{id,cat,icon,name,desc,title,rarity,coins,cur:Math.min(curRaw,target),target,unlocked:curRaw>=target,fmtType}});
+     const curRaw=st[metric]||0,unlocked=curRaw>=target,hidden=cat==='隱藏與傳說'&&!unlocked;return{id,cat,icon:hidden?'❓':icon,name:hidden?'???':name,desc:hidden?'隱藏成就，解鎖後揭曉':desc,title:hidden?'???':title,rarity,coins,cur:hidden?0:Math.min(curRaw,target),target:hidden?1:target,unlocked,fmtType}});
    // 首次解鎖才發法人幣，帳本留痕，防重複
    for(const a of list)if(a.unlocked&&!already.has(a.id)){
      const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_achievements(user_id,ach_id,coins,unlocked_at) VALUES(?,?,?,datetime('now'))").bind(user.id,a.id,a.coins).run();
