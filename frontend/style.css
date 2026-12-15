@@ -58,3 +58,11 @@ footer{margin-top:0}
 .asset4 span{color:#8fa0c2;font-size:11px;display:block}.asset4 b{font-size:17px}
 
 .micon{color:#f5c542;font-size:22px}
+
+.pdetail{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#16223f;border-radius:14px;padding:12px;text-align:center}
+.pdetail span{color:#8fa0c2;font-size:11px;display:block}.pdetail b{font-size:14px}
+.modes button:nth-child(1) .micon{color:#f5c542}.modes button:nth-child(2) .micon{color:#ff8a5a}
+.modes button:nth-child(3) .micon{color:#ff5a5a}.modes button:nth-child(4) .micon{color:#7aa2ff}
+.modes button:nth-child(5) .micon{color:#4ade80}.modes button:nth-child(6) .micon{color:#f7931a}
+.modes button:nth-child(7) .micon{color:#38bdf8}.modes button:nth-child(8) .micon{color:#c084fc}
+.player{cursor:pointer}
