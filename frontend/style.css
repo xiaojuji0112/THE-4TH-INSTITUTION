@@ -357,3 +357,16 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
  #tradePage .ctrlbtns button{padding:10px 4px;font-size:15px}
  #tradePage .qtyrow button,#tradePage .qtyrow input{padding:9px 6px}
 }
+/* v90 桌面交易溢出修正（#tradePage 命名空間） */
+#tradePage{max-width:430px;overflow:hidden}
+#tradePage>*{min-width:0;max-width:100%}
+#tradePage .tradebtns button{flex:1 1 0;min-width:0;width:auto}
+#tradePage .qtyrow button{flex:0 1 auto;min-width:0}
+#tradePage .qtyrow input{flex:1 1 0;min-width:0;width:0}
+#tradePage .asset5>div{min-width:0}
+@media (min-width:900px){
+ #tradePage{width:min(1100px,100vw);max-width:1100px;padding-left:24px;padding-right:24px}
+ #tradePage .tstock b{font-size:28px}
+ #tradePage .tprice b{font-size:32px}
+ #tradePage .asset5 b{font-size:19px}
+}
