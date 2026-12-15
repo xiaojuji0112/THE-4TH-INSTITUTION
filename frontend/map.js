@@ -77,16 +77,16 @@ function drawRoadNames(g){
 function seeded(p,n){let a=(p.seed+n*1013904223)>>>0;a=Math.imul(a^a>>>15,2246822519);return((a^a>>>13)>>>0)/4294967296}
 function drawPlot(g,p){
  const owned=!!p.owner;
- // 地塊底（人行道內緣＋草皮/地基）
- g.fillStyle=p.mine?'#274b2e':owned?'#20334f':'#1c3d2c';rr(g,p.x-4,p.y-4,p.w+8,p.h+8,8);g.fill();
+ // 地塊底（只畫在地塊範圍內，不外擴到人行道/馬路）
+ g.fillStyle=p.mine?'#274b2e':owned?'#20334f':'#1c3d2c';rr(g,p.x,p.y,p.w,p.h,8);g.fill();
  if(p.type!=='landmark'&&p.level===0){drawEmpty(g,p)}
  else if(p.shape)drawLandmark(g,p);
  else drawBuilding(g,p);
- if(p.level>=5&&p.type!=='landmark'){const bx=p.x+p.w/2,by=p.y+p.h+2;
+ if(p.level>=5&&p.type!=='landmark'){const bx=p.x+p.w/2,by=p.y+p.h-14;
   g.fillStyle='rgba(20,14,2,.92)';rr(g,bx-42,by-11,84,22,11);g.fill();
   g.strokeStyle='#f5c542';g.lineWidth=1.6;g.stroke();
   g.fillStyle='#ffd968';g.font='900 13px sans-serif';g.textAlign='center';g.fillText('★ Lv.5 MAX',bx,by+5)}
- if(sel&&sel.id===p.id){g.strokeStyle='#f5c542';g.lineWidth=4/cam.scale;rr(g,p.x-7,p.y-7,p.w+14,p.h+14,10);g.stroke()}
+ if(sel&&sel.id===p.id){g.strokeStyle='#f5c542';g.lineWidth=4/cam.scale;rr(g,p.x+2,p.y+2,p.w-4,p.h-4,8);g.stroke()}
  if(p.listPrice){g.fillStyle='#f5c542';g.beginPath();g.arc(p.x+p.w-3,p.y+3,9,0,7);g.fill();
   g.fillStyle='#1a1405';g.font='900 13px sans-serif';g.textAlign='center';g.fillText('售',p.x+p.w-3,p.y+8)}
 }
@@ -100,8 +100,8 @@ function drawEmpty(g,p){
  g.fillStyle='rgba(245,197,66,.9)';
  for(let x=p.x-p.h;x<p.x+p.w;x+=22){g.save();g.translate(x,p.y+p.h-13);g.rotate(-.6);g.fillRect(0,0,11,26);g.restore()}
  g.fillStyle='rgba(20,24,32,.92)';g.fillRect(p.x,p.y+p.h-13,p.w,4);g.restore();
- g.fillStyle='rgba(255,255,255,.75)';g.font='700 17px "Microsoft JhengHei",sans-serif';g.textAlign='center';
- g.fillText('空地',p.x+p.w/2,p.y+p.h/2+6);
+ if(cam.scale<.5&&!(sel&&sel.id===p.id)){g.fillStyle='rgba(255,255,255,.75)';g.font='700 17px "Microsoft JhengHei",sans-serif';g.textAlign='center';
+ g.fillText('空地',p.x+p.w/2,p.y+p.h/2+6)}
 }
 function spriteFor(p){return p.buildingType&&p.level>0?spriteImgs[p.buildingType+p.level]:null}
 function spriteW(p){return p.w*(1.02+Math.max(0,p.level-1)*.045)}
@@ -185,12 +185,40 @@ function drawLandmark(g,p){
  g.fillStyle='#ffd968';g.font='900 17px sans-serif';g.textAlign='center';
  g.fillText('★',cx,base-buildingH(p)-8);
 }
+/* 空地標籤黑框只畫在空地範圍內（不壓到馬路）：文字依地塊寬換行、字級依地塊高縮小 */
+function drawEmptyLabel(g,p,lines,force){
+ const maxW=p.w-8,maxH=p.h-8;
+ let fs=force?16:15,wrapped=[],w=0,h=0;
+ for(;fs>=9;fs--){
+  g.font=`700 ${fs}px "Microsoft JhengHei",sans-serif`;
+  wrapped=[];
+  lines.forEach((t,li)=>{
+   let cur='';
+   for(const ch of t){
+    if(cur&&g.measureText(cur+ch).width>maxW-14){wrapped.push({t:cur,li});cur=ch}
+    else cur+=ch;
+   }
+   if(cur)wrapped.push({t:cur,li});
+  });
+  w=Math.min(maxW,Math.max(...wrapped.map(o=>g.measureText(o.t).width))+16);
+  h=wrapped.length*(fs+4)+10;
+  if(h<=maxH)break;
+ }
+ const x=p.x+(p.w-w)/2,y=p.y+4;
+ g.fillStyle='rgba(8,15,30,.88)';rr(g,x,y,w,h,9);g.fill();
+ g.strokeStyle=p.mine?'#4ade80':'rgba(245,197,66,.7)';g.lineWidth=1.6;g.stroke();
+ g.textAlign='center';
+ wrapped.forEach((o,i)=>{g.fillStyle=o.li===0?'#fff':o.li===1?'#f5c542':'#aebbd6';
+  g.font=`${o.li===0?800:600} ${o.li===0?fs:fs-2}px "Microsoft JhengHei",sans-serif`;
+  g.fillText(o.t,x+w/2,y+fs+3+i*(fs+4))});
+}
 function drawLabel(g,p,force){
  if(!force&&cam.scale<.5&&p.type!=='landmark')return;
  const price=p.listPrice||p.price;
  const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
  const sub=p.type==='landmark'?'地標':p.level>0?((bt?bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):'空地';
  const lines=[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),sub+'・'+(p.owner?('持有者：'+p.owner):'系統出售')];
+ if(p.type!=='landmark'&&p.level===0){drawEmptyLabel(g,p,lines,force);return}
  const fs=force?17:15;g.font=`700 ${fs}px "Microsoft JhengHei",sans-serif`;
  const w=Math.max(...lines.map(t=>g.measureText(t).width))+20,h=lines.length*(fs+5)+12;
  const x=clamp(p.x+p.w/2-w/2,4,W.w-w-4),y=Math.max(4,p.y-buildingH(p)-h-16);
