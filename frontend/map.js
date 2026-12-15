@@ -1,0 +1,264 @@
+/* 房地產地圖（獨立模組）：Canvas 2D 俯視、拖拽/縮放、2.5D 建築、LOD 標籤。
+   地塊目錄與價格來自共用引擎 LAND_PLOTS；持有人/買賣/租金以後端為準。 */
+(function(){
+const W=T4Engine.LAND_WORLD,plots=T4Engine.LAND_PLOTS.map(p=>({...p,owner:null,mine:false,listPrice:null,level:p.type==='land'?0:1,rentPerDay:0}));
+let cam={x:1200,y:850,scale:.32},sel=null,loaded=false,loading=false,raf=0;
+const cv=()=>$('mapCanvas'),ctx=()=>cv().getContext('2d');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function resize(){const c=cv(),r=c.parentElement.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
+ c.width=Math.max(1,Math.round(r.width*d));c.height=Math.max(1,Math.round(r.height*d));c.style.width=r.width+'px';c.style.height=r.height+'px';draw()}
+function view(){const c=cv(),d=Math.min(2,devicePixelRatio||1);return{w:c.width/d,h:c.height/d}}
+function clampCam(){const v=view(),hw=v.w/cam.scale/2,hh=v.h/cam.scale/2;
+ cam.x=hw>=W.w/2?W.w/2:clamp(cam.x,hw-160,W.w-hw+160);
+ cam.y=hh>=W.h/2?W.h/2:clamp(cam.y,hh-160,W.h-hh+160)}
+function toWorld(px,py){const v=view();return{x:cam.x+(px-v.w/2)/cam.scale,y:cam.y+(py-v.h/2)/cam.scale}}
+function draw(){cancelAnimationFrame(raf);raf=requestAnimationFrame(render)}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+function render(){
+ const c=cv();if(!c||$('mapView').classList.contains('hidden'))return;
+ clampCam();const g=ctx(),d=Math.min(2,devicePixelRatio||1),v=view();
+ g.setTransform(d,0,0,d,0,0);
+ const bg=g.createLinearGradient(0,0,0,v.h);bg.addColorStop(0,'#0b1526');bg.addColorStop(1,'#07101f');
+ g.fillStyle=bg;g.fillRect(0,0,v.w,v.h);
+ g.translate(v.w/2,v.h/2);g.scale(cam.scale,cam.scale);g.translate(-cam.x,-cam.y);
+ // 地面街廓
+ g.fillStyle='#12233a';g.fillRect(-200,-200,W.w+400,W.h+400);
+ g.fillStyle='#162c47';g.fillRect(0,0,W.w,W.h);
+ drawRoads(g);
+ // 依 y 排序畫建築（近處蓋遠處）
+ [...plots].sort((a,b)=>a.y-b.y).forEach(p=>drawPlot(g,p));
+ drawRoadNames(g);
+ if(cam.scale>=.34)plots.forEach(p=>drawLabel(g,p));
+ if(sel)drawLabel(g,sel,true);
+}
+function drawRoads(g){
+ const rw=W.roadW;
+ // 人行道
+ g.fillStyle='#3a465c';
+ W.vRoads.forEach(x=>g.fillRect(x-rw/2-14,-60,rw+28,W.h+120));
+ W.hRoads.forEach(y=>g.fillRect(-60,y-rw/2-14,W.w+120,rw+28));
+ // 柏油
+ g.fillStyle='#232a35';
+ W.vRoads.forEach(x=>g.fillRect(x-rw/2,-60,rw,W.h+120));
+ W.hRoads.forEach(y=>g.fillRect(-60,y-rw/2,W.w+120,rw));
+ g.fillStyle='rgba(255,255,255,.045)';
+ W.vRoads.forEach(x=>g.fillRect(x-rw/2,-60,rw/2,W.h+120));
+ W.hRoads.forEach(y=>g.fillRect(-60,y-rw/2,W.w+120,rw/2));
+ // 黃色雙實線
+ g.strokeStyle='#e8b93c';g.lineWidth=3;
+ W.vRoads.forEach(x=>[-5,5].forEach(o=>{g.beginPath();g.moveTo(x+o,-60);g.lineTo(x+o,W.h+60);g.stroke()}));
+ W.hRoads.forEach(y=>[-5,5].forEach(o=>{g.beginPath();g.moveTo(-60,y+o);g.lineTo(W.w+60,y+o);g.stroke()}));
+ // 白色虛線車道
+ g.strokeStyle='rgba(240,245,255,.75)';g.lineWidth=3;g.setLineDash([26,22]);
+ W.vRoads.forEach(x=>[-rw/4,rw/4].forEach(o=>{g.beginPath();g.moveTo(x+o,-60);g.lineTo(x+o,W.h+60);g.stroke()}));
+ W.hRoads.forEach(y=>[-rw/4,rw/4].forEach(o=>{g.beginPath();g.moveTo(-60,y+o);g.lineTo(W.w+60,y+o);g.stroke()}));
+ g.setLineDash([]);
+ // 斑馬線
+ g.fillStyle='rgba(245,248,255,.82)';
+ W.vRoads.forEach(x=>W.hRoads.forEach(y=>{
+  for(let i=-3;i<=3;i++){g.fillRect(x+i*12-4,y-rw/2-24,8,18);g.fillRect(x+i*12-4,y+rw/2+6,8,18);
+   g.fillRect(x-rw/2-24,y+i*12-4,18,8);g.fillRect(x+rw/2+6,y+i*12-4,18,8)}
+ }));
+}
+function drawRoadNames(g){
+ if(cam.scale<.22)return;
+ g.fillStyle='rgba(220,232,255,.72)';g.font='700 25px "Microsoft JhengHei",sans-serif';g.textAlign='center';
+ W.hRoads.forEach((y,i)=>{for(let x=180;x<W.w;x+=620)g.fillText(W.hNames[i],x,y+34)});
+ g.save();
+ W.vRoads.forEach((x,i)=>{for(let y=150;y<W.h;y+=560){g.save();g.translate(x-30,y);g.rotate(-Math.PI/2);g.fillText(W.vNames[i],0,0);g.restore()}});
+ g.restore();
+}
+function seeded(p,n){let a=(p.seed+n*1013904223)>>>0;a=Math.imul(a^a>>>15,2246822519);return((a^a>>>13)>>>0)/4294967296}
+function drawPlot(g,p){
+ const owned=!!p.owner;
+ // 地塊底（人行道內緣＋草皮/地基）
+ g.fillStyle=p.mine?'#274b2e':owned?'#20334f':'#1c3d2c';rr(g,p.x-4,p.y-4,p.w+8,p.h+8,8);g.fill();
+ if(p.type==='land'&&p.level===0){drawEmpty(g,p)}
+ else if(p.shape)drawLandmark(g,p);
+ else drawBuilding(g,p);
+ if(sel&&sel.id===p.id){g.strokeStyle='#f5c542';g.lineWidth=4/cam.scale;rr(g,p.x-7,p.y-7,p.w+14,p.h+14,10);g.stroke()}
+ if(p.listPrice){g.fillStyle='#f5c542';g.beginPath();g.arc(p.x+p.w-3,p.y+3,9,0,7);g.fill();
+  g.fillStyle='#1a1405';g.font='900 13px sans-serif';g.textAlign='center';g.fillText('售',p.x+p.w-3,p.y+8)}
+}
+function drawEmpty(g,p){
+ const grad=g.createLinearGradient(p.x,p.y,p.x,p.y+p.h);grad.addColorStop(0,'#2e6b3e');grad.addColorStop(1,'#1e4d2c');
+ g.fillStyle=grad;rr(g,p.x,p.y,p.w,p.h,6);g.fill();
+ g.strokeStyle='rgba(255,255,255,.14)';g.lineWidth=2;
+ for(let i=1;i<4;i++){g.beginPath();g.moveTo(p.x+p.w*i/4,p.y+4);g.lineTo(p.x+p.w*i/4,p.y+p.h-4);g.stroke()}
+ // 工地圍籬（黃黑斜紋）
+ g.save();rr(g,p.x,p.y,p.w,p.h,6);g.clip();
+ g.fillStyle='rgba(245,197,66,.9)';
+ for(let x=p.x-p.h;x<p.x+p.w;x+=22){g.save();g.translate(x,p.y+p.h-13);g.rotate(-.6);g.fillRect(0,0,11,26);g.restore()}
+ g.fillStyle='rgba(20,24,32,.92)';g.fillRect(p.x,p.y+p.h-13,p.w,4);g.restore();
+ g.fillStyle='rgba(255,255,255,.75)';g.font='700 17px "Microsoft JhengHei",sans-serif';g.textAlign='center';
+ g.fillText('空地',p.x+p.w/2,p.y+p.h/2+6);
+}
+function buildingH(p){
+ const byPrice=p.type==='landmark'?120:clamp(Math.log10(p.price/1e6+1)*42,18,86);
+ return byPrice*(1+Math.max(0,p.level-1)*.35);
+}
+function drawBuilding(g,p){
+ const h=buildingH(p),inset=7,x=p.x+inset,y=p.y+inset,w=p.w-inset*2,dep=p.h-inset*2,top=y-h*.55,dx=h*.28;
+ const hue=[212,222,196,262,18,44][p.id%6];
+ // 投影
+ g.fillStyle='rgba(0,0,0,.38)';rr(g,x+dx*.7,y+dep*.35,w,dep*.72,7);g.fill();
+ // 右側面
+ g.fillStyle=`hsl(${hue} 34% ${p.mine?30:23}%)`;
+ g.beginPath();g.moveTo(x+w,top);g.lineTo(x+w+dx,top+h*.28);g.lineTo(x+w+dx,y+dep+h*.28);g.lineTo(x+w,y+dep);g.closePath();g.fill();
+ // 正面
+ const fg=g.createLinearGradient(x,top,x,y+dep);fg.addColorStop(0,`hsl(${hue} 38% ${p.mine?38:30}%)`);fg.addColorStop(1,`hsl(${hue} 42% 17%)`);
+ g.fillStyle=fg;g.fillRect(x,top,w,dep+h*.55);
+ // 屋頂（2.5D 厚度）
+ const rg=g.createLinearGradient(x,top,x+w,top);rg.addColorStop(0,`hsl(${hue} 30% 52%)`);rg.addColorStop(1,`hsl(${hue} 34% 38%)`);
+ g.fillStyle=rg;g.beginPath();g.moveTo(x,top);g.lineTo(x+dx,top-h*.28);g.lineTo(x+w+dx,top-h*.28);g.lineTo(x+w,top);g.closePath();g.fill();
+ g.strokeStyle=p.mine?'#4ade80':p.owner?'rgba(122,162,255,.65)':'rgba(245,197,66,.55)';g.lineWidth=2;g.stroke();
+ // 發光窗戶
+ const cols=Math.max(2,Math.floor(w/17)),rows=Math.max(3,Math.floor((dep+h*.55)/19));
+ for(let r=0;r<rows;r++)for(let cix=0;cix<cols;cix++){
+  const lit=seeded(p,r*31+cix*7)>.42;
+  g.fillStyle=lit?'rgba(255,214,120,.92)':'rgba(150,190,235,.28)';
+  g.fillRect(x+6+cix*(w-10)/cols,top+7+r*(dep+h*.55-12)/rows,Math.max(4,(w-10)/cols-5),7);
+ }
+}
+function drawLandmark(g,p){
+ const cx=p.x+p.w/2,base=p.y+p.h-6;
+ g.fillStyle='rgba(0,0,0,.4)';g.beginPath();g.ellipse(cx+16,base+4,p.w*.55,13,0,0,7);g.fill();
+ if(p.shape==='t101'){
+  let y=base,w=p.w*.62;
+  for(let i=0;i<8;i++){const hh=25,ww=w*(1-i*.075);
+   const gr=g.createLinearGradient(cx-ww/2,y-hh,cx+ww/2,y);gr.addColorStop(0,'#3d7f8c');gr.addColorStop(.55,'#69b7a8');gr.addColorStop(1,'#245c68');
+   g.fillStyle=gr;g.beginPath();g.moveTo(cx-ww/2,y);g.lineTo(cx-ww*.42,y-hh);g.lineTo(cx+ww*.42,y-hh);g.lineTo(cx+ww/2,y);g.closePath();g.fill();
+   g.fillStyle='rgba(255,224,150,.9)';g.fillRect(cx-ww*.42,y-hh,ww*.84,3);y-=hh}
+  g.strokeStyle='#bfe8dc';g.lineWidth=4;g.beginPath();g.moveTo(cx,y);g.lineTo(cx,y-58);g.stroke();
+ }else if(p.shape==='twist'){
+  for(let i=0;i<11;i++){const y=base-i*17,off=Math.sin(i/10*Math.PI)*13,w=p.w*.58*(1-Math.abs(i-5)*.018);
+   g.fillStyle=i%2?'#4c6f8f':'#6f96ad';rr(g,cx-w/2+off,y-17,w,17,4);g.fill();
+   g.fillStyle='rgba(140,220,190,.75)';g.fillRect(cx-w/2+off+4,y-12,w-8,3)}
+ }else if(p.shape==='hall'){
+  g.fillStyle='#d8d2c2';g.fillRect(p.x+8,base-48,p.w-16,48);
+  g.fillStyle='#8b93a3';for(let i=0;i<5;i++)g.fillRect(p.x+14+i*(p.w-28)/4,base-44,6,40);
+  g.fillStyle='#c84f3d';g.beginPath();g.moveTo(p.x+2,base-48);g.lineTo(cx,base-92);g.lineTo(p.x+p.w-2,base-48);g.closePath();g.fill();
+  g.fillStyle='#e8b93c';g.fillRect(cx-3,base-108,6,18);
+ }else{ // tower / mall
+  const h=p.shape==='tower'?190:105,w=p.w*.72,x=cx-w/2,top=base-h;
+  const gr=g.createLinearGradient(x,top,x+w,base);gr.addColorStop(0,'#546f9e');gr.addColorStop(1,'#22365c');
+  g.fillStyle=gr;rr(g,x,top,w,h,8);g.fill();
+  g.fillStyle='rgba(255,214,120,.9)';
+  for(let r=0;r<Math.floor(h/22);r++)for(let cix=0;cix<4;cix++)if(seeded(p,r*13+cix)>.35)g.fillRect(x+8+cix*(w-14)/4,top+10+r*22,(w-14)/4-6,9);
+  g.strokeStyle='#f5c542';g.lineWidth=3;rr(g,x,top,w,h,8);g.stroke();
+ }
+}
+function drawLabel(g,p,force){
+ if(!force&&cam.scale<.5&&p.type!=='landmark')return;
+ const price=p.listPrice||p.price;
+ const lines=[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),p.owner?('持有者：'+p.owner):'系統出售'];
+ const fs=force?17:15;g.font=`700 ${fs}px "Microsoft JhengHei",sans-serif`;
+ const w=Math.max(...lines.map(t=>g.measureText(t).width))+20,h=lines.length*(fs+5)+12;
+ const x=clamp(p.x+p.w/2-w/2,4,W.w-w-4),y=Math.max(4,p.y-buildingH(p)-h-16);
+ g.fillStyle='rgba(8,15,30,.88)';rr(g,x,y,w,h,9);g.fill();
+ g.strokeStyle=p.mine?'#4ade80':'rgba(245,197,66,.7)';g.lineWidth=1.6;g.stroke();
+ g.textAlign='center';
+ lines.forEach((t,i)=>{g.fillStyle=i===0?'#fff':i===1?'#f5c542':'#aebbd6';
+  g.font=`${i===0?800:600} ${i===0?fs:fs-2}px "Microsoft JhengHei",sans-serif`;
+  g.fillText(t,x+w/2,y+fs+4+i*(fs+5))});
+}
+function applyData(d){
+ (d.plots||[]).forEach(r=>{const p=plots[r.id];if(p)Object.assign(p,r)});
+ if($('mapCash'))$('mapCash').textContent=fmt(d.cash);
+ if($('mapCoins'))$('mapCoins').textContent=(d.coins||0).toLocaleString();
+ if($('mapMine'))$('mapMine').textContent=(d.myCount||0)+' 處・'+fmt(d.myValue||0);
+ const me=cacheGet('home');if(me){me.cash=d.cash;me.coins=d.coins;me.landCount=d.myCount;cacheSet('home',me);renderHome(me)}
+ if(sel)sel=plots[sel.id];
+ renderPanel();draw();
+}
+async function loadMap(){
+ if(loading)return;loading=true;
+ try{const d=await api('/lands');loaded=true;applyData(d);
+  const got=(d.claimedRent||0)+(d.claimedPending||0);
+  if(got>0)toast('🏠 房地產入帳 '+fmt(got)+(d.claimedRent?'（含租金 '+fmt(d.claimedRent)+'）':''));
+ }catch(e){toast('地圖載入失敗：'+e.message)}
+ finally{loading=false;resize()}
+}
+function panelBtn(id,label,cls,fn,disabled){
+ return `<button type="button" class="map-btn ${cls||''}" data-act="${id}" ${disabled?'disabled':''}>${label}</button>`;
+}
+function renderPanel(){
+ const el=$('mapPanel');if(!el)return;
+ if(!sel){el.innerHTML='<div class="map-panel-empty">點擊任意地塊或建築，查看價格與交易選項</div>';return}
+ const p=sel,price=p.listPrice||p.price;
+ const typeName=p.type==='landmark'?'地標':p.type==='land'?(p.level?'已建造':'空地'):'住宅大樓';
+ let actions='';
+ if(!p.owner)actions=panelBtn('buy','購買 '+fmt(price),'gold');
+ else if(p.mine){
+  if(p.type!=='landmark'&&p.level<3)actions+=panelBtn('build',(p.level===0?'建造 ':'升級至 Lv.'+(p.level+1)+' ')+fmt(T4Engine.landBuildCost(p,p.level)),'gold');
+  actions+=p.listPrice?panelBtn('unlist','取消掛牌'):panelBtn('list','掛牌出售');
+ }else{
+  actions=p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold'):panelBtn('force','強制收購 '+fmt(p.price*2),'danger');
+ }
+ el.innerHTML=`<button type="button" class="map-panel-x" data-act="close">✕</button>
+  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}${p.level?'・Lv.'+p.level:''}・信義區</span>
+  <div class="map-panel-grid"><div><span>價格</span><b>${fmt(price)}</b></div>
+  <div><span>持有者</span><b>${p.owner?esc(p.owner)+(p.mine?'（你）':''):'系統出售'}</b></div>
+  <div><span>租金/日</span><b>${fmt(p.rentPerDay||T4Engine.landRentPerDay(p,p.level))}</b></div></div></div>
+  <div class="map-panel-actions">${actions}</div>`;
+}
+async function act(kind){
+ if(kind==='close'){sel=null;renderPanel();draw();return}
+ if(!sel)return;
+ try{
+  let d;
+  if(kind==='buy')d=await api('/lands/buy',{plotId:sel.id});
+  else if(kind==='force'){if(!confirm('以 2 倍價 '+fmt(sel.price*2)+' 強制收購「'+sel.name+'」？'))return;
+   d=await api('/lands/buy',{plotId:sel.id,force:true})}
+  else if(kind==='build')d=await api('/lands/build',{plotId:sel.id});
+  else if(kind==='unlist')d=await api('/lands/list',{plotId:sel.id,price:null});
+  else if(kind==='list'){
+   const v=prompt('掛牌價（上限原價 10 倍：'+fmt(sel.price*10)+'）',String(Math.round(sel.price*1.5)));
+   if(v==null)return;const price=Number(String(v).replace(/[,，\s]/g,''));
+   if(!price||price<=0)return alert('請輸入正確金額');
+   d=await api('/lands/list',{plotId:sel.id,price});
+  }
+  applyData(d);
+  toast(kind==='buy'||kind==='force'?'🏠 已買下「'+sel.name+'」':kind==='build'?'🏗️ 建造完成 Lv.'+sel.level:kind==='list'?'已掛牌出售':'已取消掛牌');
+ }catch(e){alert(e.message);loadMap()}
+}
+function bind(){
+ const c=cv();if(!c||c._bound)return;c._bound=true;
+ const pointers=new Map();let down=null,pinch=null;
+ c.style.touchAction='none';
+ c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,{x:e.offsetX,y:e.offsetY});
+  if(pointers.size===1)down={x:e.offsetX,y:e.offsetY,t:Date.now(),moved:false};
+  if(pointers.size===2){const a=[...pointers.values()];pinch={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),scale:cam.scale,cx:(a[0].x+a[1].x)/2,cy:(a[0].y+a[1].y)/2};down=null}});
+ c.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;
+  const prev=pointers.get(e.pointerId);pointers.set(e.pointerId,{x:e.offsetX,y:e.offsetY});
+  if(pointers.size===2&&pinch){const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+   const cx=(a[0].x+a[1].x)/2,cy=(a[0].y+a[1].y)/2,before=toWorld(cx,cy);
+   cam.scale=clamp(pinch.scale*d/Math.max(1,pinch.d),.12,1.6);
+   const after=toWorld(cx,cy);cam.x+=before.x-after.x;cam.y+=before.y-after.y;draw();return}
+  if(pointers.size===1&&down){
+   const dx=e.offsetX-prev.x,dy=e.offsetY-prev.y;
+   if(Math.hypot(e.offsetX-down.x,e.offsetY-down.y)>6)down.moved=true;
+   if(down.moved){cam.x-=dx/cam.scale;cam.y-=dy/cam.scale;draw()}}});
+ const up=e=>{pointers.delete(e.pointerId);
+  if(pointers.size<2)pinch=null;
+  if(down&&!down.moved&&Date.now()-down.t<600){
+   const w=toWorld(e.offsetX,e.offsetY);
+   const hit=[...plots].reverse().find(p=>w.x>=p.x-6&&w.x<=p.x+p.w+6&&w.y>=p.y-buildingH(p)-10&&w.y<=p.y+p.h+6);
+   sel=hit||null;renderPanel();draw()}
+  if(pointers.size===0)down=null};
+ c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+ c.addEventListener('wheel',e=>{e.preventDefault();
+  const before=toWorld(e.offsetX,e.offsetY);
+  cam.scale=clamp(cam.scale*Math.exp(-e.deltaY*.0012),.12,1.6);
+  const after=toWorld(e.offsetX,e.offsetY);cam.x+=before.x-after.x;cam.y+=before.y-after.y;draw()},{passive:false});
+ $('mapPanel').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b.dataset.act)});
+ const zin=$('mapZoomIn'),zout=$('mapZoomOut'),home=$('mapHome');
+ if(zin)zin.onclick=()=>{cam.scale=clamp(cam.scale*1.3,.12,1.6);draw()};
+ if(zout)zout.onclick=()=>{cam.scale=clamp(cam.scale/1.3,.12,1.6);draw()};
+ if(home)home.onclick=()=>{cam={x:1200,y:850,scale:.32};draw()};
+ addEventListener('resize',()=>{if(!$('mapView').classList.contains('hidden'))resize()});
+}
+window.T4Map={open(){bind();resize();loadMap()},draw,plots:()=>plots};
+})();

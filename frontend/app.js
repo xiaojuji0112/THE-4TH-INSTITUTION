@@ -31,6 +31,7 @@ function renderHome(me){if(!me)return;
  $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);if($('pCash'))$('pCash').textContent=fmt(me.cash);if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.cash));
  if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();
  if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();
+ if($('pLand')&&me.landCount!=null)$('pLand').textContent=me.landCount+' 處';
  if($('shopCoins'))$('shopCoins').textContent=(me.coins||0).toLocaleString();
  if($('homeLv')&&me.level)$('homeLv').textContent='LV.'+me.level+' 經驗值 '+(me.xpInLevel||0)+' / '+(me.xpNeed||60);
  if($('homeExpBar')&&me.xpNeed)$('homeExpBar').style.width=Math.min(100,(me.xpInLevel||0)/me.xpNeed*100)+'%';
@@ -544,19 +545,20 @@ $('logoutBtn').onclick=()=>{localStorage.removeItem('t4-token');localStorage.rem
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let bvType='cash';
 function switchHomeView(view){
- if(view==='map'){alert('地圖建置中，敬請期待');return}
  document.querySelectorAll('#homeNav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
  document.querySelectorAll('#homePage .hm').forEach(el=>el.classList.toggle('hidden',view!=='home'));
  $('boardView').classList.toggle('hidden',view!=='board');
  $('achView').classList.toggle('hidden',view!=='ach');
  $('shopView').classList.toggle('hidden',view!=='shop');
+ $('mapView').classList.toggle('hidden',view!=='map');
  if(view==='board')loadBoard();
  if(view==='ach')loadAch();
  if(view==='shop'){loadShop();if($('shopCoins')&&$('homeCoins'))$('shopCoins').textContent=$('homeCoins').textContent;refreshHome().then(()=>{if($('shopCoins')&&$('homeCoins'))$('shopCoins').textContent=$('homeCoins').textContent})}
+ if(view==='map'&&window.T4Map)T4Map.open();
  if(view==='home')refreshHome();
 }
 document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHomeView(b.dataset.view));
-const BV_META={cash:{col:'總資產',empty:'尚無紀錄'},swing:{col:'最佳單場獲利',empty:'還沒有人完成波段結算<br>去打一場，搶下第一名！'},day:{col:'當沖勝率',empty:'當沖場尚未開放<br>尚無紀錄'},futures:{col:'最佳單場獲利',empty:'期貨場尚未開放<br>尚無紀錄'},us:{col:'最佳單場獲利',empty:'還沒有人完成美股結算<br>去打一場，搶下第一名！'},land:{col:'持有地點',empty:'地產尚未開放<br>尚無紀錄'}};
+const BV_META={cash:{col:'總資產',empty:'尚無紀錄'},swing:{col:'最佳單場獲利',empty:'還沒有人完成波段結算<br>去打一場，搶下第一名！'},day:{col:'當沖勝率',empty:'當沖場尚未開放<br>尚無紀錄'},futures:{col:'最佳單場獲利',empty:'期貨場尚未開放<br>尚無紀錄'},us:{col:'最佳單場獲利',empty:'還沒有人完成美股結算<br>去打一場，搶下第一名！'},land:{col:'持有地點',empty:'還沒有人持有地產<br>去地圖買下第一塊地！'}};
 function renderBoardRows(rows){
  const bh=rows.map((r,i)=>{
   let val;

@@ -48,6 +48,9 @@ async function ensureSessCols(env){
   for(const r of peaks.results){try{const j=JSON.parse(r.result_json);if(typeof j.finalCash==="number")await env.DB.prepare("UPDATE user_assets SET peak_cash=MAX(COALESCE(peak_cash,0),?) WHERE user_id=?").bind(Math.round(j.finalCash),r.user_id).run()}catch(e){}}}
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS seed_pool(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,mode TEXT NOT NULL,seed INTEGER NOT NULL,session_id TEXT,used_at TEXT,created_at TEXT NOT NULL)").run();
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_items(user_id TEXT NOT NULL,item_id TEXT NOT NULL,price INTEGER NOT NULL DEFAULT 0,acquired_at TEXT NOT NULL,PRIMARY KEY(user_id,item_id))").run();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS lands(plot_id INTEGER PRIMARY KEY,owner_id TEXT,price INTEGER NOT NULL,list_price INTEGER,level INTEGER NOT NULL DEFAULT 0,version INTEGER NOT NULL DEFAULT 0,acquired_at TEXT,last_rent_at TEXT)").run();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS land_pending(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,amount INTEGER NOT NULL,ref TEXT,created_at TEXT NOT NULL)").run();
+ await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_lands_owner ON lands(owner_id)").run();
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
  const rcols=(await env.DB.prepare("PRAGMA table_info(player_records)").all()).results.map(c=>c.name);
  for(const [n,t] of [["best_swing_profit","INTEGER"],["best_futures_profit","INTEGER"],["best_us_profit","INTEGER"],["winrate_day","REAL"],["land_count","INTEGER"],["tier_level","INTEGER NOT NULL DEFAULT 0"]])
@@ -268,6 +271,61 @@ async function grantAchievements(env,user){
    const me2=await env.DB.prepare("SELECT a.coins,u.title_ach FROM user_assets a JOIN users u ON u.id=a.user_id WHERE a.user_id=?").bind(user.id).first();
    return {coins:me2.coins,selectedTitle:me2.title_ach||null,unlocked:list.filter(a=>a.unlocked).length,total:list.length,list};
 }
+
+/* 房地產：後端權威目錄/價格/扣款/租金（前端僅顯示與送意圖） */
+async function ensureLands(env){
+ const c=await env.DB.prepare("SELECT COUNT(*) c FROM lands").first();
+ if(c.c<LAND_PLOTS.length){
+  const stmts=LAND_PLOTS.map(pl=>env.DB.prepare("INSERT OR IGNORE INTO lands(plot_id,owner_id,price,level) VALUES(?,NULL,?,?)").bind(pl.id,pl.price,pl.type==="land"?0:1));
+  for(let i=0;i<stmts.length;i+=40)await env.DB.batch(stmts.slice(i,i+40));
+ }
+}
+async function syncLandCount(env,uid){
+ const c=await env.DB.prepare("SELECT COUNT(*) c FROM lands WHERE owner_id=?").bind(uid).first();
+ await env.DB.prepare("INSERT INTO player_records(user_id,mode,land_count) VALUES(?,'swing',?) ON CONFLICT(user_id,mode) DO UPDATE SET land_count=excluded.land_count").bind(uid,c.c).run();
+ return c.c;
+}
+async function claimLandMoney(env,user){
+ let rent=0,pending=0;
+ const pend=await env.DB.prepare("SELECT COALESCE(SUM(amount),0) s FROM land_pending WHERE user_id=?").bind(user.id).first();
+ if(pend.s>0){
+  const del=await env.DB.prepare("DELETE FROM land_pending WHERE user_id=?").bind(user.id).run();
+  if(del.meta.changes){pending=pend.s;
+   await env.DB.prepare("UPDATE user_assets SET cash=cash+?,updated_at=datetime('now') WHERE user_id=?").bind(pending,user.id).run();
+   const bal=await env.DB.prepare("SELECT cash FROM user_assets WHERE user_id=?").bind(user.id).first();
+   await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"land_sale",pending,bal.cash,"land_pending").run();}
+ }
+ const mine=(await env.DB.prepare("SELECT * FROM lands WHERE owner_id=?").bind(user.id).all()).results;
+ for(const row of mine){
+  const plot=landPlot(row.plot_id);if(!plot)continue;
+  const from=row.last_rent_at?Date.parse(row.last_rent_at.replace(" ","T")+"Z"):Date.now();
+  const days=Math.min(7,Math.floor((Date.now()-from)/864e5));
+  if(days>0){const amt=landRentPerDay(plot,row.level)*days;rent+=amt;
+   const next=new Date(from+days*864e5).toISOString().slice(0,19).replace("T"," ");
+   await env.DB.prepare("UPDATE lands SET last_rent_at=? WHERE plot_id=? AND owner_id=?").bind(next,row.plot_id,user.id).run();}
+ }
+ if(rent>0){
+  await env.DB.prepare("UPDATE user_assets SET cash=cash+?,peak_cash=MAX(COALESCE(peak_cash,0),cash+?),updated_at=datetime('now') WHERE user_id=?").bind(rent,rent,user.id).run();
+  const bal=await env.DB.prepare("SELECT cash FROM user_assets WHERE user_id=?").bind(user.id).first();
+  await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"land_rent",rent,bal.cash,"rent").run();
+ }
+ return{rent,pending};
+}
+async function landsView(env,user,extra={}){
+ await ensureLands(env);
+ const rows=(await env.DB.prepare("SELECT l.*,u.name owner_name FROM lands l LEFT JOIN users u ON u.id=l.owner_id ORDER BY l.plot_id").all()).results;
+ const a=await env.DB.prepare("SELECT cash,coins FROM user_assets WHERE user_id=?").bind(user.id).first();
+ const mine=rows.filter(r=>r.owner_id===user.id);
+ return{ok:true,...extra,cash:a.cash,coins:a.coins,myCount:mine.length,myValue:mine.reduce((s,r)=>s+r.price,0),
+  plots:rows.map(r=>{const pl=landPlot(r.plot_id);return{id:r.plot_id,owner:r.owner_name||null,mine:r.owner_id===user.id,price:r.price,listPrice:r.list_price,level:r.level,rentPerDay:landRentPerDay(pl,r.level)}})};
+}
+async function debitCash(env,uid,amount,kind,ref){
+ const up=await env.DB.prepare("UPDATE user_assets SET cash=cash-?,updated_at=datetime('now') WHERE user_id=? AND cash>=?").bind(amount,uid,amount).run();
+ if(!up.meta.changes)return false;
+ const bal=await env.DB.prepare("SELECT cash FROM user_assets WHERE user_id=?").bind(uid).first();
+ await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),uid,kind,-amount,bal.cash,ref).run();
+ return true;
+}
 export default{async fetch(req,env){
  if(req.method==="OPTIONS")return new Response(null,{headers:cors});
  const url=new URL(req.url),p=url.pathname;
@@ -330,6 +388,7 @@ export default{async fetch(req,env){
    const recUs=await env.DB.prepare("SELECT best_return FROM player_records WHERE user_id=? AND mode='us'").bind(user.id).first();
    const recCrypto=await env.DB.prepare("SELECT best_return FROM player_records WHERE user_id=? AND mode='crypto'").bind(user.id).first();
    const recChal=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='challenge'").bind(user.id).first();
+   await ensureLands(env);const landCount=await syncLandCount(env,user.id);
    const challenge={plays:recChal?recChal.plays:0,wins:recChal?recChal.wins:0,bestReturn:recChal?recChal.best_return:null,...chalTierOf(recChal?recChal.wins:0,recChal?recChal.tier_level:0)};
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
    let bankruptReset=false;
@@ -338,7 +397,7 @@ export default{async fetch(req,env){
     if(up.meta.changes){bankruptReset=true;await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-user.cash,1000000,"me").run();user.cash=1000000}}
    const todayRows=(await env.DB.prepare("SELECT result_json FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL AND mode<>'challenge' AND date(COALESCE(settled_at,finished_at,created_at),'+8 hours')=date('now','+8 hours')").bind(user.id).all()).results;
    let todayPnl=0;for(const r of todayRows){try{const j=JSON.parse(r.result_json);if(typeof j.profit==="number")todayPnl+=j.profit}catch(e){}}
-   return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,challenge,tier:challenge.tier,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
+   return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,challenge,tier:challenge.tier,landCount,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
   if(p==="/challenge/promote"&&req.method==="POST"){
@@ -422,6 +481,65 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    }
    await env.DB.prepare(type==="bg"?"UPDATE users SET card_bg=? WHERE id=?":"UPDATE users SET avatar_frame=? WHERE id=?").bind(id,user.id).run();
    return J({ok:true,equipped:type==="frame"?id:user.avatar_frame,equippedBg:type==="bg"?id:user.card_bg});
+  }
+
+  if(p==="/lands"&&req.method==="GET"){
+   const got=await claimLandMoney(env,user);
+   return J(await landsView(env,user,{claimedRent:got.rent,claimedPending:got.pending}));
+  }
+  if(p==="/lands/buy"&&req.method==="POST"){
+   await ensureLands(env);
+   const plot=landPlot(body.plotId);if(!plot)return err("地塊不存在",404);
+   const row=await env.DB.prepare("SELECT * FROM lands WHERE plot_id=?").bind(plot.id).first();
+   if(row.owner_id===user.id)return err("這已經是你的地產");
+   const force=!!body.force;
+   let price,seller=row.owner_id;
+   if(!seller)price=row.price;
+   else if(row.list_price&&!force)price=row.list_price;
+   else if(force)price=row.price*2;
+   else return err("此地產未掛牌，可用 2 倍價強制收購");
+   if(user.cash<price)return err("資產不足，需要 "+price.toLocaleString());
+   // 先原子搶地（version 條件），再扣款；扣款失敗回復原持有人，避免重複成交/重複扣款
+   const claim=await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=NULL,version=version+1,acquired_at=datetime('now'),last_rent_at=datetime('now') WHERE plot_id=? AND version=?").bind(user.id,force?price:row.price,plot.id,row.version).run();
+   if(!claim.meta.changes)return err("地產狀態剛被其他玩家改變，請重新整理",409);
+   if(!await debitCash(env,user.id,price,"land_buy","land:"+plot.id)){
+    await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=?,version=version+1 WHERE plot_id=? AND owner_id=?").bind(seller,row.price,row.list_price,plot.id,user.id).run();
+    return err("資產不足，交易已取消");
+   }
+   if(seller){const proceeds=Math.round(price*0.95);
+    await env.DB.prepare("INSERT INTO land_pending(id,user_id,amount,ref,created_at) VALUES(?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),seller,proceeds,"land:"+plot.id).run();
+    await syncLandCount(env,seller);}
+   await syncLandCount(env,user.id);
+   return J(await landsView(env,user,{bought:plot.id,paid:price,forced:force&&!!seller}));
+  }
+  if(p==="/lands/list"&&req.method==="POST"){
+   await ensureLands(env);
+   const plot=landPlot(body.plotId);if(!plot)return err("地塊不存在",404);
+   const row=await env.DB.prepare("SELECT * FROM lands WHERE plot_id=?").bind(plot.id).first();
+   if(row.owner_id!==user.id)return err("不是你的地產",403);
+   if(body.price==null){await env.DB.prepare("UPDATE lands SET list_price=NULL,version=version+1 WHERE plot_id=? AND owner_id=?").bind(plot.id,user.id).run();
+    return J(await landsView(env,user,{unlisted:plot.id}));}
+   const price=Math.round(Number(body.price));
+   if(!Number.isSafeInteger(price)||price<=0)return err("掛牌價異常");
+   if(price>plot.price*10)return err("掛牌價上限為原價 10 倍");
+   await env.DB.prepare("UPDATE lands SET list_price=?,version=version+1 WHERE plot_id=? AND owner_id=?").bind(price,plot.id,user.id).run();
+   return J(await landsView(env,user,{listed:plot.id,listPrice:price}));
+  }
+  if(p==="/lands/build"&&req.method==="POST"){
+   await ensureLands(env);
+   const plot=landPlot(body.plotId);if(!plot)return err("地塊不存在",404);
+   if(plot.type==="landmark")return err("地標不可建造升級");
+   const row=await env.DB.prepare("SELECT * FROM lands WHERE plot_id=?").bind(plot.id).first();
+   if(row.owner_id!==user.id)return err("不是你的地產",403);
+   if(row.level>=3)return err("已達最高等級");
+   const cost=landBuildCost(plot,row.level);
+   if(user.cash<cost)return err("資產不足，建造需要 "+cost.toLocaleString());
+   const claim=await env.DB.prepare("UPDATE lands SET level=level+1,version=version+1 WHERE plot_id=? AND owner_id=? AND level=? AND version=?").bind(plot.id,user.id,row.level,row.version).run();
+   if(!claim.meta.changes)return err("地產狀態已改變，請重新整理",409);
+   if(!await debitCash(env,user.id,cost,"land_build","land:"+plot.id)){
+    await env.DB.prepare("UPDATE lands SET level=?,version=version+1 WHERE plot_id=? AND owner_id=?").bind(row.level,plot.id,user.id).run();
+    return err("資產不足，建造已取消");}
+   return J(await landsView(env,user,{built:plot.id,level:row.level+1,paid:cost}));
   }
   if(p==="/achievements"&&req.method==="GET")return J({ok:true,...await grantAchievements(env,user)});
   if(p==="/achievements/title"&&req.method==="POST"){
