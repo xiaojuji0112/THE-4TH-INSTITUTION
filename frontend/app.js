@@ -333,11 +333,11 @@ function shopBtn(it,eq,type,id){
 function renderShop(){
  const frames=FRAME_DEFS.map(([id,name,icon,rar,desc])=>{
   const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equipped===id;
-  return '<div class="shop-row'+(eq?' on':'')+'" data-preview="frame:'+id+'"><div class="shop-av frame-'+id+'">'+frameImg(id)+'</div><div class="shop-main"><b>'+icon+' '+name+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span><small>'+desc+'</small></div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'frame',id)+'</div></div>';
+  return '<div class="shop-row'+(eq?' on':'')+'" data-preview="frame:'+id+'"><div class="shop-av frame-'+id+'">'+frameImg(id)+'</div><div class="shop-main"><b>'+icon+' '+name+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span></div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'frame',id)+'</div></div>';
  }).join('');
  const bgs=BG_DEFS.map(([id,name,rar,desc])=>{
   const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equippedBg===id;
-  return '<div class="shop-row'+(eq?' on':'')+'" data-preview="bg:'+id+'"><div class="shop-bgprev cardbg-'+id+'"><b>第四法人</b><small>THE 4TH INSTITUTION</small></div><div class="shop-main"><b>🎴 '+name+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span><small>'+desc+'</small></div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'bg',id)+'</div></div>';
+  return '<div class="shop-row'+(eq?' on':'')+'" data-preview="bg:'+id+'"><div class="shop-bgprev cardbg-'+id+'"><b>第四法人</b><small>THE 4TH INSTITUTION</small></div><div class="shop-main"><b>🎴 '+name+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span></div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'bg',id)+'</div></div>';
  }).join('');
  $('shopGrid').innerHTML='<div class="shop-sec">個人頭像框</div>'+frames+'<div class="shop-sec">個人背景</div>'+bgs;
 }
