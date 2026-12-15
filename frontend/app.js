@@ -6,4 +6,4 @@ $('guest').onclick=()=>{let c=localStorage.getItem('t4-backup');if(!c){c=Array.f
 $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText($('myCode').textContent);$('copyCode').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('myCode').textContent)}};
 $('confirmCode').onclick=()=>{const n=$('playerName').value.trim();if(!n){alert('請先輸入名字');$('playerName').focus();return}localStorage.setItem('t4-name',n);$('homeName').textContent=n+'・菜鳥交易員';show('homePage')};
 
-$('playerCard').onclick=()=>$('pDetail').classList.toggle('hidden');
+$('playerCard').onclick=()=>{const d=$('pDetail');d.classList.toggle('hidden');document.querySelector('.homebox').classList.toggle('expanded',!d.classList.contains('hidden'))};

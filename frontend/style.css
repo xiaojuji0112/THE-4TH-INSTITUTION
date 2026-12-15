@@ -54,3 +54,11 @@ footer{text-align:center;color:#8fa0c2;font-size:12px}
 .bottomnav{margin-top:auto;display:flex;justify-content:space-around;border-top:1px solid #26365e;padding-top:9px;padding-bottom:env(safe-area-inset-bottom)}
 .bottomnav button{width:auto;background:none;border:0;color:#8fa0c2;font-size:20px;padding:4px 8px}
 .bottomnav span{display:block;font-size:11px;margin-top:2px}.bottomnav .on{color:#f5c542}
+
+.homebox.expanded{gap:7px}
+.homebox.expanded .modes button{padding:7px 10px}
+.homebox.expanded .micon{font-size:16px}
+.homebox.expanded .modes b{font-size:13px;margin:2px 0 0}
+.homebox.expanded .announce{padding:8px 11px}
+.homebox.expanded .announce span{display:inline;margin-left:6px}
+.homebox.expanded .pdetail{padding:8px}
