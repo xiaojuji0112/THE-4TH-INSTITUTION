@@ -1,6 +1,24 @@
-# 第四法人 backend
-- Worker: fourth-api → https://fourth-api.leekgame.workers.dev
-- D1: fourth-institution（stocks 2362 檔真實台股清單、users、user_assets、market_sessions 種子、positions、orders 冪等鍵、trades、asset_ledger、player_records、game_modes、market_events 30 種）
-- 資產與行情皆後端權威：前端價格不被信任，交易以種子行情引擎當根收盤價在後端重算。
-- 部署：python3 backend/deploy.py；schema：backend/schema.sql
-- 融資/融券規則在 game_modes 設定（marginRatio 0.6、shortMargin 0.9、維持率 130%/120%、爆倉只賠自備款），第一階段現股先行未實作。
+# 第四法人 backend（v139，2026-12-15 更新）
+
+- Worker：`fourth-api` → https://fourth-api.leekgame.workers.dev（`/health` 健康檢查）
+- D1：`fourth-institution`（ENAM 區，台灣每趟約 0.4–0.5 秒；未動第一版 leek-api/leek-game）
+- 部署：`python3 backend/deploy.py`（將 frontend/engine.js 拼接進 Worker 後上傳，前後端同一套引擎）；schema：`backend/schema.sql`（Worker 啟動亦有 migration，新增欄位/表以 IF NOT EXISTS 與欄位檢查執行，不刪表不清資產）
+
+## 資料表
+
+stocks（2,362 檔真實台股代號/名稱/產業/基準價，興櫃 364）、users（備用碼 SHA-256 雜湊、名字 UNIQUE、avatar/avatar_frame/card_bg/custom_title/title_ach）、user_assets（cash/coins/peak_cash/xp）、market_sessions（後端種子、狀態 READY/PLAYING/SETTLING/SETTLED/CLOSED、result_json；唯一索引一人同時一場）、positions、orders（idem_key UNIQUE 防重複）、trades（qty REAL 支援虛擬幣小數）、asset_ledger（資產/法人幣帳本）、player_records（模式獨立最佳、best_*_profit、winrate_day、land_count、plays/wins、tier_level）、game_modes（融資/融券/維持率/爆倉設定）、market_events、presence（在線去重）、feedback、user_achievements、user_items、seed_pool（期貨預發種子）、lands（240 地塊、building_type、version 原子搶地）、land_pending（賣家收款）、auth_attempts（登入/註冊 IP 限流）。
+
+## 權威模型
+
+- 本機交易、結算回傳驗證：開場後端發種子＋股票＋起始資產，前端本機生成 K 線即時買賣（不打後端）；結算送整場交易紀錄，後端以種子重算每筆價格/手續費/稅/損益/強制賣出，通過才寫 trades/orders/帳本、更新資產/排行榜/成就/法人幣/經驗；不通過回 422 不入帳、場次維持 PLAYING。
+- 結算冪等：PLAYING→SETTLING 原子搶占，SETTLED 重送回同結果不重複加款/發幣；結算前 close 被拒，返回主頁才 CLOSED。
+- 資產歸零重置 100 萬、結算法人幣（每 10 根 1 幣上限 12、未滿 10 根不發）與經驗（20+報酬率%×5）皆後端發放寫帳本。
+- 商店原子扣幣（coins>=price）、自訂稱號每次換新扣 2000（同稱號不扣、先驗證再扣幣）；地產買賣 version 原子搶地、租金以舊 last_rent_at 原子搶領、售款 DELETE RETURNING 原子領取；交易場進行中買地/建造回 409。
+- 安全：頭像白名單（png/jpeg/webp/gif base64 或短 emoji）＋前端跳脫防 Stored XSS；名字/自訂稱號拒絕 `<>&"'`、控制與零寬/方向字元；登入/註冊 IP 限流（10 分鐘 30 次）；備用碼以 crypto.getRandomValues 生成；意見反饋每日上限 20 則；地標購買回 403、未掛牌購買拒絕（強制收購已移除）。
+- 在線去重：presence 以 identity 為主鍵（已登入 u:<user_id>、遊客 v:<visitor_id>），3 分鐘心跳，逾時離線（線上 5 分鐘逾時版；7 分鐘版曾因 Cloudflare 429 未部署）。
+- 已知取捨：種子在本機可見，理論上可預知走勢/零成本棄場挑場；後端驗證紀錄一致性與資產正確性。根治需後端逐根揭露行情（犧牲流暢度）或棄場冷卻/費用，待 Huang 決定。
+
+## 規則設定
+
+融資 6 成（自備 4 成）、年息 6.5% 按日；融券保證金 90%、借券費波段日 0.03%（當沖資券沖銷）；維持率 <130% 追繳、<120% 爆倉只賠自備款；期貨保證金大 600萬/小 100萬/微 20萬（框架在引擎 FUTURES 設定，改數字只改一處）；虛擬幣槓桿 1–200 倍、保證金佔 1/槓桿。
+事件池在共用引擎依模式分流：台股 EVENTS 30、美股 US_EVENTS 29、虛擬幣 CRYPTO_EVENTS 30、期貨 FUTURES_EVENTS 30。
