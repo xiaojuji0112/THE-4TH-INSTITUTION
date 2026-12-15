@@ -293,9 +293,12 @@ function maxShortQty(){if(!S||!curPrice())return 0;
 function syncEstimate(){
  if(!S)return;const q=S.mode==='crypto'?Math.max(0,Number($('qtyInput').value)||0):Math.max(0,Math.floor(Number($('qtyInput').value)||0)),amt=Math.round(q*curPrice());
  if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];$('estimate').textContent=`保證金 ${fmt(c.margin)}/口・每點 ${c.point} 元`+(q?`・本單保證金 ${fmt(c.margin*q)}`:'')+`・${S.qty?'可再下':'可下'} ${maxBuyQty()} 口`+(S.syncing?'・背景同步中':'');return}
- if(S.mode==='us'){$('estimate').textContent=(q?`預估 ${fmtUSD(amt)}（約 NT$${fmt(amt)}）・`:'')+`可買 ${maxBuyQty().toLocaleString()} 股・可放空 ${maxShortQty().toLocaleString()} 股・匯率 33・無漲跌停`;return}
  if(S.mode==='crypto'){const liq=ENG.liqPrice(S);$('estimate').textContent=(q?`預估 ${fmtUSD(amt)}・保證金 ${fmtUSD(amt/(S.lev||1))}・`:'')+`可做多 ${fmtQty(maxBuyQty())} ${S.stock.id}・可做空 ${fmtQty(maxShortQty())} ${S.stock.id}・匯率 33`+(liq!=null?'・強平 '+fmtUSD(liq):'');return}
- $('estimate').textContent=(q?`預估 ${fmt(amt)}・`:'')+`可買 ${maxBuyQty().toLocaleString()} 股・可放空 ${maxShortQty().toLocaleString()} 股`+(S.mode==='day'?'・資買→券賣沖銷／券賣→資買回補':'');
+ const fee=q?Math.max(20,Math.round(amt*ENG.FEE)):0,tax=Math.round(amt*ENG.modeCfg(S.mode).tax),opening=!S.qty&&q>0; // 開倉顯示實際自備（融券保證金九成＋費稅／融資自備四成＋手續費／現股價款＋手續費，與引擎扣款一致，All in 不超過可用）；有倉位顯示成交金額
+ const self=!opening?amt:S.tradeMode==='short'?Math.round(amt*ENG.SHORT_MARGIN)+fee+tax:(S.mode!=='us'&&S.marginOn)?amt-Math.round(amt*ENG.MARGIN_RATIO)+fee:amt+fee;
+ const note=opening&&S.tradeMode==='short'?'保證金九成':opening&&S.mode!=='us'&&S.marginOn?'自備四成':'';
+ if(S.mode==='us'){$('estimate').textContent=(q?`預估${opening?'自備':''} ${fmtUSD(self)}（約 NT$${fmt(self)}${note?'・'+note:''}）・`:'')+`可買 ${maxBuyQty().toLocaleString()} 股・可放空 ${maxShortQty().toLocaleString()} 股・匯率 33・無漲跌停`;return}
+ $('estimate').textContent=(q?`預估${opening?'自備':''} ${fmt(self)}${note?'（'+note+'）':''}・`:'')+`可買 ${maxBuyQty().toLocaleString()} 股・可放空 ${maxShortQty().toLocaleString()} 股`+(S.mode==='day'?'・資買→券賣沖銷／券賣→資買回補':'');
 }
 function setPctQty(pct){if($('pctRange'))$('pctRange').value=pct;applyPct()}
 $('pctRange').oninput=applyPct;
