@@ -83,10 +83,10 @@ function renderTrade(){
  $('tPrice').textContent=cur.close.toLocaleString();$('tPrice').className=chg>=0?"up":"down";
  const unit=S.mode==='futures'?'口':'股';
  if(S.mode==='day'){const mins=9*60+S.idx*5;$('tChg').textContent="當沖 "+String(Math.floor(mins/60)).padStart(2,'0')+":"+String(mins%60).padStart(2,'0')+" ("+(S.idx+1)+"/54)・"+(chg>=0?"+":"")+chg.toFixed(2)+"%"}
- else $('tChg').textContent="第 "+S.session.day+" 日 ("+S.session.day+"/120)・"+(chg>=0?"+":"")+chg.toFixed(2)+"%";
+ else $('tChg').textContent="第 "+S.session.day+" 日 ("+S.session.day+"/"+(S.mode==='futures'?60:120)+")・"+(chg>=0?"+":"")+chg.toFixed(2)+"%";
  $('tChg').className=chg>=0?"up":"down";
  const b=cross!=null&&bars[cross]?bars[cross]:cur;
- $('tOhlc').textContent=(S.mode==='day'?`第 ${b.i+1} 根`:`第 ${Math.max(0,b.i-44)} 日`)+` 開${b.open} 高${b.high} 低${b.low} 收${b.close}`;
+ $('tOhlc').textContent=(S.mode==='day'?`第 ${b.i+1} 根`:`第 ${Math.max(0,b.i-(ENG.modeCfg(S.mode).warm-1))} 日`)+` 開${b.open} 高${b.high} 低${b.low} 收${b.close}`;
  if(cur.event){$('tEvent').textContent="📰 "+cur.event;$('tEvent').classList.remove('hidden')}else $('tEvent').classList.add('hidden');
  $('aEquity').textContent=fmt(S.equity);$('aCash').textContent=fmt(S.mode==='futures'?S.equity:S.cash);
  $('aQty').textContent=S.qty?((S.mode==='futures'?(S.qty<0?'空單 ':'多單 '):(S.qty<0?'融券 ':''))+Math.abs(S.qty).toLocaleString()+" "+unit):"空手";
@@ -282,7 +282,7 @@ $('finishBtn').onclick=()=>{if(!S)return;stopPlay();
  cv.addEventListener('pointermove',e=>{if(!drag||!S)return;const r=cv.getBoundingClientRect();
   const shift=Math.round((drag.x-e.clientX)/r.width*view.count);
   view.end=Math.max(view.count,Math.min(S.bars.length,drag.end+shift));cross=idxAt(e.clientX);scheduleDraw();
-  const b=S.bars[cross];if(b)$('tOhlc').textContent=`第 ${Math.max(0,b.i-44)} 日 開${b.open} 高${b.high} 低${b.low} 收${b.close}`});
+  const b=S.bars[cross];if(b)$('tOhlc').textContent=`第 ${Math.max(0,b.i-(ENG.modeCfg(S.mode).warm-1))} 日 開${b.open} 高${b.high} 低${b.low} 收${b.close}`});
  addEventListener('pointerup',()=>drag=null);
  cv.addEventListener('wheel',e=>{e.preventDefault();view.count=Math.max(20,Math.min(165,view.count+(e.deltaY>0?10:-10)));scheduleDraw()},{passive:false});
  cv.addEventListener('touchmove',e=>{if(e.touches.length===2){e.preventDefault();

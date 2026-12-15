@@ -19,7 +19,7 @@ async function sessionView(env,s){
  const user=await env.DB.prepare("SELECT a.cash FROM user_assets a WHERE a.user_id=?").bind(s.user_id).first();
  const cur=bars[bars.length-1];
  const trades=(await env.DB.prepare("SELECT side,qty,price,amount,fee,tax,pnl,bar_idx,created_at FROM trades WHERE session_id=? ORDER BY created_at").bind(s.id).all()).results;
- return {session:{id:s.id,mode:s.mode,contract:fut?s.stock_id:null,idx:s.idx,day:Math.max(0,s.idx-cfg.warm+1),totalDays:s.mode==='day'?54:120,status:s.status,state:stateOf(s),startEquity:s.start_equity,remainingDays:Math.max(0,(s.mode==='day'?54:120)-Math.max(0,s.idx-cfg.warm+1))},result:s.result_json?JSON.parse(s.result_json):null,
+ return {session:{id:s.id,mode:s.mode,contract:fut?s.stock_id:null,idx:s.idx,day:Math.max(0,s.idx-cfg.warm+1),totalDays:s.mode==='day'?54:s.mode==='futures'?60:120,status:s.status,state:stateOf(s),startEquity:s.start_equity,remainingDays:Math.max(0,(s.mode==='day'?54:s.mode==='futures'?60:120)-Math.max(0,s.idx-cfg.warm+1))},result:s.result_json?JSON.parse(s.result_json):null,
   seed:s.seed,local:true,
   stock:{id:stock.id,name:stock.name,sector:stock.sector,emerging:!!stock.emerging,basePrice:stock.base_price},
   bars,price:cur.close,prevClose:cur.prevClose,event:cur.event,

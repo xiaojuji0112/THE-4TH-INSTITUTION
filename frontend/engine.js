@@ -3,7 +3,7 @@
 const EVENTS=[["法說會報喜，營收創高",.06],["外資大舉買超",.05],["投信連續加碼",.04],["新產品訂單爆發",.08],["財報優於預期",.07],["獲得大客戶長約",.06],["股利政策優於預期",.04],["產業景氣轉強",.05],["併購題材發酵",.07],["庫藏股實施",.05],["法人調升目標價",.04],["新廠投產順利",.05],["訂單能見度提升",.04],["市場資金回流",.03],["技術突破利多",.09],["財報不如預期",-.07],["外資大舉賣超",-.05],["投信調節持股",-.04],["訂單遞延",-.06],["毛利率下滑",-.06],["法人調降評等",-.05],["產業景氣轉弱",-.05],["大客戶砍單",-.08],["匯損衝擊獲利",-.04],["原物料成本上漲",-.04],["監管調查消息",-.07],["高層人事異動",-.03],["市場避險情緒升溫",-.04],["競爭對手降價搶單",-.05],["供應鏈中斷",-.09]];
 const WARM=45,TOTAL=165,FEE=0.001425,TAX=0.003;
 const FUTURES={TXF:{name:"台指期・大台",margin:6000000,point:1200,fee:60,base:23000},MTX:{name:"小型台指・小台",margin:1000000,point:200,fee:20,base:23000},TMF:{name:"微型台指・微台",margin:200000,point:40,fee:10,base:23000}};
-const modeCfg=m=>m==="day"?{warm:0,total:54,tax:0.0015}:m==="futures"?{warm:45,total:165,tax:0.00002}:{warm:45,total:165,tax:TAX};
+const modeCfg=m=>m==="day"?{warm:0,total:54,tax:0.0015}:m==="futures"?{warm:60,total:120,tax:0.00002}:{warm:45,total:165,tax:TAX};
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type,Authorization","Access-Control-Allow-Methods":"GET,POST,OPTIONS"};
 const J=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
 const err=(m,s=400)=>J({ok:false,error:m},s);
