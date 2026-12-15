@@ -72,7 +72,7 @@ $('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$(
 
 /* ---- swing trade ---- */
 let S=null,view={count:60,end:null},cross=null,pendingFinish=null,settleReturning=false,pendingClose=null,pendingBankrupt=false;
-const BANKRUPT_MOTTOS=['失敗並不可怕，可怕的是沒有學到經驗。','我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','跌倒不可怕，爬不起來才可怕。','本金可以重來，經驗不能白費。','市場永遠都在，機會永遠都有。','留得青山在，不怕沒柴燒。'];
+const BANKRUPT_MOTTOS=['失敗並不可怕，可怕的是沒有學到經驗。','我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','跌倒不可怕，爬不起來才可怕。','本金可以重來，經驗不能白費。','市場永遠都在，機會永遠都有。','留得青山在，不怕沒柴燒。','兩千元以下的台積電，是老天爺送給我的禮物。'];
 function queueBankrupt(){pendingBankrupt=true;try{localStorage.setItem('t4-bankrupt-pending','t4-map-intro-skip','1')}catch(e){}maybeShowBankrupt()}
 function maybeShowBankrupt(){if(!pendingBankrupt&&localStorage.getItem('t4-bankrupt-pending')!=='1')return;if($('homePage').classList.contains('hidden'))return;pendingBankrupt=false;try{localStorage.removeItem('t4-bankrupt-pending')}catch(e){}$('bankruptMotto').textContent='「'+BANKRUPT_MOTTOS[Math.floor(Math.random()*BANKRUPT_MOTTOS.length)]+'」';$('bankruptModal').classList.remove('hidden')}
 $('bankruptClose').onclick=()=>$('bankruptModal').classList.add('hidden');
@@ -464,7 +464,7 @@ function showSettle(r){if(!r)return;
   cell("最佳單筆",r.bestTrade==null?"-":(r.bestTrade>0?"+":"")+fmt(r.bestTrade),"up")+
   cell("最差單筆",r.worstTrade==null?"-":fmt(r.worstTrade),"down")+(r.reward?cell("法人幣獎勵","🪙 +"+r.reward.coins+" 幣","gold")+cell("經驗獎勵","⭐ +"+r.reward.xp+" 經驗","gold"):"");
 
- const mottos=['我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。'];
+ const mottos=['我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','兩千元以下的台積電，是老天爺送給我的禮物。'];
  $('stMotto').textContent='「'+mottos[Math.floor(Math.random()*mottos.length)]+'」';
  show('settlePage');sfx.settle(r.profit>=0);syncAll();
 }
