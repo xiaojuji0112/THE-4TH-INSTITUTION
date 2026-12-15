@@ -3,7 +3,12 @@
 const EVENTS=[["法說會報喜，營收創高",.06],["外資大舉買超",.05],["投信連續加碼",.04],["新產品訂單爆發",.08],["財報優於預期",.07],["獲得大客戶長約",.06],["股利政策優於預期",.04],["產業景氣轉強",.05],["併購題材發酵",.07],["庫藏股實施",.05],["法人調升目標價",.04],["新廠投產順利",.05],["訂單能見度提升",.04],["市場資金回流",.03],["技術突破利多",.09],["財報不如預期",-.07],["外資大舉賣超",-.05],["投信調節持股",-.04],["訂單遞延",-.06],["毛利率下滑",-.06],["法人調降評等",-.05],["產業景氣轉弱",-.05],["大客戶砍單",-.08],["匯損衝擊獲利",-.04],["原物料成本上漲",-.04],["監管調查消息",-.07],["高層人事異動",-.03],["市場避險情緒升溫",-.04],["競爭對手降價搶單",-.05],["供應鏈中斷",-.09]];
 const WARM=45,TOTAL=165,FEE=0.001425,TAX=0.003;
 const FUTURES={TXF:{name:"台指期・大台",margin:6000000,point:1200,fee:60,base:23000},MTX:{name:"小型台指・小台",margin:1000000,point:200,fee:20,base:23000},TMF:{name:"微型台指・微台",margin:200000,point:40,fee:10,base:23000}};
-const modeCfg=m=>m==="day"?{warm:0,total:54,tax:0.0015}:m==="futures"?{warm:60,total:120,tax:0.00002}:{warm:45,total:165,tax:TAX};
+const FX_RATE=33,LEVS=[1,2,5,10,50,100,200];
+const US_STOCKS=[["NVDA","輝達",185],["AMD","超微",215],["AVGO","博通",350],["MU","美光",240],["TSM","台積電ADR",300],["ASML","艾司摩爾",1050],["AMAT","應用材料",210],["LRCX","科林研發",155],["KLAC","科磊",1150],["MRVL","邁威爾",95],["INTC","英特爾",38],["QCOM","高通",175],["TXN","德州儀器",195],["ADI","亞德諾",245],["NXPI","恩智浦",225],["MCHP","微芯科技",68],["ON","安森美",52],["SWKS","思佳訊",72],["QRVO","威訊聯合",78],["MPWR","芯源系統",920],["ENTG","英特格",105],["TER","泰瑞達",155],["COHR","高意",165],["WOLF","沃孚半導體",18],["CRUS","凌雲半導體",118],["DIOD","達爾科技",42],["POWI","帕沃英蒂格盛",58],["AMKR","艾克爾",32],["FORM","福姆因子",48],["LSCC","萊迪思",62]].map(([id,name,base])=>({id,name,base,sector:"美股半導體"}));
+const CRYPTO_LIST=[["BTC","比特幣",97000],["ETH","以太幣",3400],["SOL","Solana",210],["DOGE","狗狗幣",0.32],["XRP","瑞波幣",2.4],["ADA","Cardano",0.95],["AVAX","Avalanche",38],["LINK","Chainlink",22],["DOT","Polkadot",7],["LTC","萊特幣",105],["NEAR","NEAR",5.2],["PEPE","Pepe",0.000018]].map(([id,name,base])=>({id,name,base,sector:"虛擬幣"}));
+const US_EVENTS=[["Fed 降息 1 碼，科技股大漲",.065],["Fed 降息 2 碼，市場狂歡",.10],["Fed 升息，估值遭壓縮",-.065],["Fed 鷹派談話，降息預期降溫",-.04],["FOMC 暗示暫停升息",.05],["CPI 低於預期，通膨降溫",.055],["CPI 高於預期，市場擔憂",-.055],["非農就業過熱，升息疑慮再起",-.035],["俄烏戰爭升級，油價飆漲避險升溫",-.08],["俄烏停火談判傳出進展",.065],["中東衝突擴大，市場恐慌",-.065],["台海軍演，半導體供應鏈承壓",-.10],["美中關稅戰升級",-.07],["AI 晶片出口管制加碼",-.09],["出口管制放寬豁免",.08],["NVIDIA 財報大超預期，半導體噴出",.12],["AI 資料中心資本支出上修",.08],["AI 泡沫疑慮，訂單砍單傳聞",-.08],["財報暴雷＋指引下修",-.16],["財報超預期＋上修指引",.16],["宣布股票分割",.065],["大型併購案宣布",.10],["銀行倒閉引發恐慌（SVB 事件）",-.095],["美債殖利率飆破 5%",-.055],["VIX 飆破 40，恐慌性殺盤",-.085],["迷因股軋空熱潮",.085],["HBM 缺貨，記憶體報價大漲",.08],["晶片庫存調整，需求疲弱",-.065],["先進封裝產能吃緊",.065]];
+const modeStock=(mode,id)=>{const list=mode==="us"?US_STOCKS:mode==="crypto"?CRYPTO_LIST:null;if(!list)return null;const x=list.find(v=>v.id===id)||list[0];return{id:x.id,name:x.name,sector:x.sector,base_price:x.base*FX_RATE,emerging:0}};
+const modeCfg=m=>m==="day"?{warm:0,total:54,tax:0.0015}:m==="futures"?{warm:60,total:120,tax:0.00002}:{warm:45,total:165,tax:TAX}; // swing/us/crypto 皆 45 暖身+120 日
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type,Authorization","Access-Control-Allow-Methods":"GET,POST,OPTIONS"};
 const J=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
 const err=(m,s=400)=>J({ok:false,error:m},s);
@@ -12,14 +17,14 @@ function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.im
 function tick(p){return p<10?.01:p<50?.05:p<100?.1:p<500?.5:p<1000?1:5}
 const roundTick=p=>{const t=tick(p);return Math.max(t,Math.round(p/t)*t)};
 function genBars(stock,seed,mode){
- const cfg=modeCfg(mode),isDay=mode==="day",isFut=mode==="futures";
- const r=rng(seed),lim=isFut?0.03:(stock.emerging?0.5:0.10);
- let price=(stock.base_price??stock.basePrice)*(isDay?1:(0.85+r()*0.3)),trend=(r()-0.48)*(isDay?0.001:0.004),vol=isDay?0.004+r()*0.008:isFut?0.008+r()*0.012:0.012+r()*0.02;const bars=[];
- const rt=isFut?(p=>Math.max(1,Math.round(p))):roundTick;
+ const cfg=modeCfg(mode),isDay=mode==="day",isFut=mode==="futures",isUS=mode==="us",isCrypto=mode==="crypto",noLim=isUS||isCrypto;
+ const r=rng(seed),lim=isFut?0.03:noLim?10:(stock.emerging?0.5:0.10); // 美股/虛擬幣無漲跌停
+ let price=(stock.base_price??stock.basePrice)*(isDay?1:(0.85+r()*0.3)),trend=(r()-0.48)*(isDay?0.001:0.004),vol=isDay?0.004+r()*0.008:isFut?0.008+r()*0.012:isUS?0.028:isCrypto?0.05:0.012+r()*0.02;const bars=[];
+ const rt=isFut?(p=>Math.max(1,Math.round(p))):noLim?(p=>Math.max(1e-8,Math.round(p*1e8)/1e8)):roundTick;
  for(let i=0;i<cfg.total;i++){
-  if(i>0&&i%20===0){trend=(r()-0.48)*(isDay?0.0012:0.005);vol=isDay?0.003+r()*0.009:isFut?0.007+r()*0.013:0.01+r()*0.025}
+  if(i>0&&i%20===0){trend=(r()-0.48)*(isDay?0.0012:0.005);vol=isDay?0.003+r()*0.009:isFut?0.007+r()*0.013:isUS?0.02+r()*0.016:isCrypto?0.035+r()*0.03:0.01+r()*0.025}
   const prev=price;let ev=null,shock=0;
-  if(i>=cfg.warm&&r()<(isDay?0.03:0.09)){const e=EVENTS[Math.floor(r()*30)];ev=e[0];shock=e[1]*(0.5+r())}
+  if(i>=cfg.warm&&r()<(isDay?0.03:0.09)){const pool=isUS?US_EVENTS:EVENTS;const e=pool[Math.floor(r()*pool.length)];ev=e[0];shock=e[1]*(0.5+r())}
   const gap=(r()-0.5)*vol*0.6;
   let open=rt(prev*(1+gap));
   open=Math.min(prev*(1+lim),Math.max(prev*(1-lim),open));
@@ -30,13 +35,13 @@ function genBars(stock,seed,mode){
   const hi=rt(Math.min(prev*(1+lim),Math.max(open,close)*(1+r()*vol*0.5)));
   const lo=rt(Math.max(prev*(1-lim),Math.min(open,close)*(1-r()*vol*0.5)));
   const volume=Math.round((200+r()*4800)*(1+Math.abs(ch)*18+(ev?1.5:0)));
-  bars.push({i,open:+open.toFixed(2),high:+hi.toFixed(2),low:+lo.toFixed(2),close:+close.toFixed(2),volume,event:ev,prevClose:+prev.toFixed(2)});
+  const dp=noLim?8:2;bars.push({i,open:+open.toFixed(dp),high:+hi.toFixed(dp),low:+lo.toFixed(dp),close:+close.toFixed(dp),volume,event:ev,prevClose:+prev.toFixed(dp)});
   price=close;
  }
  return bars;
 }
 const MARGIN_RATIO=0.6,SHORT_MARGIN=0.9,MARGIN_RATE=0.065/365,BORROW_RATE=0.0003;
-function normSt(st){return{cash:st.cash,qty:st.qty||0,avgCost:st.avgCost||0,loan:st.loan||0,shortCollateral:st.shortCollateral||0,shortProceeds:st.shortProceeds||0}}
+function normSt(st){return{cash:st.cash,qty:st.qty||0,avgCost:st.avgCost||0,loan:st.loan||0,shortCollateral:st.shortCollateral||0,shortProceeds:st.shortProceeds||0,posLev:st.posLev||1}}
 function equityOf(st,price,mode,contract){st=normSt(st);
  if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF;return Math.round(st.cash+(st.qty?Math.round((price-st.avgCost)*st.qty*c.point):0))}
  return Math.round(st.cash+(st.qty>0?st.qty*price-st.loan:0)+(st.qty<0?st.shortCollateral+st.shortProceeds+st.qty*price:0))}
@@ -69,12 +74,15 @@ function applyFuturesTrade(st0,side,qty,price,contract){
  }
  return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:false}};
 }
-function applyTrade(st0,side,qty,price,margin,mode,contract){
+function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
  if(mode==="futures")return applyFuturesTrade(st0,side,qty,price,contract);
  if(!["buy","sell","short","cover"].includes(side))throw new Error("交易方向錯誤");
  if(!Number.isSafeInteger(qty)||qty<=0||qty>1e9)throw new Error("股數異常，已拒絕");
  if(!(price>0))throw new Error("價格異常");
  const st=normSt(st0),amount=Math.round(price*qty),fee=Math.max(20,Math.round(amount*FEE));
+ if(mode==="us"&&(side==="short"||side==="cover"||margin))throw new Error("美股專區單純買進賣出，無融資融券");
+ const cLev=mode==="crypto"?(LEVS.includes(Number(lev))?Number(lev):1):1;
+ if(mode==="crypto"&&st.qty!==0&&(side==="buy"||side==="short")&&cLev!==(st.posLev||1))throw new Error("持倉中不能調整槓桿，先平倉再改");
  let pnl=0,tax=0;
  if(mode==="day"){ // 當沖信用沖銷：資買須券賣沖銷、券賣須資買回補，不可混倉
   if(side==="buy"&&st.qty>0&&((st.loan>0)!==!!margin))throw new Error(st.loan>0?"融資持股不可混現股買進":"現股持股不可混融資買進");
@@ -84,34 +92,42 @@ function applyTrade(st0,side,qty,price,margin,mode,contract){
  }
  if(side==="buy"){
   if(st.qty<0)throw new Error("有融券空單，請先回補");
-  const loanAdd=margin?Math.round(amount*MARGIN_RATIO):0,self=amount-loanAdd+fee;
-  if(self>st.cash)throw new Error(margin?"自備款不足（需四成）":"可用資金不足");
-  st.avgCost=(st.avgCost*st.qty+amount+fee)/(st.qty+qty);st.qty+=qty;st.cash-=self;st.loan+=loanAdd;
+  const loanAdd=mode==="crypto"?(cLev>1?amount-Math.round(amount/cLev):0):margin?Math.round(amount*MARGIN_RATIO):0,self=amount-loanAdd+fee;
+  if(self>st.cash)throw new Error(mode==="crypto"&&cLev>1?"保證金不足（需 1/"+cLev+"）":margin?"自備款不足（需四成）":"可用資金不足");
+  st.avgCost=(st.avgCost*st.qty+amount+fee)/(st.qty+qty);st.qty+=qty;st.cash-=self;st.loan+=loanAdd;if(mode==="crypto")st.posLev=cLev;
  }else if(side==="sell"){
   if(qty>st.qty)throw new Error("賣出股數超過持有數量");
   tax=Math.round(amount*modeCfg(mode).tax);pnl=amount-fee-tax-Math.round(st.avgCost*qty);
   const repay=st.loan?Math.round(st.loan*qty/st.qty):0;
-  st.cash+=amount-fee-tax-repay;st.loan-=repay;st.qty-=qty;if(!st.qty){st.avgCost=0;st.loan=0}
+  st.cash+=amount-fee-tax-repay;st.loan-=repay;st.qty-=qty;if(!st.qty){st.avgCost=0;st.loan=0;st.posLev=1}
  }else if(side==="short"){
   if(st.qty>0)throw new Error("有持股，請先賣出再融券賣出");
   tax=Math.round(amount*modeCfg(mode).tax);
-  const coll=Math.round(amount*SHORT_MARGIN);
-  if(coll+fee+tax>st.cash)throw new Error("融券保證金不足（需九成）");
+  const coll=mode==="crypto"&&cLev>1?Math.round(amount/cLev):Math.round(amount*SHORT_MARGIN);
+  if(coll+fee+tax>st.cash)throw new Error(mode==="crypto"&&cLev>1?"保證金不足（需 1/"+cLev+"）":"融券保證金不足（需九成）");
   const held=-st.qty;
   st.avgCost=(st.avgCost*held+amount)/(held+qty);st.qty-=qty;
-  st.cash-=coll+fee+tax;st.shortCollateral+=coll;st.shortProceeds+=amount;
+  st.cash-=coll+fee+tax;st.shortCollateral+=coll;st.shortProceeds+=amount;if(mode==="crypto")st.posLev=cLev;
  }else{ // cover 融券回補
   const held=-st.qty;if(held<=0||qty>held)throw new Error("回補股數超過融券數量");
   pnl=Math.round(st.avgCost*qty)-amount-fee;
   const relC=Math.round(st.shortCollateral*qty/held),relP=Math.round(st.shortProceeds*qty/held);
   st.cash+=relC+relP-amount-fee;st.shortCollateral-=relC;st.shortProceeds-=relP;st.qty+=qty;
-  if(!st.qty){st.avgCost=0;st.shortCollateral=0;st.shortProceeds=0}
+  if(!st.qty){st.avgCost=0;st.shortCollateral=0;st.shortProceeds=0;st.posLev=1}
  }
- return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:!!margin}};
+ return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:!!margin,lev:mode==="crypto"?(st.posLev||cLev):undefined}};
 }
+const liqPrice=st=>{st=normSt(st);if(!st.qty||!(st.posLev>1)||!st.avgCost)return null;return st.qty>0?st.avgCost*(1-1/st.posLev):st.avgCost*(1+1/st.posLev)};
 // 維持率<120% 爆倉強制平倉；損失以該單自備款為上限（不足額不扣其他現金）
 function checkLiquidation(st0,price,mode,contract){
- const st=normSt(st0),m=maintenanceOf(st,price,mode,contract);
+ const st=normSt(st0);
+ if(mode==="crypto"&&st.qty&&st.posLev>1){const liq=liqPrice(st); // 槓桿部位只看強平價，不套融資維持率120%
+  if(liq!=null&&((st.qty>0&&price<=liq)||(st.qty<0&&price>=liq))){
+   const side=st.qty>0?"sell":"cover",r=applyTrade(st,side,Math.abs(st.qty),price,false,mode,contract,st.posLev);
+   r.cash=Math.max(0,Math.min(r.cash,st.cash)); // 爆倉只賠自備款
+   return{...r,liquidated:{...r.filled,forced:true},maintenance:null,liqPrice:liq}}
+  return{...st,liquidated:null,maintenance:null,liqPrice:liq}}
+ const m=maintenanceOf(st,price,mode,contract);
  const line=mode==="futures"?25:120;
  if(m==null||m>=line||!st.qty)return{...st,liquidated:null,maintenance:m};
  const qty=Math.abs(st.qty),side=st.qty>0?"sell":"cover";
@@ -129,10 +145,10 @@ function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract){
  let st={cash:startEquity,qty:0,avgCost:0,loan:0,shortCollateral:0,shortProceeds:0};
  const filled=[];let ti=0;
  for(let idx=Math.max(0,warm-1);idx<=finalIdx;idx++){
-  if(mode!=="day"&&mode!=="futures"&&idx>warm-1)st=accrueDay(st,bars[idx].close);
+  if((mode==="swing"||mode==="crypto")&&idx>warm-1)st=accrueDay(st,bars[idx].close);
   while(ti<trades.length&&trades[ti]&&trades[ti].bar_idx===idx){
    const t=trades[ti++];
-   const r=applyTrade(st,t.side,Number(t.qty),bars[idx].close,!!t.margin,mode,contract);
+   const r=applyTrade(st,t.side,Number(t.qty),bars[idx].close,!!t.margin,mode,contract,t.lev);
    st=normSt(r);filled.push({...r.filled,bar_idx:idx});
   }
   const lq=checkLiquidation(st,bars[idx].close,mode,contract);
@@ -142,10 +158,10 @@ function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract){
  let forced=null;
  if(st.qty!==0){
   const side=st.qty>0?"sell":"cover";
-  const r=applyTrade(st,side,Math.abs(st.qty),bars[finalIdx].close,mode==="day"&&(side==="cover"||st.loan>0),mode,contract);
+  const r=applyTrade(st,side,Math.abs(st.qty),bars[finalIdx].close,mode==="day"&&(side==="cover"||st.loan>0),mode,contract,st.posLev);
   st=normSt(r);forced={...r.filled,bar_idx:finalIdx};filled.push(forced);
  }
  return {finalCash:Math.max(0,st.cash),filled,forced};
 }
-const T4Engine={EVENTS,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,applyTrade,applyFuturesTrade,replaySession,equityOf,maintenanceOf,accrueDay,checkLiquidation,normSt};
+const T4Engine={EVENTS,US_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,applyTrade,applyFuturesTrade,replaySession,equityOf,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt};
 if(typeof module!=="undefined"&&module.exports)module.exports=T4Engine;

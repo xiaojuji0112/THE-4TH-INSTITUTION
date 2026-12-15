@@ -388,3 +388,15 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #futModal .fut-choice .fut-can{color:#8fa0c2;font-size:12.5px}
 /* v103 未實現含獲利比例字級 */
 #tradePage #aPnl{font-size:clamp(11px,3.4vw,15px)}
+
+/* v116 美股/虛擬幣選標的與槓桿按鈕 */
+#pickModal .futsub{color:#aebbd6;font-size:13px;margin:0 0 14px;line-height:1.5}
+#pickModal .picklist{max-height:62dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#pickModal .fut-choice{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;padding:12px 16px;margin:0 0 10px;border-radius:14px;border:1px solid rgba(245,197,66,.35);background:rgba(255,255,255,.05);color:#eef2ff;cursor:pointer;text-align:left}
+#pickModal .fut-choice:last-child{margin-bottom:0}
+#pickModal .fut-choice:active{background:rgba(245,197,66,.14);border-color:#f5c542}
+#pickModal .fut-choice strong{font-size:17px;color:#f5c542}
+#pickModal .fut-choice span{font-size:13px;color:#c6d2ea}
+#tradePage .levbtn{flex:none;width:auto;padding:5px 14px;font-size:14px;font-weight:800;border-radius:999px;border:1px solid rgba(245,197,66,.5);background:#0d1528;color:#f5c542;cursor:pointer}
+#tradePage .levbtn.on{background:#f5c542;color:#111}
+#tradePage .seg.hidden{display:none}

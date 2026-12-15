@@ -12,7 +12,7 @@ async function issueToken(env,userId){
 }
 async function sessionView(env,s){
  const fut=FUTURES[s.stock_id];
- const stock=fut?{id:s.stock_id,name:fut.name,sector:"期貨",base_price:fut.base,emerging:0}:await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
+ const stock=modeStockOf(s)||await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
  const cfg=modeCfg(s.mode);
  const bars=genBars(stock,s.seed,s.mode).slice(0,s.idx+1);
  const pos=await env.DB.prepare("SELECT * FROM positions WHERE session_id=?").bind(s.id).first();
@@ -59,6 +59,7 @@ async function ensureSessCols(env){
  sessColsReady=true;
 }
 const stateOf=s=>s.state||(s.status==="finished"?"SETTLED":"PLAYING");
+const modeStockOf=s=>FUTURES[s.stock_id]?{id:s.stock_id,name:FUTURES[s.stock_id].name,sector:"期貨",base_price:FUTURES[s.stock_id].base,emerging:0}:modeStock(s.mode,s.stock_id); // 美股/虛擬幣清單在共用引擎，base_price 已換台幣（匯率33）
 async function buildResult(env,s,finalCash){
  const trades=(await env.DB.prepare("SELECT side,pnl FROM trades WHERE session_id=?").bind(s.id).all()).results;
  const sells=trades.filter(t=>t.side==="sell"||t.side==="cover");
@@ -66,7 +67,7 @@ async function buildResult(env,s,finalCash){
  const pnls=sells.map(t=>t.pnl);
  const rankRow=await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>?").bind(finalCash).first();
  const u=await env.DB.prepare("SELECT name FROM users WHERE id=?").bind(s.user_id).first();
- return {sessionId:s.id,playerName:u?u.name:"",stockId:s.stock_id,mode:s.mode,stockName:FUTURES[s.stock_id]?FUTURES[s.stock_id].name:null,
+ return {sessionId:s.id,playerName:u?u.name:"",stockId:s.stock_id,mode:s.mode,stockName:(modeStockOf(s)||{}).name||null,
   initialCash:s.start_equity,finalCash,profit:finalCash-s.start_equity,
   returnRate:s.start_equity?(finalCash-s.start_equity)/s.start_equity:0,
   tradeCount:trades.length,sellCount:sells.length,wins,losses,
@@ -116,7 +117,7 @@ async function achStats(env,user){
  const barsCache={};
  for(const [sid,ts] of Object.entries(bySession)){
   const s=sessMap[sid];if(!s)continue;
-  const stock=FUTURES[s.stock_id]?{id:s.stock_id,name:FUTURES[s.stock_id].name,base_price:FUTURES[s.stock_id].base,emerging:0}:await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
+  const stock=modeStockOf(s)||await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
   const bars=stock?genBars(stock,s.seed,s.mode):[];barsCache[sid]=bars;
   const lots=[];
   for(const t of ts){
@@ -321,10 +322,12 @@ export default{async fetch(req,env){
   const user=await auth(env,req);if(!user)return err("未登入",401);
   if(p==="/me"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
+   const recUs=await env.DB.prepare("SELECT best_return FROM player_records WHERE user_id=? AND mode='us'").bind(user.id).first();
+   const recCrypto=await env.DB.prepare("SELECT best_return FROM player_records WHERE user_id=? AND mode='crypto'").bind(user.id).first();
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
    const todayRows=(await env.DB.prepare("SELECT result_json FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL AND date(COALESCE(settled_at,finished_at,created_at),'+8 hours')=date('now','+8 hours')").bind(user.id).all()).results;
    let todayPnl=0;for(const r of todayRows){try{const j=JSON.parse(r.result_json);if(typeof j.profit==="number")todayPnl+=j.profit}catch(e){}}
-   return J({ok:true,peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
+   return J({ok:true,peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
   if(p==="/records"&&req.method==="GET"){
@@ -349,7 +352,7 @@ export default{async fetch(req,env){
     rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,u.custom_title,u.avatar_frame,u.card_bg,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,a.cash value FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
    }else{
     const col=COLS[type];
-    const rmode=type==="day"?"day":type==="futures"?"futures":"swing";
+    const rmode=type==="day"?"day":type==="futures"?"futures":type==="us"?"us":"swing";
     rows=(await env.DB.prepare(`SELECT u.id,u.name,u.avatar,u.title_ach,u.custom_title,u.avatar_frame,u.card_bg,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,${col} value FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='${rmode}' WHERE ${col} IS NOT NULL ORDER BY ${col} DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100`).all()).results;
    }
    const total=(await env.DB.prepare("SELECT COUNT(*) c FROM users").first()).c;
@@ -427,7 +430,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:0,type:"frame"},diamond:{name:"
    return J({ok:true,seedId:row.id,seed:row.seed,cash:user.cash,ageSec:row.age_sec||0,expiresIn:1800});
   }
   if(p==="/session/start"&&req.method==="POST"){
-   const mode=["swing","day","futures"].includes(body.mode)?body.mode:"swing";
+   const mode=["swing","day","futures","us","crypto"].includes(body.mode)?body.mode:"swing";
    let seedRow=null;
    if(mode==="futures"&&body.seedId){
     seedRow=await env.DB.prepare("SELECT *,created_at<=datetime('now','-30 minutes') expired FROM seed_pool WHERE id=? AND user_id=? AND mode='futures'").bind(String(body.seedId),user.id).first();
@@ -440,6 +443,9 @@ const FRAMES={gold:{name:"黃金頭像框",price:0,type:"frame"},diamond:{name:"
    if(cur)return J({ok:true,...await sessionView(env,cur),resumed:true});
    let stock;
    if(mode==="futures"){const c=FUTURES[body.contract]||FUTURES.TMF;stock={id:body.contract&&FUTURES[body.contract]?body.contract:"TMF",name:c.name,base_price:c.base}}
+   else if(mode==="us"||mode==="crypto"){const list=mode==="us"?US_STOCKS:CRYPTO_LIST;
+    if(body.stockId&&!list.some(x=>x.id===String(body.stockId)))return err("找不到股票",404);
+    stock=modeStock(mode,body.stockId?String(body.stockId):list[Math.floor(Math.random()*list.length)].id)}
    else if(body.stockId)stock=await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(String(body.stockId)).first();
    else stock=await env.DB.prepare("SELECT * FROM stocks ORDER BY RANDOM() LIMIT 1").first();
    if(!stock)return err("找不到股票",404);
@@ -502,9 +508,9 @@ const FRAMES={gold:{name:"黃金頭像框",price:0,type:"frame"},diamond:{name:"
       const result=s.result_json?JSON.parse(s.result_json):null;
       return J({ok:true,duplicate:true,result})}
     if(stateOf(s)!=="PLAYING")return err("場次狀態不可結算");
-    const stock=await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
+    const stock=modeStockOf(s)||await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
     let rep;
-    try{rep=replaySession(stock&&stock.id?stock:{base_price:FUTURES[s.stock_id].base},s.seed,s.start_equity,body.trades,Number(body.finalIdx),s.mode,s.stock_id)}
+    try{rep=replaySession(stock,s.seed,s.start_equity,body.trades,Number(body.finalIdx),s.mode,s.stock_id)}
     catch(e){return err("結算驗證未通過："+e.message,422)}
     if(body.claimedFinalCash!=null&&Number(body.claimedFinalCash)!==rep.finalCash)
       return err("結算驗證未通過：最終資產與後端重算不符",422);
@@ -528,6 +534,8 @@ const FRAMES={gold:{name:"黃金頭像框",price:0,type:"frame"},diamond:{name:"
     const profit=rep.finalCash-s.start_equity;
     if(s.mode==="day")stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,plays,wins,winrate_day) VALUES(?,'day',?,1,?,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),plays=plays+1,wins=wins+excluded.wins,winrate_day=(wins+excluded.wins)*1.0/(plays+1)").bind(user.id,ret,ret>0?1:0,ret>0?1:0));
     else if(s.mode==="futures")stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_futures_profit,plays,wins) VALUES(?,'futures',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_futures_profit=MAX(COALESCE(best_futures_profit,-9223372036854775808),excluded.best_futures_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,profit,ret>0?1:0));
+    else if(s.mode==="us")stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_us_profit,plays,wins) VALUES(?,'us',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_us_profit=MAX(COALESCE(best_us_profit,-9223372036854775808),excluded.best_us_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,profit,ret>0?1:0));
+    else if(s.mode==="crypto")stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,plays,wins) VALUES(?,'crypto',?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,ret>0?1:0));
     else stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_swing_profit,plays,wins) VALUES(?,'swing',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_swing_profit=MAX(COALESCE(best_swing_profit,-9223372036854775808),excluded.best_swing_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,profit,ret>0?1:0));
     await env.DB.batch(stmts);
     s.idx=Number(body.finalIdx);s.status="finished";s.state="SETTLED";
