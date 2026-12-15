@@ -14,7 +14,7 @@ async function api(path,body){
  if(!d.ok)throw new Error(d.error||"連線失敗");
  return d;
 }
-const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇":c>=5e8?"王牌":c>=1e8?"精英":c>=3e7?"資深":c>=1e7?"熟練":c>=5e6?"進階":c>=2e6?"新手":"菜鳥交易員";
+const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇交易員":c>=5e8?"王牌交易員":c>=1e8?"精英交易員":c>=3e7?"資深交易員":c>=1e7?"熟練交易員":c>=5e6?"進階交易員":c>=2e6?"新手交易員":"菜鳥交易員";
 async function refreshHome(){
  try{const c=JSON.parse(localStorage.getItem('t4-home-cache')||'null');if(c){$('homeName').textContent=c.name+'・'+tierOf(c.cash);$('homeCash').textContent=fmt(c.cash);$('homeCash2').textContent=fmt(c.cash)}}catch(e){}
  try{const me=await api("/me");localStorage.setItem('t4-home-cache',JSON.stringify({name:me.name,cash:me.cash}));startHeartbeat();
@@ -171,7 +171,18 @@ function beatPresence(){return api("/presence",{visitorId:visitorId()}).then(d=>
 function startHeartbeat(){beatPresence();if(hbTimer)return;hbTimer=setInterval(()=>{if(!document.hidden){beatPresence();loadMarketStatus()}},180000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)beatPresence()});
 startHeartbeat();
-if(localStorage.getItem('t4-token')){refreshHome().then(restoreSession)}
+async function autoRestoreLogin(){
+ if(!localStorage.getItem('t4-token'))return;
+ show('homePage'); // 先進主頁，不閃登入頁
+ try{await api('/me')}catch(e){
+  const code=localStorage.getItem('t4-backup');
+  if(code){try{const d=await api('/auth/login',{code});localStorage.setItem('t4-token',d.token);localStorage.setItem('t4-name',d.name)}
+   catch(e2){localStorage.removeItem('t4-token');show('loginPage');return}}
+  else{localStorage.removeItem('t4-token');show('loginPage');return}
+ }
+ refreshHome();restoreSession();
+}
+autoRestoreLogin();
 
 // 頭像（本機保存，後端尚無 avatar 欄位）
 const AVATARS=['👤','🧑','👨','👩','🧔','👱‍♀️','👱','🧑‍💼','👨‍💼','👩‍💼','🕵️','🦸','🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🦉','🐺','🦄'];
@@ -209,25 +220,29 @@ function switchHomeView(view){
  if(view==='home')refreshHome();
 }
 document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHomeView(b.dataset.view));
+const BV_META={cash:{col:'總資產',empty:'尚無紀錄'},swing:{col:'最佳單場獲利',empty:'還沒有人完成波段結算<br>去打一場，搶下第一名！'},day:{col:'當沖勝率',empty:'當沖場尚未開放<br>尚無紀錄'},futures:{col:'最佳單場獲利',empty:'期貨場尚未開放<br>尚無紀錄'},us:{col:'最佳單場獲利',empty:'美股場尚未開放<br>尚無紀錄'},land:{col:'持有地點',empty:'地產尚未開放<br>尚無紀錄'}};
 async function loadBoard(){
- $('bvTabCash').classList.toggle('on',bvType==='cash');$('bvTabSwing').classList.toggle('on',bvType==='swing');
- $('bvColVal').textContent=bvType==='cash'?'總資產':'波段最佳';
- const ck='t4-board3-'+bvType,cached=localStorage.getItem(ck);
+ document.querySelectorAll('#bvTabs button').forEach(b=>b.classList.toggle('on',b.dataset.bv===bvType));
+ $('bvColVal').textContent=BV_META[bvType].col;
+ const ck='t4-board4-'+bvType,cached=localStorage.getItem(ck);
  if(cached)$('bvList').innerHTML=cached;else $('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/leaderboard?type='+bvType);
   $('bvMeta').textContent='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
-  if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">還沒有人完成波段結算<br>去打一場，搶下第一名！</div>';return}
+  if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';try{localStorage.setItem(ck,$('bvList').innerHTML)}catch(e){}return}
   $('bvList').innerHTML=d.rows.map(r=>{
-   const val=bvType==='cash'?fmt(r.cash):(r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%');
-   const sub=bvType==='cash'?'':('資產 '+fmt(r.cash)+'・'+r.wins+' 勝 / '+r.plays+' 場');
+   let val;
+   if(bvType==='cash')val=fmt(r.cash);
+   else if(bvType==='day')val=r.value==null?'-':(r.value*100).toFixed(1)+'%';
+   else if(bvType==='land')val=r.value==null?'-':r.value+' 處';
+   else val=r.value==null?'-':((r.value>=0?'+':'-')+fmt(Math.abs(r.value)));
+   const sub=bvType==='cash'?'':('資產 '+fmt(r.cash));
    const av=r.avatar&&r.avatar.startsWith('data:')?'<img alt="" src="'+r.avatar+'">':esc(r.avatar||'👤');
-   return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av">'+av+'</div><div class="bv-name">'+esc(r.name)+(r.me?'（你）':'')+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span><small>'+sub+'</small></div><div class="bv-val">'+val+'</div></div>';
+   return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av">'+av+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
   }).join('');
   try{localStorage.setItem(ck,$('bvList').innerHTML)}catch(e){}
  }catch(e){if(!cached)$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
-$('bvTabCash').onclick=()=>{bvType='cash';loadBoard()};
-$('bvTabSwing').onclick=()=>{bvType='swing';loadBoard()};
+document.querySelectorAll('#bvTabs button').forEach(b=>b.onclick=()=>{bvType=b.dataset.bv;loadBoard()});
 async function loadAch(){
  const cachedA=localStorage.getItem('t4-ach-html');
  if(cachedA)$('avList').innerHTML=cachedA;else $('avList').innerHTML='<div class="bv-empty">載入中…</div>';

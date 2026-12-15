@@ -62,6 +62,14 @@ async function ensureSessCols(env){
  await env.DB.prepare("UPDATE market_sessions SET state=CASE WHEN status='finished' THEN 'SETTLED' ELSE 'PLAYING' END WHERE state IS NULL").run();
  const ucols=(await env.DB.prepare("PRAGMA table_info(users)").all()).results.map(c=>c.name);
  if(!ucols.includes("avatar"))await env.DB.prepare("ALTER TABLE users ADD COLUMN avatar TEXT").run();
+ const rcols=(await env.DB.prepare("PRAGMA table_info(player_records)").all()).results.map(c=>c.name);
+ for(const [n,t] of [["best_swing_profit","INTEGER"],["best_futures_profit","INTEGER"],["best_us_profit","INTEGER"],["winrate_day","REAL"],["land_count","INTEGER"]])
+  if(!rcols.includes(n))await env.DB.prepare(`ALTER TABLE player_records ADD COLUMN ${n} ${t}`).run();
+ // 回填波段最佳單場獲利金額（真值：已結算場次 result_json.profit 最大值）
+ const settled=(await env.DB.prepare("SELECT user_id,result_json FROM market_sessions WHERE result_json IS NOT NULL").all()).results;
+ const bestP={};for(const s of settled){try{const r=JSON.parse(s.result_json);if(typeof r.profit==="number")bestP[s.user_id]=Math.max(bestP[s.user_id]??-Infinity,r.profit)}catch(e){}}
+ for(const [uid,p] of Object.entries(bestP))
+  await env.DB.prepare("INSERT INTO player_records(user_id,mode,best_swing_profit) VALUES(?,'swing',?) ON CONFLICT(user_id,mode) DO UPDATE SET best_swing_profit=MAX(COALESCE(best_swing_profit,-9223372036854775808),excluded.best_swing_profit)").bind(uid,Math.round(p)).run();
  sessColsReady=true;
 }
 const stateOf=s=>s.state||(s.status==="finished"?"SETTLED":"PLAYING");
@@ -174,20 +182,22 @@ export default{async fetch(req,env){
    return J({ok:true});
   }
   if(p==="/leaderboard"&&req.method==="GET"){
-   const type=url.searchParams.get("type")==="swing"?"swing":"cash";
+   const COLS={swing:"r.best_swing_profit",day:"r.winrate_day",futures:"r.best_futures_profit",us:"r.best_us_profit",land:"r.land_count"};
+   const type=["cash","swing","day","futures","us","land"].includes(url.searchParams.get("type"))?url.searchParams.get("type"):"cash";
    let rows;
-   if(type==="swing"){
-    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,a.cash,r.best_return best,r.plays,r.wins FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='swing' WHERE r.plays>0 AND r.best_return IS NOT NULL ORDER BY r.best_return DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
+   if(type==="cash"){
+    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,a.cash value FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
    }else{
-    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
+    const col=COLS[type];
+    rows=(await env.DB.prepare(`SELECT u.id,u.name,u.avatar,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,${col} value FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='swing' WHERE ${col} IS NOT NULL ORDER BY ${col} DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100`).all()).results;
    }
    const total=(await env.DB.prepare("SELECT COUNT(*) c FROM users").first()).c;
    const meRow=rows.findIndex(r=>r.id===user.id);
    let myRank=meRow>=0?meRow+1:null;
    if(myRank==null&&type==="cash")myRank=(await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>?").bind(user.cash).first()).c+1;
-   const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇":c>=5e8?"王牌":c>=1e8?"精英":c>=3e7?"資深":c>=1e7?"熟練":c>=5e6?"進階":c>=2e6?"新手":"菜鳥交易員";
+   const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇交易員":c>=5e8?"王牌交易員":c>=1e8?"精英交易員":c>=3e7?"資深交易員":c>=1e7?"熟練交易員":c>=5e6?"進階交易員":c>=2e6?"新手交易員":"菜鳥交易員";
    const titleOf=r=>r.best>=1?"第四法人之神":r.best>=0.5?"傳奇操盤手":r.best>=0.3?"主升段狙擊手":r.best>=0.1?"波段獵手":r.wins>=10?"常勝法人":r.plays>=25?"市場倖存者":r.plays>=10?"股海老司機":r.cash>=1e8?"億級法人":r.cash>=1e7?"千萬法人":"韭菜之星";
-   return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,title:titleOf(r),tier:tierOf(r.cash),cash:r.cash,best:r.best,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
+   return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,title:titleOf(r),tier:tierOf(r.cash),cash:r.cash,best:r.best,value:r.value,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
   }
   if(p==="/achievements"&&req.method==="GET"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
@@ -307,7 +317,7 @@ export default{async fetch(req,env){
    const ret=s.start_equity>0?(newCash-s.start_equity)/s.start_equity:0;
    stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,updated_at=datetime('now') WHERE user_id=?").bind(newCash,user.id));
    stmts.push(env.DB.prepare("UPDATE market_sessions SET status='finished',state='SETTLED',finished_at=datetime('now'),settled_at=datetime('now') WHERE id=?").bind(s.id));
-   stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,plays,wins) VALUES(?,'swing',?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,ret>0?1:0));
+   stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_swing_profit,plays,wins) VALUES(?,'swing',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_swing_profit=MAX(COALESCE(best_swing_profit,-9223372036854775808),excluded.best_swing_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,newCash-s.start_equity,ret>0?1:0));
    await env.DB.batch(stmts);
    s.status="finished";s.state="SETTLED";
    const result=await buildResult(env,s,newCash);

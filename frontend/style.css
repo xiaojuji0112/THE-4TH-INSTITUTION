@@ -236,3 +236,10 @@ footer{font-size:11px}
 #homePage .bv-tier,#homePage .bv-title{font-size:10px;padding:0 5px;margin-left:4px}
 #homePage .bv-val{font-size:14px}
 #homePage .bv-name small{font-size:10px}
+
+#homePage .bv-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#homePage .bv-tabs button{padding:7px 2px;font-size:13px;white-space:nowrap}
+#homePage .bv-name{white-space:normal;overflow:visible;text-overflow:clip}
+#homePage .bv-nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#homePage .bv-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+#homePage .bv-tier,#homePage .bv-title{margin-left:0}
