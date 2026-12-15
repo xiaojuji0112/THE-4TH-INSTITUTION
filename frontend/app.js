@@ -162,8 +162,8 @@ function showSettle(r){if(!r)return;
   cell("交易次數",r.tradeCount+" 次")+cell("勝率",r.winRate==null?"-":(r.winRate*100).toFixed(0)+"%")+
   cell("獲利次數",r.wins+" 次","up")+cell("虧損次數",r.losses+" 次","down")+
   cell("最佳單筆",r.bestTrade==null?"-":(r.bestTrade>0?"+":"")+fmt(r.bestTrade),"up")+
-  cell("最差單筆",r.worstTrade==null?"-":fmt(r.worstTrade),"down")+
-  cell("股票",r.stockName+" "+r.stockId);
+  cell("最差單筆",r.worstTrade==null?"-":fmt(r.worstTrade),"down");
+
  const mottos=['我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。'];
  $('stMotto').textContent='「'+mottos[Math.floor(Math.random()*mottos.length)]+'」';
  show('settlePage');sfx.settle(r.profit>=0);syncAll();
