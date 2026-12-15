@@ -68,11 +68,12 @@ function drawRoads(g){
 }
 function drawRoadNames(g){
  if(cam.scale<.22)return;
- g.fillStyle='rgba(220,232,255,.72)';g.font='700 25px "Microsoft JhengHei",sans-serif';g.textAlign='center';
- W.hRoads.forEach((y,i)=>{for(let x=180;x<W.w;x+=620)g.fillText(W.hNames[i],x,y+34)});
- g.save();
- W.vRoads.forEach((x,i)=>{for(let y=150;y<W.h;y+=560){g.save();g.translate(x-30,y);g.rotate(-Math.PI/2);g.fillText(W.vNames[i],0,0);g.restore()}});
- g.restore();
+ g.fillStyle='rgba(220,232,255,.72)';g.font='700 24px "Microsoft JhengHei",sans-serif';g.textAlign='center';g.textBaseline='middle';
+ // 路名放在每段馬路（兩端路口/邊界之間）的正中間，不壓路口與地塊
+ const xs=[0,...W.vRoads,W.w],ys=[0,...W.hRoads,W.h];
+ W.hRoads.forEach((y,i)=>{for(let s=0;s<xs.length-1;s++)g.fillText(W.hNames[i],(xs[s]+xs[s+1])/2,y)});
+ W.vRoads.forEach((x,i)=>{for(let s=0;s<ys.length-1;s++){g.save();g.translate(x,(ys[s]+ys[s+1])/2);g.rotate(-Math.PI/2);g.fillText(W.vNames[i],0,0);g.restore()}});
+ g.textBaseline='alphabetic';
 }
 function seeded(p,n){let a=(p.seed+n*1013904223)>>>0;a=Math.imul(a^a>>>15,2246822519);return((a^a>>>13)>>>0)/4294967296}
 function drawPlot(g,p){
@@ -104,18 +105,23 @@ function drawEmpty(g,p){
  g.fillText('空地',p.x+p.w/2,p.y+p.h/2+6)}
 }
 function spriteFor(p){return p.buildingType&&p.level>0?spriteImgs[p.buildingType+p.level]:null}
-function spriteW(p){return p.w*(1.02+Math.max(0,p.level-1)*.045)}
+/* 建物圖等比縮放封頂：寬不超出地塊、高最多超出地塊上方 28px，避免蓋住上方建築/標籤 */
+function spriteSize(p){
+ const im=spriteFor(p);if(!im||!im.complete||!im.naturalWidth)return null;
+ const scale=Math.min(p.w*.96/im.naturalWidth,(p.h+36)/im.naturalHeight);
+ return{w:im.naturalWidth*scale,h:im.naturalHeight*scale};
+}
 function buildingH(p){
- if(p.type==='landmark')return p.shape==='t101'?265:p.shape==='twist'?205:p.shape==='tower'?200:p.shape==='hall'?118:118;
+ if(p.type==='landmark')return p.shape==='t101'?185:p.shape==='twist'?190:p.shape==='tower'?182:p.shape==='hall'?118:118;
  if(p.level<=0)return 8;
- const im=spriteFor(p);
- if(im&&im.complete&&im.naturalWidth)return spriteW(p)*im.naturalHeight/im.naturalWidth;
- return 62+p.level*46;
+ const s=spriteSize(p);
+ if(s)return s.h;
+ return p.h+27;
 }
 function drawBuilding(g,p){
- const im=spriteFor(p);
- if(im&&im.complete&&im.naturalWidth){
-  const w=spriteW(p),h=w*im.naturalHeight/im.naturalWidth;
+ const im=spriteFor(p),sz=spriteSize(p);
+ if(im&&sz){
+  const w=sz.w,h=sz.h;
   const x=p.x+p.w/2-w/2,y=p.y+p.h-h+8;
   g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(p.x+p.w/2,p.y+p.h+4,p.w*.52,11,0,0,7);g.fill();
   if(p.mine){g.save();g.shadowColor='rgba(74,222,128,.55)';g.shadowBlur=16}
@@ -123,7 +129,7 @@ function drawBuilding(g,p){
   if(p.mine)g.restore();
   return;
  }
- const h=buildingH(p),inset=7,x=p.x+inset,y=p.y+inset,w=p.w-inset*2,dep=p.h-inset*2,top=y-h*.55,dx=h*.28;
+ const h=34+p.level*3,inset=7,x=p.x+inset,y=p.y+inset,w=p.w-inset*2,dep=p.h-inset*2,top=y-h*.55,dx=h*.28;
  const hue=(T4Engine.LAND_BUILDINGS[p.buildingType]||{}).hue??[212,222,196,262,18,44][p.id%6];
  // 投影
  g.fillStyle='rgba(0,0,0,.38)';rr(g,x+dx*.7,y+dep*.35,w,dep*.72,7);g.fill();
@@ -158,11 +164,11 @@ function drawLandmark(g,p){
  g.save();g.shadowColor='rgba(245,197,66,.35)';g.shadowBlur=18;
  if(p.shape==='t101'){
   let y=base,w=p.w*.62;
-  for(let i=0;i<8;i++){const hh=25,ww=w*(1-i*.075);
+  for(let i=0;i<8;i++){const hh=18,ww=w*(1-i*.075);
    const gr=g.createLinearGradient(cx-ww/2,y-hh,cx+ww/2,y);gr.addColorStop(0,'#3d7f8c');gr.addColorStop(.55,'#69b7a8');gr.addColorStop(1,'#245c68');
    g.fillStyle=gr;g.beginPath();g.moveTo(cx-ww/2,y);g.lineTo(cx-ww*.42,y-hh);g.lineTo(cx+ww*.42,y-hh);g.lineTo(cx+ww/2,y);g.closePath();g.fill();
    g.fillStyle='rgba(255,224,150,.9)';g.fillRect(cx-ww*.42,y-hh,ww*.84,3);y-=hh}
-  g.strokeStyle='#bfe8dc';g.lineWidth=4;g.beginPath();g.moveTo(cx,y);g.lineTo(cx,y-58);g.stroke();
+  g.strokeStyle='#bfe8dc';g.lineWidth=4;g.beginPath();g.moveTo(cx,y);g.lineTo(cx,y-38);g.stroke();
  }else if(p.shape==='twist'){
   for(let i=0;i<11;i++){const y=base-i*17,off=Math.sin(i/10*Math.PI)*13,w=p.w*.58*(1-Math.abs(i-5)*.018);
    g.fillStyle=i%2?'#4c6f8f':'#6f96ad';rr(g,cx-w/2+off,y-17,w,17,4);g.fill();
@@ -173,7 +179,7 @@ function drawLandmark(g,p){
   g.fillStyle='#c84f3d';g.beginPath();g.moveTo(p.x+2,base-48);g.lineTo(cx,base-92);g.lineTo(p.x+p.w-2,base-48);g.closePath();g.fill();
   g.fillStyle='#e8b93c';g.fillRect(cx-3,base-108,6,18);
  }else{ // tower / mall
-  const h=p.shape==='tower'?196:112,w=p.w*.72,x=cx-w/2,top=base-h;
+  const h=p.shape==='tower'?180:112,w=p.w*.72,x=cx-w/2,top=base-h;
   const gr=g.createLinearGradient(x,top,x+w,base);gr.addColorStop(0,'#546f9e');gr.addColorStop(1,'#22365c');
   g.fillStyle=gr;rr(g,x,top,w,h,8);g.fill();
   g.fillStyle='rgba(255,214,120,.9)';
@@ -185,11 +191,12 @@ function drawLandmark(g,p){
  g.fillStyle='#ffd968';g.font='900 17px sans-serif';g.textAlign='center';
  g.fillText('★',cx,base-buildingH(p)-8);
 }
-/* 空地標籤黑框只畫在空地範圍內（不壓到馬路）：文字依地塊寬換行、字級依地塊高縮小 */
-function drawEmptyLabel(g,p,lines,force){
+/* 所有地塊標籤黑框只畫在地塊範圍內上方（空地/建築/地標一致），
+   不再畫到建築上方壓住上方地塊的文字；文字依地塊寬換行、字級依地塊高縮小 */
+function drawInPlotLabel(g,p,lines,force){
  const maxW=p.w-8,maxH=p.h-8;
  let fs=force?16:15,wrapped=[],w=0,h=0;
- for(;fs>=9;fs--){
+ for(;fs>=8;fs--){
   g.font=`700 ${fs}px "Microsoft JhengHei",sans-serif`;
   wrapped=[];
   lines.forEach((t,li)=>{
@@ -201,7 +208,7 @@ function drawEmptyLabel(g,p,lines,force){
    if(cur)wrapped.push({t:cur,li});
   });
   w=Math.min(maxW,Math.max(...wrapped.map(o=>g.measureText(o.t).width))+16);
-  h=wrapped.length*(fs+4)+10;
+  h=wrapped.length*(fs+3)+10;
   if(h<=maxH)break;
  }
  const x=p.x+(p.w-w)/2,y=p.y+4;
@@ -209,25 +216,17 @@ function drawEmptyLabel(g,p,lines,force){
  g.strokeStyle=p.mine?'#4ade80':'rgba(245,197,66,.7)';g.lineWidth=1.6;g.stroke();
  g.textAlign='center';
  wrapped.forEach((o,i)=>{g.fillStyle=o.li===0?'#fff':o.li===1?'#f5c542':'#aebbd6';
-  g.font=`${o.li===0?800:600} ${o.li===0?fs:fs-2}px "Microsoft JhengHei",sans-serif`;
-  g.fillText(o.t,x+w/2,y+fs+3+i*(fs+4))});
+  g.font=`${o.li===0?800:600} ${o.li===0?fs:Math.max(8,fs-2)}px "Microsoft JhengHei",sans-serif`;
+  g.fillText(o.t,x+w/2,y+fs+3+i*(fs+3))});
 }
 function drawLabel(g,p,force){
  if(!force&&cam.scale<.5&&p.type!=='landmark')return;
  const price=p.listPrice||p.price;
  const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
  const sub=p.type==='landmark'?'地標':p.level>0?((bt?bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):'空地';
- const lines=[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),sub+'・'+(p.owner?('持有者：'+p.owner):'系統出售')];
- if(p.type!=='landmark'&&p.level===0){drawEmptyLabel(g,p,lines,force);return}
- const fs=force?17:15;g.font=`700 ${fs}px "Microsoft JhengHei",sans-serif`;
- const w=Math.max(...lines.map(t=>g.measureText(t).width))+20,h=lines.length*(fs+5)+12;
- const x=clamp(p.x+p.w/2-w/2,4,W.w-w-4),y=Math.max(4,p.y-buildingH(p)-h-16);
- g.fillStyle='rgba(8,15,30,.88)';rr(g,x,y,w,h,9);g.fill();
- g.strokeStyle=p.mine?'#4ade80':'rgba(245,197,66,.7)';g.lineWidth=1.6;g.stroke();
- g.textAlign='center';
- lines.forEach((t,i)=>{g.fillStyle=i===0?'#fff':i===1?'#f5c542':'#aebbd6';
-  g.font=`${i===0?800:600} ${i===0?fs:fs-2}px "Microsoft JhengHei",sans-serif`;
-  g.fillText(t,x+w/2,y+fs+4+i*(fs+5))});
+ const owner=p.owner?('持有者：'+p.owner):'系統出售';
+ const lines=[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),p.w<90?owner:sub+'・'+owner];
+ drawInPlotLabel(g,p,lines,force);
 }
 function applyData(d){
  (d.plots||[]).forEach(r=>{const p=plots[r.id];if(p)Object.assign(p,r)});
