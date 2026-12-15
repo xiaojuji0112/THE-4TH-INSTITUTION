@@ -315,3 +315,4 @@ footer{font-size:11px}
 #homePage .bv-av[class*="frame-"] .av-emoji{font-size:14px}
 #pModal .pavatar[class*="frame-"] .av-emoji{font-size:24px}
 #homePage .avatar[class*="frame-"],#homePage .bv-av[class*="frame-"],#pModal .pavatar[class*="frame-"]{background:transparent;border-radius:50%}
+#homePage .avatar img.frame-img,#homePage .bv-av img.frame-img,#pModal .pavatar img.frame-img{position:absolute;inset:-24%;width:148%;height:148%;object-fit:contain;pointer-events:none;z-index:2}
