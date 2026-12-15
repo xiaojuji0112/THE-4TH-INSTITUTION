@@ -152,7 +152,7 @@ $('finishBtn').onclick=async()=>{if(!S)return;
  addEventListener('resize',()=>{if(S&&!$('tradePage').classList.contains('hidden'))drawChart()});
 })();
 function showSettle(r){if(!r)return;
- $('stSub').textContent=r.playerName+"・"+r.stockName+" "+r.stockId;
+ $('stSub').textContent=r.playerName;
  const cls=r.profit>=0?"up":"down";
  $('stProfit').textContent=(r.profit>0?"+":"")+fmt(r.profit);$('stProfit').className=cls;
  $('stRate').textContent="報酬率 "+(r.returnRate>=0?"+":"")+(r.returnRate*100).toFixed(2)+"%";$('stRate').className=cls;
