@@ -319,35 +319,51 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
  try{localStorage.setItem('t4-ach-html2',$('avList').innerHTML)}catch(err){}
  api('/achievements/title',{id:Number(el.dataset.ach)}).then(r=>{if(r&&r.title){if($('pTitle'))$('pTitle').textContent=r.title;if($('homeTitle'))$('homeTitle').textContent=r.title}loadAch()}).catch(err=>{loadAch();alert(err.message)});};
 
-/* 商店頭像框（價格0，正式上線再定；買入自動裝上） */
-const FRAME_DEFS=[['gold','黃金頭像框','👑'],['diamond','鑽石頭像框','💎'],['titanium','鈦金頭像框','⬛'],['king','王者頭像框','🔥']];
-const BG_DEFS=[['bg_navy','深海金流'],['bg_blackgold','暗夜金紋'],['bg_king','王者鎏金']];
-let shopState={items:[],equipped:null,equippedBg:null};
+/* 商店：個人頭像框/個人背景（法人幣，價格0正式上線再定；後端保存） */
+const FRAME_DEFS=[['gold','黃金頭像框','👑','稀有','華麗金框・紅寶石鳳凰盾'],['diamond','鑽石頭像框','💎','史詩','冰藍鑽石框・鳳凰盾'],['titanium','鈦金頭像框','⬛','史詩','鈦金銀灰框・鳳凰盾'],['king','王者頭像框','🔥','傳說','紫金王者框・鳳凰盾']];
+const BG_DEFS=[['bg_navy','深海金流','稀有','深海藍金流紋名片背景'],['bg_blackgold','暗夜金紋','史詩','暗夜黑金紋名片背景'],['bg_king','王者鎏金','傳說','王者紫金鎏金名片背景']];
+let shopState={items:[],equipped:null,equippedBg:null,coins:0};
 function applyCardBg(bg){try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
  [$('playerCard'),document.querySelector('#pModal .modalcard')].forEach(el=>{if(el)el.className=el.className.replace(/\s*cardbg-\w+/g,'')+(bg?' cardbg-'+bg:'')})}
+function shopBtn(it,eq,type,id){
+ if(eq)return '<button data-shop="unequip" data-type="'+type+'" class="using">使用中</button>';
+ if(it.owned)return '<button data-shop="equip" data-type="'+type+'" data-id="'+id+'">已擁有・裝上</button>';
+ return '<button data-shop="buy" data-type="'+type+'" data-id="'+id+'">購買</button>';
+}
 function renderShop(){
- const av=localStorage.getItem('t4-avatar');
- const frames=FRAME_DEFS.map(([id,name,icon])=>{
+ const frames=FRAME_DEFS.map(([id,name,icon,rar,desc])=>{
   const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equipped===id;
-  const overlay=frameImg(id);
-  const btn=eq?'<button data-shop="unequip" data-type="frame">卸下</button>':it.owned?'<button data-shop="equip" data-type="frame" data-id="'+id+'">裝上</button>':'<button data-shop="buy" data-type="frame" data-id="'+id+'">購買 🪙 0</button>';
-  return '<div class="shop-row'+(eq?' on':'')+'"><div class="shop-av frame-'+id+'">'+overlay+'</div><div class="shop-main"><b>'+icon+' '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span></div>'+btn+'</div>';
+  return '<div class="shop-row'+(eq?' on':'')+'" data-preview="frame:'+id+'"><div class="shop-av frame-'+id+'">'+frameImg(id)+'</div><div class="shop-main"><b>'+icon+' '+name+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span><small>'+desc+'</small></div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'frame',id)+'</div></div>';
  }).join('');
- const bgs=BG_DEFS.map(([id,name])=>{
+ const bgs=BG_DEFS.map(([id,name,rar,desc])=>{
   const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equippedBg===id;
-  const btn=eq?'<button data-shop="unequip" data-type="bg">卸下</button>':it.owned?'<button data-shop="equip" data-type="bg" data-id="'+id+'">裝上</button>':'<button data-shop="buy" data-type="bg" data-id="'+id+'">購買 🪙 0</button>';
-  return '<div class="shop-row'+(eq?' on':'')+'"><div class="shop-bgprev cardbg-'+id+'"><b>第四法人</b><small>THE 4TH INSTITUTION</small></div><div class="shop-main"><b>🎴 '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span></div>'+btn+'</div>';
+  return '<div class="shop-row'+(eq?' on':'')+'" data-preview="bg:'+id+'"><div class="shop-bgprev cardbg-'+id+'"><b>第四法人</b><small>THE 4TH INSTITUTION</small></div><div class="shop-main"><b>🎴 '+name+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span><small>'+desc+'</small></div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'bg',id)+'</div></div>';
  }).join('');
- $('shopGrid').innerHTML='<div class="shop-sec">頭像框</div>'+frames+'<div class="shop-sec">個人名片背景</div>'+bgs;
+ $('shopGrid').innerHTML='<div class="shop-sec">個人頭像框</div>'+frames+'<div class="shop-sec">個人背景</div>'+bgs;
+}
+function shopPreview(kind,id){
+ const def=(kind==='frame'?FRAME_DEFS:BG_DEFS).find(d=>d[0]===id);if(!def)return;
+ const name=def[1],rar=kind==='frame'?def[3]:def[2],desc=kind==='frame'?def[4]:def[3];
+ const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};
+ const eq=kind==='frame'?shopState.equipped===id:shopState.equippedBg===id;
+ const visual=kind==='frame'?'<div class="shop-pv-av">'+frameImg(id)+'</div>':'<div class="shop-pv-bg cardbg-'+id+'"><b>第四法人</b><small>THE 4TH INSTITUTION</small></div>';
+ $('shopPvBody').innerHTML=visual+'<h3>'+esc(name)+'</h3><span class="shop-rar rar-'+rar+'">'+rar+'</span><p>'+esc(desc)+'</p><p class="shop-price">🪙 '+(it.price||0)+' 法人幣'+(eq?'・使用中':it.owned?'・已擁有':'')+'</p>';
+ $('shopPv').classList.remove('hidden');
 }
 async function loadShop(){renderShop();try{const d=await api('/shop');shopState=d;if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString();applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);renderShop()}catch(e){}}
-$('shopGrid').onclick=async e=>{const b=e.target.closest('[data-shop]');if(!b)return;b.disabled=true;
+$('shopGrid').onclick=async e=>{
+ const b=e.target.closest('[data-shop]');
+ if(!b){const row=e.target.closest('[data-preview]');if(row){const [k,id]=row.dataset.preview.split(':');shopPreview(k,id)}return}
+ b.disabled=true;
  try{
-  if(b.dataset.shop==='buy'){const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString()}
+  if(b.dataset.shop==='buy'){const it=shopState.items.find(x=>x.id===b.dataset.id);if(it&&(shopState.coins||0)<it.price){alert('法人幣不足');b.disabled=false;return}
+   const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString()}
   else if(b.dataset.shop==='equip'){const d=await api('/shop/equip',{itemId:b.dataset.id,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
   else{const d=await api('/shop/equip',{itemId:null,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
   await loadShop();
  }catch(err){alert(err.message);b.disabled=false}};
+$('shopPvClose').onclick=()=>$('shopPv').classList.add('hidden');
+$('shopPv').onclick=e=>{if(e.target.id==='shopPv')$('shopPv').classList.add('hidden')};
 applyCardBg(localStorage.getItem('t4-cardbg'));
 applyFrame(curFrame);
 /* 定期同步：每3分鐘/回前景/結算後（心跳計時器觸發），背景更新快取不閃爍 */

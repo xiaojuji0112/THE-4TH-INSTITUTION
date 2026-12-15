@@ -291,3 +291,20 @@ footer{font-size:11px}
 #homePage .cardbg-bg_navy,#pModal .cardbg-bg_navy{background:linear-gradient(135deg,#071633 0%,#0d2a5c 55%,#071633 100%),repeating-linear-gradient(115deg,transparent 0 14px,rgba(245,197,66,.14) 14px 15px);background-blend-mode:screen;border:1px solid rgba(245,197,66,.55)}
 #homePage .cardbg-bg_blackgold,#pModal .cardbg-bg_blackgold{background:radial-gradient(circle at 85% 15%,rgba(245,197,66,.35),transparent 42%),linear-gradient(150deg,#05070d,#101a30 60%,#05070d);border:1px solid rgba(245,197,66,.7)}
 #homePage .cardbg-bg_king,#pModal .cardbg-bg_king{background:radial-gradient(circle at 50% -20%,rgba(245,197,66,.5),transparent 55%),linear-gradient(135deg,#1a1033,#0d1b3d 55%,#2a1a05);border:1px solid #f5c542;box-shadow:inset 0 0 24px rgba(245,197,66,.25)}
+
+/* 商店規格 v69（兩分類列表/稀有度/預覽；#homePage 命名空間） */
+#homePage .shop-grid{gap:0}
+#homePage .shop-row{border:0;border-bottom:1px solid rgba(245,197,66,.28);border-radius:0;background:transparent;cursor:pointer}
+#homePage .shop-row.on{background:rgba(245,197,66,.07)}
+#homePage .shop-main small{color:#8fa0c2;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#homePage .shop-rar{font-size:11px;border:1px solid;border-radius:6px;padding:0 5px;width:fit-content}
+#homePage .rar-稀有,#shopPv .rar-稀有{color:#60a5fa}#homePage .rar-史詩,#shopPv .rar-史詩{color:#c084fc}#homePage .rar-傳說,#shopPv .rar-傳說{color:#f5c542}
+#homePage .shop-right{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+#homePage .shop-price,#shopPv .shop-price{color:#f5c542;font-size:13px;white-space:nowrap}
+#homePage .shop-row button.using{background:#8a6d1f}
+#homePage .shop-sec{border-bottom:1px solid rgba(245,197,66,.45);padding:8px 2px 5px}
+#shopPv .shop-pvcard{text-align:center}
+#shopPv .shop-pv-av{width:110px;height:110px;margin:14px auto;position:relative}
+#shopPv .frame-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#shopPv .shop-pv-bg{height:110px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f5c542;margin:10px 0}
+#shopPv .shop-rar{font-size:12px;border:1px solid;border-radius:6px;padding:1px 7px}
