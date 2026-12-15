@@ -166,7 +166,7 @@ function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract){
 }
 
 /* 房地產地圖目錄（前後端共用同一目錄，後端以此驗證價格，防前端竄改） */
-const LAND_WORLD={w:2400,h:1600,vRoads:[300,900,1500,2100],hRoads:[260,760,1260],roadW:92,
+const LAND_WORLD={w:2627,h:1792,vRoads:[508,1045,1582,2119],hRoads:[448,896,1344],roadW:92, // 道路等距＋邊緣內縮補償，120 地塊全部同尺寸（131×158），小格子統一變大格
  vNames:["基隆路","松仁路","市府路","松智路"],hNames:["忠孝東路","信義路","和平東路"]};
 const LAND_LANDMARKS={62:["台北101",8000000000,"t101"],63:["陶朱隱園",5000000000,"twist"],57:["國父紀念館",3000000000,"hall"],58:["南山廣場",2500000000,"tower"],64:["新光三越A11",1200000000,"mall"],69:["信義威秀",800000000,"mall"],52:["市政府",2000000000,"hall"],70:["微風信義",1000000000,"mall"]};
 const LAND_NAMES=["信義首席公館","冠德信義","皇翔御琚","信義富邦","聯合大於","信義之星","松濤苑","信義國寶","帝璽","文心信義","琢白","國泰信義經貿","松高華廈","逸仙名邸","永吉華廈","松德名邸","虎林公館","吳興華廈","莊敬名邸","光復華廈","仁愛名邸","敦化華廈","復興公館","安和名邸","延吉華廈","大安公館","和平名邸","瑞安華廈","新生公館","建國名邸"];
@@ -174,12 +174,12 @@ const LAND_SUFFIX=["","二期","三期","東棟","西棟","A棟","B棟","C棟"];
 function landPlots(){
  const xs=[0,...LAND_WORLD.vRoads,LAND_WORLD.w],ys=[0,...LAND_WORLD.hRoads,LAND_WORLD.h],plots=[];let id=0;
  for(let r=0;r<ys.length-1;r++)for(let c=0;c<xs.length-1;c++){
-  const x0=c===0?18:xs[c]+LAND_WORLD.roadW/2+14,x1=c===xs.length-2?LAND_WORLD.w-18:xs[c+1]-LAND_WORLD.roadW/2-14;
-  const y0=r===0?18:ys[r]+LAND_WORLD.roadW/2+14,y1=r===ys.length-2?LAND_WORLD.h-18:ys[r+1]-LAND_WORLD.roadW/2-14;
+  const x0=c===0?31:xs[c]+LAND_WORLD.roadW/2+14,x1=c===xs.length-2?LAND_WORLD.w-31:xs[c+1]-LAND_WORLD.roadW/2-14;
+  const y0=r===0?60:ys[r]+LAND_WORLD.roadW/2+14,y1=r===ys.length-2?LAND_WORLD.h-60:ys[r+1]-LAND_WORLD.roadW/2-14;
   const cols=3,rows=2,gap=12,lw=(x1-x0-gap*(cols-1))/cols,lh=(y1-y0-gap*(rows-1))/rows;
   for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
    const x=x0+i*(lw+gap),y=y0+j*(lh+gap),cx=x+lw/2,cy=y+lh/2;
-   const dist=Math.hypot(cx-1350,cy-850)/1600,lm=LAND_LANDMARKS[id];
+   const dist=Math.hypot(cx-1314,cy-896)/1700,lm=LAND_LANDMARKS[id];
    // 土地依地段定價（距信義核心 101/市府一帶越近越貴）：核心約 3.1~4.5 億、外圍約 3~4.5 千萬
    const zone=dist<0.20?["信義核心",380000000]:dist<0.35?["市府商圈",240000000]:dist<0.50?["信義精華",140000000]:dist<0.68?["信義外圍",75000000]:["邊陲地段",38000000];
    const vary=0.82+(((id*2654435761)>>>0)%1000)/1000*0.36; // 同地段內依地塊 ±18% 差異

@@ -11,7 +11,7 @@ function loadSpriteData(src,globalKey,prefix){
 function ensureSprites(){if(spritesLoading)return;spritesLoading=true;
  if(!window.T4_BUILDINGS)loadSpriteData('frontend/building-data.js?v=126','T4_BUILDINGS','');
  if(!window.T4_LANDMARKS)loadSpriteData('frontend/landmark-data.js?v=128','T4_LANDMARKS','lm_')}
-let cam={x:1200,y:850,scale:.32},sel=null,loaded=false,loading=false,raf=0;
+let cam={x:1314,y:896,scale:.48} // 初始放大顯示，標籤直接可見,sel=null,loaded=false,loading=false,raf=0;
 const cv=()=>$('mapCanvas'),ctx=()=>cv().getContext('2d');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function resize(){const c=cv(),r=c.parentElement.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
@@ -329,7 +329,7 @@ function panelBtn(id,label,cls,fn,disabled){
 }
 function renderPanel(){
  const el=$('mapPanel');if(!el)return;
- if(!sel){el.innerHTML='<div class="map-panel-empty">點擊任意地塊：買地 → 自選建築蓋房 → 收租，建築可升級至 Lv.5</div>';return}
+ if(!sel){el.innerHTML='<div class="map-panel-empty">點擊地塊查看價格與交易選項</div>';return}
  const p=sel,price=p.listPrice||p.price;
  const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
  const typeName=p.type==='landmark'?'地標':p.level>0?((bt?bt.icon+' '+bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):(p.mine?'已購空地（未開發）':'空地');
@@ -425,8 +425,15 @@ function bind(){
  const zin=$('mapZoomIn'),zout=$('mapZoomOut'),home=$('mapHome');
  if(zin)zin.onclick=()=>{cam.scale=clamp(cam.scale*1.3,.12,1.6);draw()};
  if(zout)zout.onclick=()=>{cam.scale=clamp(cam.scale/1.3,.12,1.6);draw()};
- if(home)home.onclick=()=>{cam={x:1200,y:850,scale:.32};draw()};
+ if(home)home.onclick=()=>{cam={x:1314,y:896,scale:.48};draw()};
  addEventListener('resize',()=>{if(!$('mapView').classList.contains('hidden'))resize()});
 }
-window.T4Map={open(){bind();ensureSprites();resize();loadMap()},draw,plots:()=>plots};
+function maybeShowIntro(){try{if(localStorage.getItem('t4-map-intro-skip')==='1')return}catch(e){}
+ const m=$('mapIntroModal');if(m)m.classList.remove('hidden')}
+function closeIntro(){const m=$('mapIntroModal'),ck=$('mapIntroSkip');
+ try{if(ck&&ck.checked)localStorage.setItem('t4-map-intro-skip','1')}catch(e){}
+ if(m)m.classList.add('hidden')}
+window.T4Map={open(){bind();ensureSprites();resize();loadMap();maybeShowIntro()},draw,plots:()=>plots};
+// 說明彈窗：第一次進地圖跳出，勾選「下次不再提示」後不再跳
+document.addEventListener('click',e=>{if(e.target.id==='mapIntroOk'||e.target.id==='mapIntroClose'||e.target.id==='mapIntroModal')closeIntro()});
 })();

@@ -77,7 +77,7 @@ const stateOf=s=>s.state||(s.status==="finished"?"SETTLED":"PLAYING");
 const CHAL_TIERS=[[0,"菜鳥交易員"],[3,"新手交易員"],[8,"進階交易員"],[15,"熟練交易員"],[25,"資深交易員"],[40,"精英交易員"],[60,"王牌交易員"],[90,"傳奇交易員"],[130,"第四法人"]];
 const chalTierOf=(w,level)=>{w=Math.max(0,Math.floor(w||0));const lv=Math.max(0,Math.min(CHAL_TIERS.length-1,Math.floor(level||0)));const t=CHAL_TIERS[lv],next=CHAL_TIERS[lv+1]||null;return{tier:t[1],tierLevel:lv,wins:w,from:t[0],nextTier:next?next[1]:null,nextAt:next?next[0]:null,winsToNext:next?Math.max(0,next[0]-w):0,canPromote:!!next&&w>=next[0]}};
 const modeStockOf=s=>FUTURES[s.stock_id]?{id:s.stock_id,name:FUTURES[s.stock_id].name,sector:"期貨",base_price:FUTURES[s.stock_id].base,emerging:0}:modeStock(s.mode,s.stock_id); // 美股/虛擬幣清單在共用引擎，base_price 已換台幣（匯率33）
-const settleReward=(mode,idx,ret)=>{const bars=Math.max(0,idx-(modeCfg(mode).warm-1));if(bars<10)return{bars,coins:0,xp:0};return{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}}; // 未滿10根不發獎勵，防開場即結算刷經驗/法人幣
+const settleReward=(mode,idx,ret)=>{const bars=Math.max(0,idx-Math.max(0,modeCfg(mode).warm-1));if(bars<10)return{bars,coins:0,xp:0};return{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}}; // 當沖 warm=0 從 0 起算 // 未滿10根不發獎勵，防開場即結算刷經驗/法人幣
 const xpInfo=xp=>{xp=Math.max(0,Math.floor(xp||0));const level=1+Math.floor(Math.sqrt(xp/60));const cur=60*(level-1)*(level-1),next=60*level*level;return{xp,level,xpInLevel:xp-cur,xpNeed:next-cur}};
 async function buildResult(env,s,finalCash,reward,extra){
  const trades=(await env.DB.prepare("SELECT side,pnl FROM trades WHERE session_id=?").bind(s.id).all()).results;
@@ -304,15 +304,16 @@ async function syncLandCount(env,uid){
  await env.DB.prepare("INSERT INTO player_records(user_id,mode,land_count) VALUES(?,'swing',?) ON CONFLICT(user_id,mode) DO UPDATE SET land_count=excluded.land_count").bind(uid,c.c).run();
  return c.c;
 }
+async function activeCashSession(env,uid){return await env.DB.prepare("SELECT id FROM market_sessions WHERE user_id=? AND mode<>'challenge' AND COALESCE(state,'PLAYING') IN ('PLAYING','SETTLING')").bind(uid).first()}
 async function claimLandMoney(env,user){
  let rent=0,pending=0;
- const pend=await env.DB.prepare("SELECT COALESCE(SUM(amount),0) s FROM land_pending WHERE user_id=?").bind(user.id).first();
- if(pend.s>0){
-  const del=await env.DB.prepare("DELETE FROM land_pending WHERE user_id=?").bind(user.id).run();
-  if(del.meta.changes){pending=pend.s;
+ if(await activeCashSession(env,user.id))return{rent:0,pending:0}; // 交易場進行中資產已投入場次，租金/售款延後結算後領取，防結算覆寫資產造成免費買地/租金消失
+ const delRows=(await env.DB.prepare("DELETE FROM land_pending WHERE user_id=? RETURNING amount").bind(user.id).all()).results; // 原子領取：並發新入帳不會被刪掉未付
+ pending=delRows.reduce((s,r)=>s+r.amount,0);
+ if(pending>0){
    await env.DB.prepare("UPDATE user_assets SET cash=cash+?,updated_at=datetime('now') WHERE user_id=?").bind(pending,user.id).run();
    const bal=await env.DB.prepare("SELECT cash FROM user_assets WHERE user_id=?").bind(user.id).first();
-   await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"land_sale",pending,bal.cash,"land_pending").run();}
+   await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"land_sale",pending,bal.cash,"land_pending").run();
  }
  const mine=(await env.DB.prepare("SELECT * FROM lands WHERE owner_id=?").bind(user.id).all()).results;
  for(const row of mine){
@@ -387,7 +388,7 @@ export default{async fetch(req,env){
    if(await authRateLimited(env,req,"register",30))return err("嘗試次數過多，請 10 分鐘後再試",429);
    const name=String(body.name||"").trim().slice(0,12),code=String(body.code||"").trim().toUpperCase();
    if(!name||code.length<8)return err("名字與備用碼必填");
-   if(/[<>&"'\u0000-\u001f]/.test(name))return err("名字含有不允許的字元");
+   if(/[<>&"'\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(name))return err("名字含有不允許的字元"); // 含零寬字元，防冒充他人名字
    const codeHash=await sha("t4:"+code);
    const exist=await env.DB.prepare("SELECT id FROM users WHERE code_hash=?").bind(codeHash).first();
    if(exist){const token=await issueToken(env,exist.id);const u=await env.DB.prepare("SELECT u.name,a.cash FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.id=?").bind(exist.id).first();return J({ok:true,token,name:u.name,cash:u.cash,existing:true})}
@@ -477,6 +478,9 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
   }
   if(p==="/shop/buy"&&req.method==="POST"){
    const id=String(body.itemId||""),f=FRAMES[id];if(!f)return err("商品不存在",404);
+   let title=null;
+   if(f.type==="title"){title=String(body.title||"").trim();
+    if(!title||[...title].length>8||/[<>&"'\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(title))return err("稱號限 1–8 字且不可含特殊字元")} // 先驗證再扣幣，避免無效稱號先扣 2000 幣
    const ownedRow=await env.DB.prepare("SELECT item_id FROM user_items WHERE user_id=? AND item_id=?").bind(user.id,id).first();
    if(!ownedRow&&user.coins<f.price)return err("法人幣不足",400); // 已擁有（含自訂稱號改名）不重複收費
    const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_items(user_id,item_id,price,acquired_at) VALUES(?,?,?,datetime('now'))").bind(user.id,id,f.price).run();
@@ -487,8 +491,6 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"shop_coins",-f.price,bal.coins,"shop:"+id).run();
    }
    if(f.type==="title"){
-    const title=String(body.title||"").trim();
-    if(!title||[...title].length>8||/[<>&"'\u0000-\u001f]/.test(title))return err("稱號限 1–8 字且不可含特殊字元");
     await env.DB.prepare("UPDATE users SET custom_title=?,title_ach=NULL WHERE id=?").bind(title,user.id).run();
     const bal2=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
     return J({ok:true,coins:bal2.coins,customTitle:title,equipped:user.avatar_frame,equippedBg:user.card_bg,owned:true});
@@ -517,6 +519,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    return J(await landsView(env,user,{claimedRent:got.rent,claimedPending:got.pending}));
   }
   if(p==="/lands/buy"&&req.method==="POST"){
+   if(await activeCashSession(env,user.id))return err("交易場進行中，結算後再買地",409);
    await ensureLands(env);
    const plot=landPlot(body.plotId);if(!plot)return err("地塊不存在",404);
    const row=await env.DB.prepare("SELECT * FROM lands WHERE plot_id=?").bind(plot.id).first();
@@ -554,6 +557,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    return J(await landsView(env,user,{listed:plot.id,listPrice:price}));
   }
   if(p==="/lands/build"&&req.method==="POST"){
+   if(await activeCashSession(env,user.id))return err("交易場進行中，結算後再建造升級",409);
    await ensureLands(env);
    const plot=landPlot(body.plotId);if(!plot)return err("地塊不存在",404);
    if(plot.type==="landmark")return err("地標不可建造升級");

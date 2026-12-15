@@ -438,7 +438,6 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage #mapCanvas:active{cursor:grabbing}
 #homePage .map-tools{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:7px}
 #homePage .map-tools button{width:40px;height:40px;padding:0;border-radius:11px;background:rgba(13,21,40,.88);border:1px solid #35508c;color:#fff;font-size:19px}
-#homePage .map-hint{position:absolute;left:10px;bottom:9px;background:rgba(8,15,30,.78);border:1px solid rgba(53,80,140,.7);color:#c7d2ea;border-radius:999px;padding:5px 10px;font-size:11px;pointer-events:none}
 #homePage .map-panel{position:relative;flex:none;min-height:86px;background:linear-gradient(180deg,#16223f,#101a30);border:1px solid #35508c;border-radius:15px;padding:11px 12px;display:flex;flex-direction:column;gap:9px;align-items:stretch}
 #homePage .map-panel-empty{color:#8fa0c2;font-size:13px;text-align:center;width:100%;line-height:1.6}
 #homePage .map-panel-main{width:100%;min-width:0;padding-right:34px;box-sizing:border-box}
@@ -462,3 +461,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .map-build-card b{font-size:13px;color:#fff;white-space:nowrap}
 #homePage .map-build-card .mb-rent{color:#4ade80}
 #homePage .map-max{display:block;width:100%;color:#ffd968;font-weight:900;font-size:14px;text-align:center;padding:6px 0}
+#homePage .map-intro-list{margin:0 0 14px;padding-left:20px;color:#dbe6ff;font-size:14px;line-height:1.75;text-align:left}
+#homePage .map-intro-skip{display:flex;align-items:center;gap:8px;color:#9fb3d9;font-size:14px;margin-bottom:14px;cursor:pointer}
+#homePage .map-intro-skip input{width:18px;height:18px;accent-color:#f5c542}
+#homePage .map-intro-ok{width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(180deg,#f5c542,#d99a16);color:#1a1405;font-size:16px;font-weight:900}

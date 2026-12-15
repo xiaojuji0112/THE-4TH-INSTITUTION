@@ -36,7 +36,7 @@ function renderHome(me){if(!me)return;
  if($('shopCoins'))$('shopCoins').textContent=(me.coins||0).toLocaleString();
  if($('homeLv')&&me.level)$('homeLv').textContent='LV.'+me.level+' 經驗值 '+(me.xpInLevel||0)+' / '+(me.xpNeed||60);
  if($('homeExpBar')&&me.xpNeed)$('homeExpBar').style.width=Math.min(100,(me.xpInLevel||0)/me.xpNeed*100)+'%';
- if(me.selectedTitle){if($('pTitle'))$('pTitle').textContent=me.selectedTitle;if($('homeTitle'))$('homeTitle').textContent=me.selectedTitle}
+ {const t=me.selectedTitle||'韭菜之星';if($('pTitle'))$('pTitle').textContent=t;if($('homeTitle'))$('homeTitle').textContent=t} // 換帳號無稱號時不殘留上一位玩家稱號
  if($('pTier'))$('pTier').textContent=tierOf(me.challenge);
  const tp=me.todayPnl||0,cr=me.cumReturn!=null?me.cumReturn:(me.cash-1000000)/1000000;
  [['homeToday',(tp>=0?'+':'-')+fmt(Math.abs(tp)),tp],['homeCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr],['pCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr]].forEach(([id,t,v])=>{const el=$(id);if(el){el.textContent=t;el.className=v>0?'up':v<0?'down':''}});
@@ -56,7 +56,7 @@ async function refreshHome(){
  preloadStocks();prefetchFutSeed();
  renderHome(cacheGet('home'));
  try{const me=await api("/me");cacheSet('home',me);startHeartbeat();renderHome(me);if(me.bankruptReset)queueBankrupt();
-  if(me.avatar&&typeof applyAvatar==='function'){localStorage.setItem('t4-avatar',me.avatar);applyAvatar(me.avatar)}
+  if(typeof applyAvatar==='function'){if(me.avatar)localStorage.setItem('t4-avatar',me.avatar);else localStorage.removeItem('t4-avatar');applyAvatar(me.avatar||null)} // 無頭像帳號不殘留上一位玩家頭像
  }catch(e){}
 }
 $('login').onclick=async()=>{const code=$('code').value.trim();if(!code)return alert('請先輸入備用碼，或使用遊客登入');
@@ -73,7 +73,7 @@ $('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$(
 /* ---- swing trade ---- */
 let S=null,view={count:60,end:null},cross=null,pendingFinish=null,settleReturning=false,pendingClose=null,pendingBankrupt=false;
 const BANKRUPT_MOTTOS=['失敗並不可怕，可怕的是沒有學到經驗。','我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','跌倒不可怕，爬不起來才可怕。','本金可以重來，經驗不能白費。','市場永遠都在，機會永遠都有。','留得青山在，不怕沒柴燒。'];
-function queueBankrupt(){pendingBankrupt=true;try{localStorage.setItem('t4-bankrupt-pending','1')}catch(e){}maybeShowBankrupt()}
+function queueBankrupt(){pendingBankrupt=true;try{localStorage.setItem('t4-bankrupt-pending','t4-map-intro-skip','1')}catch(e){}maybeShowBankrupt()}
 function maybeShowBankrupt(){if(!pendingBankrupt&&localStorage.getItem('t4-bankrupt-pending')!=='1')return;if($('homePage').classList.contains('hidden'))return;pendingBankrupt=false;try{localStorage.removeItem('t4-bankrupt-pending')}catch(e){}$('bankruptMotto').textContent='「'+BANKRUPT_MOTTOS[Math.floor(Math.random()*BANKRUPT_MOTTOS.length)]+'」';$('bankruptModal').classList.remove('hidden')}
 $('bankruptClose').onclick=()=>$('bankruptModal').classList.add('hidden');
 $('bankruptOk').onclick=()=>$('bankruptModal').classList.add('hidden');
@@ -415,7 +415,7 @@ $('finishBtn').onclick=()=>{if(!S)return;if(S.pendingSync)return toast('行情�
  const localResult={playerName:localStorage.getItem('t4-name')||'',initialCash:S.session.startEquity,finalCash:rep.finalCash,
   profit:rep.finalCash-S.session.startEquity,returnRate:(rep.finalCash-S.session.startEquity)/S.session.startEquity,
   tradeCount:rep.filled.length,wins,losses,winRate:closes.length?wins/closes.length:null,
-  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,bankruptReset:S.mode!=='challenge'&&rep.finalCash<=0,resetCash:1000000,reward:(()=>{const bars=Math.max(0,S.idx-(ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return bars<10?{bars,coins:0,xp:0}:{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
+  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,bankruptReset:S.mode!=='challenge'&&rep.finalCash<=0,resetCash:1000000,reward:(()=>{const bars=Math.max(0,S.idx-Math.max(0,ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return bars<10?{bars,coins:0,xp:0}:{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
  S.result=localResult;showSettle(localResult);
  const localS=S;settleReturning=false;
  const p=(async()=>{
@@ -540,7 +540,7 @@ $('setMusic').onchange=e=>{localStorage.setItem('t4-music',e.target.checked?'1':
 $('setSound').onchange=e=>localStorage.setItem('t4-sound',e.target.checked?'1':'0');
 $('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBackup').textContent);$('setCopy').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('setBackup').textContent)}};
 $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
-$('logoutBtn').onclick=()=>{localStorage.removeItem('t4-token');localStorage.removeItem('t4-local-session');$('setModal').classList.add('hidden');show('loginPage')};
+$('logoutBtn').onclick=()=>{['t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-fut-seed','t4-ach-html2','t4-ach-unlocked','t4-bankrupt-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
 
 // 排行榜 / 成就（僅切換中間內容，頂部標題與底部導覽保留）
 let bvType='cash';
