@@ -228,7 +228,8 @@ autoRestoreLogin();
 // 頭像（本機保存，後端尚無 avatar 欄位）
 const AVATARS=['👤','🧑','👨','👩','🧔','👱‍♀️','👱','🧑‍💼','👨‍💼','👩‍💼','🕵️','🦸','🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🦉','🐺','🦄'];
 let curFrame=localStorage.getItem('t4-frame')||null;
-function frameOverlay(){return curFrame==='king'&&window.T4_KING_FRAME?'<img class="frame-img" alt="" src="'+window.T4_KING_FRAME+'">':''}
+function frameImg(f){return window.T4_FRAMES&&window.T4_FRAMES[f]?'<img class="frame-img" alt="" src="'+window.T4_FRAMES[f]+'">':''}
+function frameOverlay(){return frameImg(curFrame)}
 function applyAvatar(v){['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(!el)return;const inner=v&&v.startsWith('data:')?'<img class="av-img" alt="頭像" src="'+v+'">':'<span class="av-emoji">'+(v||'👤')+'</span>';el.innerHTML=inner+frameOverlay()})}
 function applyFrame(f){curFrame=f||null;try{f?localStorage.setItem('t4-frame',f):localStorage.removeItem('t4-frame')}catch(e){}['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(el)el.className=el.className.replace(/\s*frame-\w+/g,'')+(f?' frame-'+f:'')});applyAvatar(localStorage.getItem('t4-avatar'))}
 function setAvatar(v){try{localStorage.setItem('t4-avatar',v)}catch(e){}applyAvatar(v);api('/avatar',{avatar:v}).catch(()=>{})}
@@ -285,7 +286,7 @@ async function loadBoard(){
    const sub=bvType==='cash'?'':('資產 '+fmt(r.cash));
    const av=r.avatar&&r.avatar.startsWith('data:')?'<img alt="" src="'+r.avatar+'">':esc(r.avatar||'👤');
    const avInner=r.avatar&&r.avatar.startsWith('data:')?'<img class="av-img" alt="" src="'+r.avatar+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
-    const avHtml=avInner+(r.avatarFrame==='king'&&window.T4_KING_FRAME?'<img class="frame-img" alt="" src="'+window.T4_KING_FRAME+'">':'');
+    const avHtml=avInner+frameImg(r.avatarFrame);
     return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avHtml+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
   }).join('');const bs=$('bvList').scrollTop;if($('bvList').innerHTML!==bh){$('bvList').innerHTML=bh;$('bvList').scrollTop=bs}try{localStorage.setItem(ck,bh)}catch(e){}
  }catch(e){if(!cached)$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
@@ -329,14 +330,14 @@ function renderShop(){
  const frames=FRAME_DEFS.map(([id,name,icon])=>{
   const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equipped===id;
   const inner=av&&av.startsWith('data:')?'<img class="av-img" alt="" src="'+av+'">':'<span class="av-emoji">'+(av||'👤')+'</span>';
-  const overlay=id==='king'&&window.T4_KING_FRAME?'<img class="frame-img" alt="" src="'+window.T4_KING_FRAME+'">':'';
+  const overlay=frameImg(id);
   const btn=eq?'<button data-shop="unequip" data-type="frame">卸下</button>':it.owned?'<button data-shop="equip" data-type="frame" data-id="'+id+'">裝上</button>':'<button data-shop="buy" data-type="frame" data-id="'+id+'">購買 🪙 0</button>';
-  return '<div class="shop-card'+(eq?' on':'')+'"><div class="shop-av frame-'+id+'">'+inner+overlay+'</div><b>'+icon+' '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span>'+btn+'</div>';
+  return '<div class="shop-row'+(eq?' on':'')+'"><div class="shop-av frame-'+id+'">'+inner+overlay+'</div><div class="shop-main"><b>'+icon+' '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span></div>'+btn+'</div>';
  }).join('');
  const bgs=BG_DEFS.map(([id,name])=>{
   const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equippedBg===id;
   const btn=eq?'<button data-shop="unequip" data-type="bg">卸下</button>':it.owned?'<button data-shop="equip" data-type="bg" data-id="'+id+'">裝上</button>':'<button data-shop="buy" data-type="bg" data-id="'+id+'">購買 🪙 0</button>';
-  return '<div class="shop-card'+(eq?' on':'')+'"><div class="shop-bgprev cardbg-'+id+'"><b>第四法人</b><small>THE 4TH INSTITUTION</small></div><b>🎴 '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span>'+btn+'</div>';
+  return '<div class="shop-row'+(eq?' on':'')+'"><div class="shop-bgprev cardbg-'+id+'"><b>第四法人</b><small>THE 4TH INSTITUTION</small></div><div class="shop-main"><b>🎴 '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span></div>'+btn+'</div>';
  }).join('');
  $('shopGrid').innerHTML='<div class="shop-sec">頭像框</div>'+frames+'<div class="shop-sec">個人名片背景</div>'+bgs;
 }

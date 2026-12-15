@@ -266,34 +266,27 @@ footer{font-size:11px}
 
 #settlePage .st-motto{text-align:center;color:#c7d2ea;font-size:14px;line-height:1.6;padding:4px 8px}
 
-/* 商店頭像框 v65（#homePage 命名空間；固定尺寸不擠壓欄位） */
-#homePage .shop-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;overflow-y:auto;padding:2px}
-#homePage .shop-card{background:#16223f;border:1px solid #26365e;border-radius:14px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center}
-#homePage .shop-card.on{border-color:#f5c542}
-#homePage .shop-card b{font-size:15px}
-#homePage .shop-card span{color:#f5c542;font-size:13px}
-#homePage .shop-card button{background:#2f6bff;color:#fff;border:0;border-radius:10px;padding:9px 18px;font-size:14px;font-weight:700;cursor:pointer}
-#homePage .shop-av{width:72px;height:72px;flex:none;border-radius:50%;background:#2a2118;display:grid;place-items:center;font-size:36px;position:relative;box-sizing:border-box}
+/* 商店列表式 v67（第一代一列一商品；#homePage 命名空間） */
+#homePage .shop-grid{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding:2px}
+#homePage .shop-row{background:#16223f;border:1px solid #26365e;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:12px;flex:none}
+#homePage .shop-row.on{border-color:#f5c542}
+#homePage .shop-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#homePage .shop-main b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#homePage .shop-main span{color:#f5c542;font-size:13px}
+#homePage .shop-row button{flex:none;background:#2f6bff;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:700;cursor:pointer}
+#homePage .shop-av{width:54px;height:54px;flex:none;border-radius:50%;background:#2a2118;display:grid;place-items:center;font-size:28px;position:relative;box-sizing:border-box;margin:8px}
 #homePage .avatar,#homePage .bv-av,#pModal .pavatar{position:relative;box-sizing:border-box}
 #homePage .av-img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
 #homePage .av-emoji{line-height:1}
-#homePage .frame-img{position:absolute;inset:-22%;width:144%;height:144%;object-fit:contain;pointer-events:none;z-index:2}
-#homePage .frame-gold{border:3px solid #f5c542;box-shadow:0 0 10px rgba(245,197,66,.65),inset 0 0 6px rgba(245,197,66,.5)}
-#homePage .frame-diamond{border:3px solid #a5f3fc;box-shadow:0 0 12px rgba(103,232,249,.8),inset 0 0 6px rgba(165,243,252,.6)}
-#homePage .frame-titanium{border:3px solid #9ca3af;box-shadow:0 0 10px rgba(156,163,175,.7),inset 0 0 6px rgba(209,213,219,.5)}
-#homePage .frame-king{border:0;box-shadow:none;overflow:visible}
-#homePage .bv-av.frame-king{overflow:visible}
-#homePage .avatar.frame-king{overflow:visible}
-#pModal .pavatar.frame-king{overflow:visible}
-#pModal .frame-img{position:absolute;inset:-22%;width:144%;height:144%;object-fit:contain;pointer-events:none;z-index:2}
-#pModal .pavatar{position:relative}
-#pModal .frame-gold{border:3px solid #f5c542;box-shadow:0 0 12px rgba(245,197,66,.65)}
-#pModal .frame-diamond{border:3px solid #a5f3fc;box-shadow:0 0 14px rgba(103,232,249,.8)}
-#pModal .frame-titanium{border:3px solid #9ca3af;box-shadow:0 0 12px rgba(156,163,175,.7)}
+#homePage .frame-img{position:absolute;inset:-24%;width:148%;height:148%;object-fit:contain;pointer-events:none;z-index:2}
+#homePage .frame-gold,#homePage .frame-diamond,#homePage .frame-titanium,#homePage .frame-king{border:0;box-shadow:none;overflow:visible}
+#pModal .frame-img{position:absolute;inset:-24%;width:148%;height:148%;object-fit:contain;pointer-events:none;z-index:2}
+#pModal .pavatar{position:relative;overflow:visible}
+#pModal .frame-gold,#pModal .frame-diamond,#pModal .frame-titanium,#pModal .frame-king{border:0;box-shadow:none}
 
 /* 名片背景 v66（只換玩家卡/個人資料卡） */
-#homePage .shop-sec{grid-column:1/-1;color:#f5c542;font-weight:700;font-size:15px;padding:2px}
-#homePage .shop-bgprev{width:100%;height:72px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#f5c542;border:1px solid #35508c}
+#homePage .shop-sec{flex:none;color:#f5c542;font-weight:700;font-size:15px;padding:2px}
+#homePage .shop-bgprev{width:78px;height:56px;flex:none;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#f5c542;border:1px solid #35508c}
 #homePage .shop-bgprev small{color:#c7d2ea;font-size:10px;letter-spacing:1px}
 #homePage .cardbg-bg_navy,#pModal .cardbg-bg_navy{background:linear-gradient(135deg,#071633 0%,#0d2a5c 55%,#071633 100%),repeating-linear-gradient(115deg,transparent 0 14px,rgba(245,197,66,.14) 14px 15px);background-blend-mode:screen;border:1px solid rgba(245,197,66,.55)}
 #homePage .cardbg-bg_blackgold,#pModal .cardbg-bg_blackgold{background:radial-gradient(circle at 85% 15%,rgba(245,197,66,.35),transparent 42%),linear-gradient(150deg,#05070d,#101a30 60%,#05070d);border:1px solid rgba(245,197,66,.7)}
