@@ -29,7 +29,7 @@ const chalTierOf=(w,level)=>{w=Math.max(0,w|0);const lv=Math.max(0,Math.min(CHAL
 const tierOf=c=>c?chalTierOf(c.wins,c.tierLevel).tier:'菜鳥交易員'; // 段位由挑戰賽彈窗點選晉升，不依資產/勝場自動提升
 function renderHome(me){if(!me)return;
  $('homeName').textContent=me.name+'・'+tierOf(me.challenge);
- {const total=me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0);$('homeCash').textContent=fmt(total);$('homeCash2').textContent=fmt(me.cash);if($('pCash'))$('pCash').textContent=fmt(total)} // 總資產＝可用現金＋地產市值，可用資金＝現金，兩者不再相同
+ {const total=me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0);$('homeCash').textContent=fmt(total);$('homeCash2').textContent=fmt(Math.max(me.peakCash||0,total));if($('pCash'))$('pCash').textContent=fmt(total)} // 總資產＝現金＋地產市值；第二格顯示歷史最高
  if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.cash));
  if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();
  if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();
@@ -493,8 +493,8 @@ function showSettle(r){if(!r)return;
   cell("本場初始資金",fmt(r.initialCash))+cell("最終總資產",fmt(r.finalCash),"gold")+(r.bankruptReset?cell("資產重置","100 萬","gold")+cell("重新開始","🌱","gold"):"")+
   cell("交易次數",r.tradeCount+" 次")+cell("勝率",r.winRate==null?"-":(r.winRate*100).toFixed(0)+"%")+
   cell("獲利次數",r.wins+" 次","up")+cell("虧損次數",r.losses+" 次","down")+
-  cell("最佳單筆",r.bestTrade==null?"-":(r.bestTrade>0?"+":"")+fmt(r.bestTrade),"up")+
-  cell("最差單筆",r.worstTrade==null?"-":fmt(r.worstTrade),"down")+(r.reward?cell("法人幣獎勵","🪙 +"+r.reward.coins+" 幣","gold")+cell("經驗獎勵","⭐ +"+r.reward.xp+" 經驗","gold"):"");
+  cell("最佳單筆",r.bestTrade==null?"-":(r.bestTrade>0?"+":"")+fmt(r.bestTrade),r.bestTrade>=0?"up":"down")+
+  cell("最差單筆",r.worstTrade==null?"-":fmt(r.worstTrade),r.worstTrade<=0?"down":"up")+(r.reward?cell("法人幣獎勵","🪙 +"+r.reward.coins+" 幣","gold")+cell("經驗獎勵","⭐ +"+r.reward.xp+" 經驗","gold"):"");
 
  const mottos=['我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','兩千元以下的台積電，是老天爺送給我的禮物。'];
  $('stMotto').textContent='「'+mottos[Math.floor(Math.random()*mottos.length)]+'」';

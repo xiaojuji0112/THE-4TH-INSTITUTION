@@ -82,7 +82,7 @@ function applyFuturesTrade(st0,side,qty,price,contract){
   const held=side==="sell"?st.qty:-st.qty;
   if(held<=0||qty>held)throw new Error("平倉口數超過持有口數");
   pnl=Math.round((side==="sell"?price-st.avgCost:st.avgCost-price)*qty*c.point);
-  st.cash+=pnl-fee-tax;st.qty+=side==="sell"?-qty:qty;if(!st.qty)st.avgCost=0;
+  pnl=Math.max(pnl,fee+tax-st.cash);st.cash+=pnl-fee-tax;st.qty+=side==="sell"?-qty:qty;if(!st.qty)st.avgCost=0;
  }
  return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:false}};
 }
@@ -112,7 +112,8 @@ function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
   if(qty>st.qty+1e-9)throw new Error("賣出股數超過持有數量");qty=Math.min(qty,st.qty);
   tax=Math.round(amount*modeCfg(mode).tax);pnl=amount-fee-tax-Math.round(st.avgCost*qty);
   const repay=st.loan?Math.round(st.loan*qty/st.qty):0;
-  st.cash+=amount-fee-tax-repay;st.loan-=repay;st.qty=Math.round((st.qty-qty)*1e6)/1e6;if(!st.qty){st.avgCost=0;st.loan=0;st.posLev=1}
+  if(st.loan){pnl=Math.max(pnl,-Math.max(0,Math.round(st.avgCost*qty)-repay));st.cash+=Math.max(0,amount-fee-tax-repay)}else st.cash+=amount-fee-tax-repay;
+  st.loan-=repay;st.qty=Math.round((st.qty-qty)*1e6)/1e6;if(!st.qty){st.avgCost=0;st.loan=0;st.posLev=1}
  }else if(side==="short"){
   if(st.qty>0)throw new Error("有持股，請先賣出再融券賣出");
   tax=Math.round(amount*modeCfg(mode).tax);
@@ -125,7 +126,7 @@ function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
   const held=-st.qty;if(held<=0||qty>held+1e-9)throw new Error("回補股數超過融券數量");qty=Math.min(qty,held);
   pnl=Math.round(st.avgCost*qty)-amount-fee;
   const relC=Math.round(st.shortCollateral*qty/held),relP=Math.round(st.shortProceeds*qty/held);
-  st.cash+=relC+relP-amount-fee;st.shortCollateral-=relC;st.shortProceeds-=relP;st.qty=Math.round((st.qty+qty)*1e6)/1e6;
+  pnl=Math.max(pnl,-relC);st.cash+=Math.max(0,relC+relP-amount-fee);st.shortCollateral-=relC;st.shortProceeds-=relP;st.qty=Math.round((st.qty+qty)*1e6)/1e6;
   if(!st.qty){st.avgCost=0;st.shortCollateral=0;st.shortProceeds=0;st.posLev=1}
  }
  return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:!!margin,lev:mode==="crypto"?(st.posLev||cLev):undefined}};
@@ -137,7 +138,7 @@ function checkLiquidation(st0,price,mode,contract){
  if(mode==="crypto"&&st.qty&&st.posLev>1){const liq=liqPrice(st); // 槓桿部位只看強平價，不套融資維持率120%
   if(liq!=null&&((st.qty>0&&price<=liq)||(st.qty<0&&price>=liq))){
    const side=st.qty>0?"sell":"cover",r=applyTrade(st,side,Math.abs(st.qty),price,false,mode,contract,st.posLev);
-   r.cash=Math.max(0,Math.min(r.cash,st.cash)); // 爆倉只賠自備款
+   r.cash=Math.max(st.cash,Math.min(r.cash,st.cash)); // 爆倉只賠自備款，跳空穿價也不扣其他現金
    return{...r,liquidated:{...r.filled,forced:true},maintenance:null,liqPrice:liq}}
   return{...st,liquidated:null,maintenance:null,liqPrice:liq}}
  const m=maintenanceOf(st,price,mode,contract);
@@ -145,7 +146,7 @@ function checkLiquidation(st0,price,mode,contract){
  if(m==null||m>=line||!st.qty)return{...st,liquidated:null,maintenance:m};
  const qty=Math.abs(st.qty),side=st.qty>0?"sell":"cover";
  const r=applyTrade(st,side,qty,price,mode==="day"&&(side==="cover"||st.loan>0),mode,contract);
- if(r.cash<st.cash&&side==="sell")r.cash=st.cash; // 只賠自備款：平倉不再倒扣
+ if(mode!=="futures"&&r.cash<st.cash)r.cash=st.cash; // 只賠自備款：平倉不再倒扣其他現金（多空皆同）
  if(r.cash<0)r.cash=0;
  return{...r,liquidated:{...r.filled,forced:true},maintenance:m};
 }
