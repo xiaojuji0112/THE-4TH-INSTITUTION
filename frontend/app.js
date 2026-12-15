@@ -119,7 +119,7 @@ async function doTrade(side,qty,btn){
  trading=true;const old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='處理中…'}
  try{const d=await api("/trade",{sessionId:S.session.id,side,qty,idemKey:crypto.randomUUID()});
   S=d;renderTrade();const f=d.filled;
-  if(f)toast(`${side==="buy"?"🔴 買進":"🟢 賣出"} ${S.stock.name} ${f.qty.toLocaleString()} 股 @ ${f.price}・${fmt(f.amount)}`);
+  if(f){sfx[side==='buy'?'buy':'sell']();toast(`${side==="buy"?"🔴 買進":"🟢 賣出"} ${S.stock.name} ${f.qty.toLocaleString()} 股 @ ${f.price}・${fmt(f.amount)}`)}
  }catch(e){alert(e.message)}finally{trading=false;if(btn){btn.disabled=false;btn.textContent=old}}
 }
 $('buyBtn').onclick=e=>doTrade("buy",Number($('qtyInput').value),e.currentTarget);
@@ -163,8 +163,10 @@ function showSettle(r){if(!r)return;
   cell("獲利次數",r.wins+" 次","up")+cell("虧損次數",r.losses+" 次","down")+
   cell("最佳單筆",r.bestTrade==null?"-":(r.bestTrade>0?"+":"")+fmt(r.bestTrade),"up")+
   cell("最差單筆",r.worstTrade==null?"-":fmt(r.worstTrade),"down")+
-  cell("本場最終排名","第 "+r.rank+" 名")+cell("股票",r.stockName+" "+r.stockId);
- show('settlePage');syncAll();
+  cell("股票",r.stockName+" "+r.stockId);
+ const mottos=['我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。'];
+ $('stMotto').textContent='「'+mottos[Math.floor(Math.random()*mottos.length)]+'」';
+ show('settlePage');sfx.settle(r.profit>=0);syncAll();
 }
 $('settleHome').onclick=async()=>{try{if(S)await api("/session/close",{sessionId:S.session.id})}catch(e){}
  S=null;show('homePage');syncAll()};
@@ -212,7 +214,7 @@ $('avatarUpload').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=
 const bindModal=(openId,modalId,closeId,onOpen)=>{$(openId).onclick=()=>{if(onOpen)onOpen();$(modalId).classList.remove('hidden')};$(closeId).onclick=()=>$(modalId).classList.add('hidden');$(modalId).onclick=e=>{if(e.target.id===modalId)$(modalId).classList.add('hidden')}};
 bindModal('bellBtn','newsModal','newsClose');
 bindModal('gearBtn','setModal','setClose',()=>{$('setBackup').textContent=localStorage.getItem('t4-backup')||'----';$('setMusic').checked=localStorage.getItem('t4-music')!=='0';$('setSound').checked=localStorage.getItem('t4-sound')!=='0'});
-$('setMusic').onchange=e=>localStorage.setItem('t4-music',e.target.checked?'1':'0');
+$('setMusic').onchange=e=>{localStorage.setItem('t4-music',e.target.checked?'1':'0');e.target.checked?startMusic():stopMusic()};
 $('setSound').onchange=e=>localStorage.setItem('t4-sound',e.target.checked?'1':'0');
 $('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBackup').textContent);$('setCopy').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('setBackup').textContent)}};
 $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
@@ -261,7 +263,7 @@ async function loadAch(){
  const cachedA=localStorage.getItem('t4-ach-html2'),cmetaA=cacheGet('achmeta');
  if(cachedA&&$('avList').innerHTML!==cachedA){const s=$('avList').scrollTop;$('avList').innerHTML=cachedA;$('avList').scrollTop=s}else $('avList').innerHTML='<div class="bv-empty">載入中…</div>';
  if(cmetaA){$('avMeta').textContent=cmetaA.meta;$('avBarFill').style.width=cmetaA.bar+'%';if($('pAch'))$('pAch').textContent=cmetaA.pach}
- try{const d=await api('/achievements');
+ try{const d=await api('/achievements');const prevU=Number(localStorage.getItem('t4-ach-unlocked')||-1);if(prevU>=0&&d.unlocked>prevU)sfx.ach();localStorage.setItem('t4-ach-unlocked',d.unlocked);
   if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total+'・🪙 法人幣 '+(d.coins||0).toLocaleString();
   if($('homeCoins'))$('homeCoins').textContent=(d.coins||0).toLocaleString();if($('pCoins'))$('pCoins').textContent=(d.coins||0).toLocaleString();
   const bar=d.total?d.unlocked/d.total*100:0;$('avBarFill').style.width=bar+'%';cacheSet('achmeta',{meta:$('avMeta').textContent,bar,pach:d.unlocked+' / '+d.total});
@@ -281,3 +283,26 @@ $('avList').onclick=async e=>{const el=e.target.closest('[data-ach]');if(!el)ret
 let syncing=false;
 async function syncAll(){if(syncing||!localStorage.getItem('t4-token')||document.hidden)return;syncing=true;
  try{await Promise.allSettled([refreshHome(),loadBoard(),loadAch()])}finally{syncing=false}}
+
+/* 音樂/音效（設定開關控制；音樂首次互動後才載入播放） */
+const musicOn=()=>localStorage.getItem('t4-music')!=='0';
+const soundOn=()=>localStorage.getItem('t4-sound')!=='0';
+let bgm=null,actx=null;
+function startMusic(){if(!musicOn())return;
+ if(!bgm){const s=document.createElement('script');s.src='frontend/music-data.js?v=60';s.onload=()=>{bgm=new Audio(window.T4_MUSIC);bgm.loop=true;bgm.volume=.35;if(musicOn())bgm.play().catch(()=>{})};document.head.appendChild(s);bgm='loading';return}
+ if(bgm!=='loading')bgm.play().catch(()=>{})}
+function stopMusic(){if(bgm&&bgm!=='loading')bgm.pause()}
+addEventListener('pointerdown',()=>startMusic(),{once:true});
+function beep(freq,dur=.12,delay=0,type='sine',vol=.15){if(!soundOn())return;
+ try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();
+ const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+delay;
+ o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+ o.connect(g).connect(actx.destination);o.start(t);o.stop(t+dur)}catch(e){}}
+const sfx={
+ click:()=>beep(880,.05,0,'triangle',.06),
+ buy:()=>{beep(1568,.18);beep(2093,.22,.09)},
+ sell:()=>{beep(1175,.18);beep(880,.22,.09)},
+ settle:win=>{[523,659,784,win?1047:392].forEach((f,i)=>beep(f,.25,i*.13,'triangle',.14))},
+ ach:()=>{[784,988,1175,1568].forEach((f,i)=>beep(f,.22,i*.1,'sine',.14))}
+};
+document.addEventListener('click',e=>{if(e.target.closest('button'))sfx.click()});

@@ -263,3 +263,5 @@ footer{font-size:11px}
 
 #homePage #shopView{flex:1;min-height:0;display:flex;flex-direction:column;gap:9px}
 #homePage .shop-empty{flex:1;display:grid;place-items:center;text-align:center;color:#8fa0c2;font-size:18px;background:#16223f;border:1px dashed #35508c;border-radius:14px;line-height:1.8}
+
+#settlePage .st-motto{text-align:center;color:#c7d2ea;font-size:14px;line-height:1.6;padding:4px 8px}
