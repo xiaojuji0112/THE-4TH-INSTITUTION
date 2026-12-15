@@ -4,10 +4,13 @@
 const W=T4Engine.LAND_WORLD,plots=T4Engine.LAND_PLOTS.map(p=>({...p,owner:null,mine:false,listPrice:null,level:p.type==='landmark'?1:0,buildingType:null,rentPerDay:0}));
 /* 建物圖（Huang 提供 7 種×Lv.1~5，裁切去背後懶載入；未載入時用程式繪製備援） */
 const spriteImgs={};let spritesLoading=false;
-function ensureSprites(){if(spritesLoading||window.T4_BUILDINGS)return;spritesLoading=true;
- const sc=document.createElement('script');sc.src='frontend/building-data.js?v=126';
- sc.onload=()=>{Object.entries(window.T4_BUILDINGS||{}).forEach(([k,src])=>{const im=new Image();im.onload=()=>draw();im.src=src;spriteImgs[k]=im})};
+function loadSpriteData(src,globalKey,prefix){
+ const sc=document.createElement('script');sc.src=src;
+ sc.onload=()=>{Object.entries(window[globalKey]||{}).forEach(([k,url])=>{const im=new Image();im.onload=()=>draw();im.src=url;spriteImgs[prefix+k]=im})};
  document.head.appendChild(sc)}
+function ensureSprites(){if(spritesLoading)return;spritesLoading=true;
+ if(!window.T4_BUILDINGS)loadSpriteData('frontend/building-data.js?v=126','T4_BUILDINGS','');
+ if(!window.T4_LANDMARKS)loadSpriteData('frontend/landmark-data.js?v=128','T4_LANDMARKS','lm_')}
 let cam={x:1200,y:850,scale:.32},sel=null,loaded=false,loading=false,raf=0;
 const cv=()=>$('mapCanvas'),ctx=()=>cv().getContext('2d');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -111,8 +114,17 @@ function spriteSize(p){
  const scale=Math.min(p.w*.96/im.naturalWidth,(p.h+36)/im.naturalHeight);
  return{w:im.naturalWidth*scale,h:im.naturalHeight*scale};
 }
+function landmarkKey(p){return p.shape==='t101'?'t101':p.shape==='twist'?'taozhu':p.name.includes('國父')?'memorial':p.name.includes('市政府')?'cityhall':p.shape==='tower'?'nanshan':p.name.includes('威秀')?'vieshow':p.name.includes('微風')?'breeze':'shinkong'}
+/* 地標微縮圖等比封頂：寬不超出地塊、高不進入上方標籤區，避免黑框壓住建築 */
+function landmarkSize(p){
+ const im=spriteImgs['lm_'+landmarkKey(p)];
+ if(!im||!im.complete||!im.naturalWidth)return null;
+ const scale=Math.min(p.w*.96/im.naturalWidth,(p.h-58)/im.naturalHeight);
+ return{im,w:im.naturalWidth*scale,h:im.naturalHeight*scale};
+}
 function buildingH(p){
- if(p.type==='landmark')return p.shape==='t101'?185:p.shape==='twist'?190:p.shape==='tower'?182:p.shape==='hall'?118:118;
+ if(p.type==='landmark'){const s=landmarkSize(p);if(s)return s.h;
+  return p.shape==='t101'?185:p.shape==='twist'?190:p.shape==='tower'?182:p.shape==='hall'?118:118}
  if(p.level<=0)return 8;
  const s=spriteSize(p);
  if(s)return s.h;
@@ -153,6 +165,16 @@ function drawBuilding(g,p){
 }
 function drawLandmark(g,p){
  const cx=p.x+p.w/2,base=p.y+p.h-6;
+ const ls=landmarkSize(p);
+ if(ls){ // Huang 地標微縮圖（裁切去背）；未載入時用下方程式繪製備援
+  const x=cx-ls.w/2,y=p.y+p.h-ls.h+8;
+  g.fillStyle='rgba(0,0,0,.4)';g.beginPath();g.ellipse(cx,base+8,ls.w*.52,11,0,0,7);g.fill();
+  g.save();g.shadowColor=p.mine?'rgba(74,222,128,.6)':'rgba(245,197,66,.45)';g.shadowBlur=16;
+  g.drawImage(ls.im,x,y,ls.w,ls.h);g.restore();
+  g.fillStyle='#ffd968';g.font='900 16px sans-serif';g.textAlign='center';
+  g.fillText('★',x+ls.w-6,y+16);
+  return;
+ }
  g.fillStyle='rgba(0,0,0,.42)';g.beginPath();g.ellipse(cx+18,base+6,p.w*.58,14,0,0,7);g.fill();
  // 等角地台（2.5D 立體底座）
  const bw=p.w*.96,bh=26;
