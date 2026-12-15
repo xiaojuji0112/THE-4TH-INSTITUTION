@@ -210,13 +210,15 @@ $('logoutBtn').onclick=()=>{localStorage.removeItem('t4-token');$('setModal').cl
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let bvType='cash';
 function switchHomeView(view){
- if(view==='shop'||view==='map'){alert(view==='shop'?'商店建置中，敬請期待':'地圖建置中，敬請期待');return}
+ if(view==='map'){alert('地圖建置中，敬請期待');return}
  document.querySelectorAll('#homeNav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
  document.querySelectorAll('#homePage .hm').forEach(el=>el.classList.toggle('hidden',view!=='home'));
  $('boardView').classList.toggle('hidden',view!=='board');
  $('achView').classList.toggle('hidden',view!=='ach');
+ $('shopView').classList.toggle('hidden',view!=='shop');
  if(view==='board')loadBoard();
  if(view==='ach')loadAch();
+ if(view==='shop'){if($('shopCoins')&&$('homeCoins'))$('shopCoins').textContent=$('homeCoins').textContent;refreshHome().then(()=>{if($('shopCoins')&&$('homeCoins'))$('shopCoins').textContent=$('homeCoins').textContent})}
  if(view==='home')refreshHome();
 }
 document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHomeView(b.dataset.view));
