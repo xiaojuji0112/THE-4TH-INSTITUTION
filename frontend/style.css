@@ -94,3 +94,10 @@ footer{text-align:center;color:#8fa0c2;font-size:12px}
 .searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0;background:#0d1528;border:1px solid #2b3d68;border-radius:8px;color:#fff;padding:9px;font-size:14px}
 .searchrow button{width:auto;flex:none;background:#16223f;border:1px solid #35508c;color:#7aa2ff;padding:9px 12px;font-size:14px}
 .toast{position:fixed;top:calc(10px + env(safe-area-inset-top));left:0;right:0;z-index:50;background:#f5c542;color:#1a1405;font-weight:800;text-align:center;padding:14px 10px;font-size:16px}
+
+.mark{width:46px;height:46px}
+.card h2{font-size:clamp(19px,5.4vw,23px)}
+.box{gap:clamp(14px,3dvh,26px);padding:clamp(16px,3dvh,26px) 16px}
+.field{min-height:68px}
+#login,#guest{min-height:68px}
+footer{font-size:11px}
