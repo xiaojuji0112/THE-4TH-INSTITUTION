@@ -251,10 +251,10 @@ function baseQty(){if(!S)return 0;return S.qty!==0?Math.abs(S.qty):(S.tradeMode=
 function applyPct(){if(!S||!$('pctRange'))return;const pct=Number($('pctRange').value)||0;$('pctLabel').textContent=pct+'%';setQty(Math.floor(baseQty()*pct/100))}
 function maxQtyByCost(per,cost){if(!S||!(per>0)||!(S.cash>0))return 0;let q=Math.max(0,Math.floor(S.cash/per));while(q>0&&cost(q)>S.cash)q--;while(cost(q+1)<=S.cash)q++;return q}
 function maxBuyQty(){if(!S||!curPrice())return 0;
- if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];return Math.max(0,Math.floor((S.equity-c.margin*Math.abs(S.qty))/c.margin))} // 可再下口數＝可用保證金/每口保證金
+ if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];const avail=Math.min(S.equity,S.cash)-c.margin*Math.abs(S.qty);return Math.max(0,Math.floor(avail/(c.margin+c.fee+curPrice()*c.point*0.00002)))} // 可再下＝可用保證金/(保證金+費稅預留)
  const p=curPrice(),margin=!!S.marginOn;return maxQtyByCost(p*((margin?0.4:1)+ENG.FEE),q=>{const amt=Math.round(p*q),fee=Math.max(20,Math.round(amt*ENG.FEE));return amt-(margin?Math.round(amt*ENG.MARGIN_RATIO):0)+fee})}
 function maxShortQty(){if(!S||!curPrice())return 0;
- if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];return Math.max(0,Math.floor((S.equity-c.margin*Math.abs(S.qty))/c.margin))}
+ if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];const avail=Math.min(S.equity,S.cash)-c.margin*Math.abs(S.qty);return Math.max(0,Math.floor(avail/(c.margin+c.fee+curPrice()*c.point*0.00002)))} // 可再下＝可用保證金/(保證金+費稅預留)
  const p=curPrice();return maxQtyByCost(p*(ENG.SHORT_MARGIN+ENG.FEE+ENG.TAX),q=>{const amt=Math.round(p*q);return Math.round(amt*ENG.SHORT_MARGIN)+Math.max(20,Math.round(amt*ENG.FEE))+Math.round(amt*ENG.TAX)})}
 function syncEstimate(){
  if(!S)return;const q=Math.max(0,Math.floor(Number($('qtyInput').value)||0)),amt=Math.round(q*curPrice());
