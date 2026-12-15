@@ -29,10 +29,11 @@ const chalTierOf=(w,level)=>{w=Math.max(0,w|0);const lv=Math.max(0,Math.min(CHAL
 const tierOf=c=>c?chalTierOf(c.wins,c.tierLevel).tier:'菜鳥交易員'; // 段位由挑戰賽彈窗點選晉升，不依資產/勝場自動提升
 function renderHome(me){if(!me)return;
  $('homeName').textContent=me.name+'・'+tierOf(me.challenge);
- $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);if($('pCash'))$('pCash').textContent=fmt(me.cash);if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.cash));
+ {const total=me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0);$('homeCash').textContent=fmt(total);$('homeCash2').textContent=fmt(me.cash);if($('pCash'))$('pCash').textContent=fmt(total)} // 總資產＝可用現金＋地產市值，可用資金＝現金，兩者不再相同
+ if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.cash));
  if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();
  if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();
- if($('pLand')&&me.landCount!=null)$('pLand').textContent=me.landCount+' 處';
+ if($('pLand')&&me.landCount!=null)$('pLand').textContent=me.landCount+' 處';if($('homeLand')&&me.landCount!=null)$('homeLand').textContent=me.landCount+' 處';
  if($('shopCoins'))$('shopCoins').textContent=(me.coins||0).toLocaleString();
  if($('homeLv')&&me.level)$('homeLv').textContent='LV.'+me.level+' 經驗值 '+(me.xpInLevel||0)+' / '+(me.xpNeed||60);
  if($('homeExpBar')&&me.xpNeed)$('homeExpBar').style.width=Math.min(100,(me.xpInLevel||0)/me.xpNeed*100)+'%';
@@ -42,9 +43,7 @@ function renderHome(me){if(!me)return;
  [['homeToday',(tp>=0?'+':'-')+fmt(Math.abs(tp)),tp],['homeCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr],['pCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr]].forEach(([id,t,v])=>{const el=$(id);if(el){el.textContent=t;el.className=v>0?'up':v<0?'down':''}});
  if($('pPlays'))$('pPlays').textContent=(me.plays||0)+' 場'+(me.wins!=null?'・勝 '+me.wins:'');
  if(typeof applyFrame==='function')applyFrame(me.avatarFrame||null);if(typeof applyCardBg==='function')applyCardBg(me.cardBg||null);
- if(me.bestSwing!=null&&$('bestSwing'))$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
- if(me.bestUs!=null&&$('bestUs'))$('bestUs').textContent="30 檔・匯率 33・最佳 "+(me.bestUs>=0?"+":"")+(me.bestUs*100).toFixed(1)+"%";
- if(me.bestCrypto!=null&&$('bestCrypto'))$('bestCrypto').textContent="12 檔・1–200 倍・最佳 "+(me.bestCrypto>=0?"+":"")+(me.bestCrypto*100).toFixed(1)+"%";
+ [['bestSwing',me.bestSwing],['bestDay',me.bestDay],['bestFut',me.bestFutures],['bestUs',me.bestUs],['bestCrypto',me.bestCrypto]].forEach(([id,v])=>{if($(id))$(id).textContent=v==null?'最佳 -':'最佳 '+(v>=0?'+':'')+(v*100).toFixed(1)+'%'}); // 模式卡說明只放最佳（段位挑戰賽不變）
  fitAssetText();
 }
 let stockCache=null,stockPreloading=false;

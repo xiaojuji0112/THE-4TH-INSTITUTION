@@ -415,8 +415,12 @@ export default{async fetch(req,env){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
    const recUs=await env.DB.prepare("SELECT best_return FROM player_records WHERE user_id=? AND mode='us'").bind(user.id).first();
    const recCrypto=await env.DB.prepare("SELECT best_return FROM player_records WHERE user_id=? AND mode='crypto'").bind(user.id).first();
+   const recDay=await env.DB.prepare("SELECT best_return FROM player_records WHERE user_id=? AND mode='day'").bind(user.id).first();
+   const recFut=await env.DB.prepare("SELECT best_return FROM player_records WHERE user_id=? AND mode='futures'").bind(user.id).first();
    const recChal=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='challenge'").bind(user.id).first();
    await ensureLands(env);const landCount=await syncLandCount(env,user.id);
+   const myLands=(await env.DB.prepare("SELECT * FROM lands WHERE owner_id=?").bind(user.id).all()).results;
+   const landValue=myLands.reduce((sum,r)=>{const pl=landPlot(r.plot_id);let v=r.price;if(pl&&pl.type!=="landmark"&&r.level>0){const bt=r.building_type||"apartment";for(let lv=0;lv<r.level;lv++)v+=landBuildCost(pl,lv,bt)}return sum+v},0); // 地產市值＝購入價＋建造/升級投入，總資產＝可用現金＋地產市值
    const challenge={plays:recChal?recChal.plays:0,wins:recChal?recChal.wins:0,bestReturn:recChal?recChal.best_return:null,...chalTierOf(recChal?recChal.wins:0,recChal?recChal.tier_level:0)};
    const cur=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
    let bankruptReset=false;
@@ -425,7 +429,7 @@ export default{async fetch(req,env){
     if(up.meta.changes){bankruptReset=true;await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-user.cash,1000000,"me").run();user.cash=1000000}}
    const todayRows=(await env.DB.prepare("SELECT result_json FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL AND mode<>'challenge' AND date(COALESCE(settled_at,finished_at,created_at),'+8 hours')=date('now','+8 hours')").bind(user.id).all()).results;
    let todayPnl=0;for(const r of todayRows){try{const j=JSON.parse(r.result_json);if(typeof j.profit==="number")todayPnl+=j.profit}catch(e){}}
-   return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,challenge,tier:challenge.tier,landCount,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
+   return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash+landValue-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,bestDay:recDay?recDay.best_return:null,bestFutures:recFut?recFut.best_return:null,landValue,totalAssets:user.cash+landValue,challenge,tier:challenge.tier,landCount,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
   if(p==="/challenge/promote"&&req.method==="POST"){
