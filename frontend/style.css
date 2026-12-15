@@ -33,3 +33,6 @@ footer{margin-top:0}
 
 .hidden{display:none!important}
 .codebox{text-align:center;font-size:34px;font-weight:800;letter-spacing:6px;background:#0d1528;border:1px dashed #35508c;border-radius:12px;padding:20px;color:#7aa2ff}
+
+.codegroup{display:flex;flex-direction:column;gap:10px}
+.motto-line{text-align:center;color:#c7d2ea;font-size:16px;letter-spacing:2px}
