@@ -330,3 +330,16 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #titleModal .title-err{color:#ff6b6b;font-size:13px;margin:8px 0 0}
 #titleModal .title-confirm{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:linear-gradient(180deg,#ffd75e,#e8a91c);color:#201600;font-size:16px;font-weight:700}
 #titleModal .title-confirm:disabled{opacity:.6}
+
+/* v83 交易介面：K線≥50%、資訊精簡、按鈕層級（#tradePage 命名空間） */
+#tradePage{gap:5px}
+#tradePage .ohlcrow{display:flex;align-items:center;gap:8px;min-width:0}
+#tradePage .ohlcrow .ohlc{flex:1;min-width:0}
+#tradePage .marginbtn{flex:none;padding:5px 12px;font-size:13px}
+#tradePage .asset5{padding:5px 4px}
+#tradePage .panel{gap:5px;padding:8px}
+#tradePage .prow input[type=number]{padding:6px}
+#tradePage .estimate{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tradePage .mainbtns button{padding:15px 4px;font-size:19px;font-weight:800}
+#tradePage .subbtns button{padding:8px 4px;font-size:14px;opacity:.92}
+#tradePage .tradebtns:last-child button{padding:10px 4px;font-size:16px}

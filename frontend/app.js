@@ -120,7 +120,7 @@ function setQty(q){q=Math.max(0,Math.floor(q||0));$('qtyInput').value=q;$('amtIn
 function syncEstimate(){
  if(!S)return;const q=Math.max(0,Math.floor(Number($('qtyInput').value)||0)),amt=Math.round(q*curPrice());
  const fee=q?Math.max(20,Math.round(amt*0.001425)):0,tax=Math.round(amt*0.003);
- $('estimate').textContent=q?(S.marginOn?`融資買進 ${fmt(amt)}・自備 ${fmt(Math.round(amt*0.4)+fee)}・借款 ${fmt(Math.round(amt*0.6))}・利息年6.5%`:`預估金額 ${fmt(amt)}・手續費 ${fmt(fee)}・融券保證金 ${fmt(Math.round(amt*0.9))}・借券費日0.03%`):"輸入比例、股數或金額";
+ $('estimate').textContent=q?(S.marginOn?`融資 ${fmt(amt)}・自備 ${fmt(Math.round(amt*0.4)+fee)}`:`預估 ${fmt(amt)}・手續費 ${fmt(fee)}`):"輸入比例、股數或金額";
 }
 function applyPct(){if(!S)return;const pct=Math.min(100,Math.max(0,Number($('pctNum').value)||0));
  $('pctRange').value=pct;setQty(S.cash*pct/100/curPrice())}
