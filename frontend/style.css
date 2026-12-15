@@ -331,19 +331,6 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #titleModal .title-confirm{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:linear-gradient(180deg,#ffd75e,#e8a91c);color:#201600;font-size:16px;font-weight:700}
 #titleModal .title-confirm:disabled{opacity:.6}
 
-/* v83 交易介面：K線≥50%、資訊精簡、按鈕層級（#tradePage 命名空間） */
-#tradePage{gap:5px}
-#tradePage .ohlcrow{display:flex;align-items:center;gap:8px;min-width:0}
-#tradePage .ohlcrow .ohlc{flex:1;min-width:0}
-#tradePage .marginbtn{flex:none;padding:5px 12px;font-size:13px}
-#tradePage .asset5{padding:5px 4px}
-#tradePage .panel{gap:5px;padding:8px}
-#tradePage .prow input[type=number]{padding:6px}
-#tradePage .estimate{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tradePage .mainbtns button{padding:15px 4px;font-size:19px;font-weight:800}
-#tradePage .subbtns button{padding:8px 4px;font-size:14px;opacity:.92}
-#tradePage .tradebtns:last-child button{padding:10px 4px;font-size:16px}
-
 /* v86 個人資訊卡：上方固定、戰績列表內捲 */
 #pModal .modalcard,#playerModal .modalcard{display:flex;flex-direction:column;max-height:88dvh;overflow:hidden}
 #pModal .records,#playerModal .records{margin-top:10px;text-align:left;min-height:0;display:flex;flex-direction:column}
@@ -354,3 +341,33 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #pModal .recstock,#playerModal .recstock{color:#fff;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pModal .recprofit,#playerModal .recprofit{text-align:right;white-space:nowrap}
 #pModal .ecret,#playerModal .ecret{text-align:right;white-space:nowrap}
+
+/* v88 交易介面照第一代截圖（#tradePage 命名空間，單一權威） */
+#tradePage{gap:6px}
+#tradePage .tradehead{align-items:flex-start}
+#tradePage .tstock b{font-size:clamp(20px,6vw,28px)}
+#tradePage .tstock .ohlc{display:block;font-size:13px;margin-top:2px}
+#tradePage .tprice b{font-size:clamp(24px,7vw,32px)}
+#tradePage .tprice span{font-size:13px;white-space:nowrap}
+#tradePage .chartwrap{flex:1;min-height:0}
+#tradePage .patternrow{flex:none}
+#tradePage .patterntag{display:inline-block;background:rgba(42,33,24,.92);color:#f5c542;border:1px solid #f5c542;border-radius:999px;padding:5px 14px;font-size:14px;font-weight:700}
+#tradePage .asset5{background:transparent;border:0;padding:2px 0;text-align:left}
+#tradePage .asset5 span{font-size:13px}
+#tradePage .asset5 b{font-size:clamp(14px,4.4vw,19px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#tradePage .qtyrow{display:flex;gap:8px;align-items:stretch}
+#tradePage .qtyrow button{flex:none;min-width:52px;padding:12px 6px;font-size:16px;font-weight:700;background:#16223f;border:1px solid #2b3d68;color:#dbe6ff;border-radius:12px}
+#tradePage .qtyrow input{flex:1;min-width:0;background:#16223f;border:1px solid #2b3d68;border-radius:12px;color:#fff;padding:12px;font-size:18px}
+#tradePage .qtyrow .allin{border-color:#f5c542;color:#f5c542}
+#tradePage .marginrow{display:flex;align-items:center;gap:10px;min-width:0}
+#tradePage .marginbtn{flex:none;padding:8px 14px;font-size:15px;border-radius:999px}
+#tradePage .estimate{flex:1;min-width:0;text-align:left;font-size:13px;color:#8fa0c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tradePage .mainbtns button{padding:18px 4px;font-size:22px;font-weight:900;border-radius:14px}
+#tradePage .ctrlbtns button{padding:14px 4px;font-size:17px;font-weight:800;border-radius:14px;background:#16223f;border:1px solid #2b3d68;color:#dbe6ff}
+#tradePage .ctrlbtns .play{background:#f5a623;border:0;color:#1a1405}
+#tradePage .ctrlbtns .finish{color:#ff8a8a}
+@media (max-height:780px){
+ #tradePage .mainbtns button{padding:13px 4px;font-size:19px}
+ #tradePage .ctrlbtns button{padding:10px 4px;font-size:15px}
+ #tradePage .qtyrow button,#tradePage .qtyrow input{padding:9px 6px}
+}

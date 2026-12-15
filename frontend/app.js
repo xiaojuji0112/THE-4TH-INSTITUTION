@@ -78,21 +78,45 @@ function renderTrade(){
  if(!S)return;const bars=S.bars,cur=bars[bars.length-1];
  const chg=(cur.close-cur.prevClose)/cur.prevClose*100;
  $('tName').textContent=S.stock.name+" "+S.stock.id+(S.stock.emerging?"（興櫃・漲跌幅±50%）":"");
- $('tMeta').textContent="波段交易場・第 "+S.session.day+" / 120 日・剩餘 "+Math.max(0,120-S.session.day)+" 日・資產 "+fmt(S.equity);
+ $('tChg').dataset.day=S.session.day;
  $('tPrice').textContent=cur.close.toLocaleString();$('tPrice').className=chg>=0?"up":"down";
- $('tChg').textContent=(chg>=0?"▲ +":"▼ ")+chg.toFixed(2)+"%";$('tChg').className=chg>=0?"up":"down";
+ $('tChg').textContent="第 "+S.session.day+" 日 ("+S.session.day+"/120)・"+(chg>=0?"+":"")+chg.toFixed(2)+"%";$('tChg').className=chg>=0?"up":"down";
  const b=cross!=null&&bars[cross]?bars[cross]:cur;
- $('tOhlc').textContent=`第 ${Math.max(0,b.i-44)} 日 開 ${b.open} 高 ${b.high} 低 ${b.low} 收 ${b.close} 量 ${b.volume.toLocaleString()} 張`;
+ $('tOhlc').textContent=`第 ${Math.max(0,b.i-44)} 日 開${b.open} 高${b.high} 低${b.low} 收${b.close}`;
  if(cur.event){$('tEvent').textContent="📰 "+cur.event;$('tEvent').classList.remove('hidden')}else $('tEvent').classList.add('hidden');
  $('aEquity').textContent=fmt(S.equity);$('aCash').textContent=fmt(S.cash);
- $('aQty').textContent=(S.qty<0?'融券 ':'')+Math.abs(S.qty).toLocaleString()+" 股";$('aAvg').textContent=S.qty?S.avgCost.toFixed(2):"-";
+ $('aQty').textContent=S.qty?(S.qty<0?'融券 ':'')+Math.abs(S.qty).toLocaleString()+" 股":"空手";
  const maint=ENG.maintenanceOf(S,cur.close);if($('aMaint')){$('aMaint').textContent=maint==null?'-':maint.toFixed(0)+'%';$('aMaint').className=maint!=null&&maint<130?'down':''}
- if($('marginBtn')){$('marginBtn').textContent='融資：'+(S.marginOn?'開':'關');$('marginBtn').classList.toggle('on',!!S.marginOn);$('buyBtn').textContent=S.marginOn?'融資買進':'買進';$('sellBtn').textContent=S.loan>0?'融資賣出':'賣出'}
+ if($('marginBtn')){$('marginBtn').textContent='融資：'+(S.marginOn?'開':'關');$('marginBtn').classList.toggle('on',!!S.marginOn);
+  $('buyBtn').textContent=S.qty<0?'▲ 融券回補':(S.marginOn?'▲ 融資買進':'▲ 買進');
+  $('sellBtn').textContent=S.qty>0?(S.loan>0?'▼ 融資賣出':'▼ 賣出'):'▼ 融券賣出'}
+ const pat=detectPattern(bars);if($('tPattern'))$('tPattern').textContent='型態：'+pat.name+(pat.bias?'（'+pat.bias+'）':'');
  const pnl=S.qty?Math.round((cur.close-S.avgCost)*S.qty):0;
  $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl);$('aPnl').className=pnl>=0?"up":"down";
  syncEstimate();drawChart();
 }
 let drawQueued=false;function scheduleDraw(){if(drawQueued)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;drawChart()})}
+function detectPattern(bars){
+ const n=bars.length;if(n<3)return{name:'—',bias:''};
+ const a=bars[n-3],b=bars[n-2],c=bars[n-1],up=x=>x.close>x.open,dn=x=>x.close<x.open;
+ if(c.open>c.high*0&&b.high<c.open&&c.open>b.high*1.001)return{name:'向上跳空',bias:'偏多'};
+ if(c.open<b.low*0.999)return{name:'向下跳空',bias:'偏空'};
+ if(up(a)&&up(b)&&up(c)&&b.close>a.close&&c.close>b.close)return{name:'紅三兵',bias:'偏多'};
+ if(dn(a)&&dn(b)&&dn(c)&&b.close<a.close&&c.close<b.close)return{name:'黑三兵',bias:'偏空'};
+ if(dn(a)&&Math.abs(b.close-b.open)<(b.high-b.low)*0.3&&up(c)&&c.close>(a.open+a.close)/2)return{name:'晨星',bias:'偏多'};
+ if(up(a)&&Math.abs(b.close-b.open)<(b.high-b.low)*0.3&&dn(c)&&c.close<(a.open+a.close)/2)return{name:'夜星',bias:'偏空'};
+ if(dn(b)&&up(c)&&c.close>b.open&&c.open<b.close)return{name:'多頭吞噬',bias:'偏多'};
+ if(up(b)&&dn(c)&&c.close<b.open&&c.open>b.close)return{name:'空頭吞噬',bias:'偏空'};
+ const lo20=Math.min(...bars.slice(-20).map(x=>x.low));
+ if(c.low<=lo20*1.01&&up(c))return{name:'破底翻',bias:'偏多'};
+ const hi20=Math.max(...bars.slice(-20).map(x=>x.high));
+ if(c.high>=hi20*0.99&&dn(c))return{name:'高檔反轉',bias:'偏空'};
+ return{name:up(c)?'紅K':'黑K',bias:up(c)?'偏多':'偏空'};
+}
+function maArr(bars,n,key){return bars.map((b,i)=>{if(i<n-1)return null;let s=0;for(let k=0;k<n;k++)s+=bars[i-k][key];return s/n})}
+function macdArr(bars){let e12=null,e26=null,sig=null;const dif=[],dea=[],hist=[];
+ bars.forEach(b=>{e12=e12==null?b.close:e12+(b.close-e12)*2/13;e26=e26==null?b.close:e26+(b.close-e26)*2/27;
+  const d=e12-e26;sig=sig==null?d:sig+(d-sig)*2/10;dif.push(d);dea.push(sig);hist.push((d-sig)*2)});return{dif,dea,hist}}
 function drawChart(){
  const cv=$('chart'),wrap=cv.parentElement,dpr=Math.min(2,devicePixelRatio||1);
  const W=wrap.clientWidth,H=wrap.clientHeight;if(!W||!H)return;
@@ -100,44 +124,67 @@ function drawChart(){
  const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
  const bars=S.bars,end=view.end==null?bars.length:Math.min(view.end,bars.length);
  const start=Math.max(0,end-view.count),vis=bars.slice(start,end);if(!vis.length)return;
- const volH=H*0.14,priceH=H-volH-8;
+ const priceH=H*0.66,volTop=priceH+4,volH=H*0.15,macTop=volTop+volH+4,macH=H-macTop-2;
  let hi=-1e18,lo=1e18,vm=0;vis.forEach(b=>{hi=Math.max(hi,b.high);lo=Math.min(lo,b.low);vm=Math.max(vm,b.volume)});
  const pad=(hi-lo)*0.08||1;hi+=pad;lo-=pad;
  const cw=W/vis.length,Y=p=>priceH-(p-lo)/(hi-lo)*priceH;
- x.strokeStyle="rgba(120,140,190,.18)";x.fillStyle="#8fa0c2";x.font="11px sans-serif";
- for(let g=0;g<=4;g++){const p=lo+(hi-lo)*g/4,y=Y(p);x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();x.fillText(p.toFixed(p<100?2:0),4,y-2)}
- // MA5/20
- [[5,"#f5c542"],[20,"#7aa2ff"]].forEach(([n,col])=>{x.strokeStyle=col;x.beginPath();let started=false;
-  vis.forEach((b,i)=>{const gi=start+i;if(gi<n-1)return;let s=0;for(let k=0;k<n;k++)s+=bars[gi-k].close;const px=i*cw+cw/2,py=Y(s/n);started?x.lineTo(px,py):x.moveTo(px,py);started=true});x.stroke()});
+ x.strokeStyle="rgba(120,140,190,.18)";x.fillStyle="#8fa0c2";x.font="11px sans-serif";x.textAlign="right";
+ for(let g=0;g<=4;g++){const p=lo+(hi-lo)*g/4,y=Y(p);x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();x.fillText(p.toFixed(p<100?2:0),W-4,y-2)}
+ x.textAlign="left";
+ const line=(arr,col,yFn)=>{x.strokeStyle=col;x.lineWidth=1.4;x.beginPath();let st=false;
+  vis.forEach((b,i)=>{const v=arr[start+i];if(v==null)return;const px=i*cw+cw/2,py=yFn(v);st?x.lineTo(px,py):x.moveTo(px,py);st=true});x.stroke();x.lineWidth=1};
+ // MA5/10/20
+ line(maArr(bars,5,'close'),"#f5c542",Y);line(maArr(bars,10,'close'),"#38bdf8",Y);line(maArr(bars,20,'close'),"#f472b6",Y);
  vis.forEach((b,i)=>{const cx=i*cw+cw/2,up=b.close>=b.open,col=up?"#ff5a5a":"#2ecc71";
   x.strokeStyle=col;x.fillStyle=col;
   x.beginPath();x.moveTo(cx,Y(b.high));x.lineTo(cx,Y(b.low));x.stroke();
   const y1=Y(Math.max(b.open,b.close)),y2=Y(Math.min(b.open,b.close));
   x.fillRect(cx-Math.max(1,cw*0.32),y1,Math.max(2,cw*0.64),Math.max(1,y2-y1));
-  x.globalAlpha=.55;const vh=b.volume/vm*volH;x.fillRect(cx-Math.max(1,cw*0.32),H-vh,Math.max(2,cw*0.64),vh);x.globalAlpha=1});
+  x.globalAlpha=.6;const vh=b.volume/vm*(volH-12);x.fillRect(cx-Math.max(1,cw*0.32),volTop+volH-vh,Math.max(2,cw*0.64),vh);x.globalAlpha=1});
+ // VOL + 量均線
+ const vma5=maArr(bars,5,'volume'),vma10=maArr(bars,10,'volume'),VY=v=>volTop+volH-(v/vm)*(volH-12);
+ line(vma5,"#f5c542",VY);line(vma10,"#38bdf8",VY);
+ const cur=vis[vis.length-1];
+ x.fillStyle="#aebbd6";x.font="11px sans-serif";
+ x.fillText("VOL "+cur.volume.toLocaleString()+" 張",4,volTop+11);
+ x.fillStyle="#f5c542";x.fillText("MA5 "+(vma5[end-1]?Math.round(vma5[end-1]).toLocaleString():'-'),110,volTop+11);
+ x.fillStyle="#38bdf8";x.fillText("MA10 "+(vma10[end-1]?Math.round(vma10[end-1]).toLocaleString():'-'),205,volTop+11);
+ // MACD
+ const mc=macdArr(bars);let mm=0;for(let i=start;i<end;i++)mm=Math.max(mm,Math.abs(mc.dif[i]),Math.abs(mc.dea[i]),Math.abs(mc.hist[i]));
+ mm=mm||1;const MY=v=>macTop+macH/2-(v/mm)*(macH/2-2);
+ vis.forEach((b,i)=>{const v=mc.hist[start+i],cx=i*cw+cw/2;x.fillStyle=v>=0?"rgba(255,90,90,.7)":"rgba(46,204,113,.7)";
+  const y0=MY(0),y1=MY(v);x.fillRect(cx-Math.max(1,cw*0.3),Math.min(y0,y1),Math.max(2,cw*0.6),Math.max(1,Math.abs(y1-y0)))});
+ line(mc.dif,"#f5c542",MY);line(mc.dea,"#38bdf8",MY);
+ x.fillStyle="#aebbd6";x.fillText("MACD",4,macTop+11);
  if(S.qty&&S.avgCost>0){x.strokeStyle="#f5c542";x.setLineDash([5,4]);x.beginPath();x.moveTo(0,Y(S.avgCost));x.lineTo(W,Y(S.avgCost));x.stroke();x.setLineDash([])}
+ // 型態標籤（最後一根旁）
+ const pat=detectPattern(bars.slice(0,end));
+ x.fillStyle="#f5c542";x.font="bold 12px sans-serif";x.textAlign="right";
+ x.fillText(pat.name,Math.min(W-4,(vis.length-1)*cw+cw/2+30),Math.max(14,Y(cur.high)-8));x.textAlign="left";
  if(cross!=null&&cross>=start&&cross<end){const cx=(cross-start)*cw+cw/2;x.strokeStyle="rgba(255,255,255,.5)";x.beginPath();x.moveTo(cx,0);x.lineTo(cx,H);x.stroke()}
 }
 function curPrice(){return S?S.price:0}
-function setQty(q){q=Math.max(0,Math.floor(q||0));$('qtyInput').value=q;$('amtInput').value=Math.round(q*curPrice());syncEstimate()}
+function setQty(q){q=Math.max(0,Math.floor(q||0));$('qtyInput').value=q;syncEstimate()}
+function maxBuyQty(){if(!S||!curPrice())return 0;const per=curPrice()*(S.marginOn?0.4:1);return Math.max(0,Math.floor(S.cash/per))}
+function maxShortQty(){if(!S||!curPrice())return 0;return Math.max(0,Math.floor(S.cash/(curPrice()*0.9)))}
 function syncEstimate(){
  if(!S)return;const q=Math.max(0,Math.floor(Number($('qtyInput').value)||0)),amt=Math.round(q*curPrice());
- const fee=q?Math.max(20,Math.round(amt*0.001425)):0,tax=Math.round(amt*0.003);
- $('estimate').textContent=q?(S.marginOn?`融資 ${fmt(amt)}・自備 ${fmt(Math.round(amt*0.4)+fee)}`:`預估 ${fmt(amt)}・手續費 ${fmt(fee)}`):"輸入比例、股數或金額";
+ $('estimate').textContent=(q?`預估 ${fmt(amt)}・`:'')+`可買 ${maxBuyQty().toLocaleString()} 股・可放空 ${maxShortQty().toLocaleString()} 股`;
 }
-function applyPct(){if(!S)return;const pct=Math.min(100,Math.max(0,Number($('pctNum').value)||0));
- $('pctRange').value=pct;setQty(S.cash*pct/100/curPrice())}
-$('pctRange').oninput=()=>{$('pctNum').value=$('pctRange').value;applyPct()};
-$('pctNum').oninput=applyPct;
-$('qtyInput').oninput=()=>{$('amtInput').value=Math.round((Number($('qtyInput').value)||0)*curPrice());syncEstimate()};
-$('amtInput').oninput=()=>{$('qtyInput').value=Math.floor((Number($('amtInput').value)||0)/curPrice());syncEstimate()};
+function setPctQty(pct){if(!S)return;
+ const base=S.qty!==0?Math.abs(S.qty):maxBuyQty();
+ setQty(Math.floor(base*pct/100))}
+document.querySelectorAll('.pctbtn').forEach(b=>b.onclick=()=>setPctQty(Number(b.dataset.pct)));
+$('qtyMinus').onclick=()=>setQty((Number($('qtyInput').value)||0)-1);
+$('qtyPlus').onclick=()=>setQty((Number($('qtyInput').value)||0)+1);
+$('qtyInput').oninput=syncEstimate;
 async function startSwing(stockId){
  if(!localStorage.getItem('t4-token'))return alert('請先登入');
- show('tradePage');$('tName').textContent='載入行情中…';$('tMeta').textContent='波段交易場・連線後端中';$('tPrice').textContent='-';$('tChg').textContent='-';$('estimate').textContent='載入中，請稍候…';
+ show('tradePage');$('tName').textContent='載入行情中…';$('tOhlc').textContent='波段交易場・連線後端中';$('tPrice').textContent='-';$('tChg').textContent='-';$('estimate').textContent='載入中，請稍候…';
  try{const d=await api("/session/start",stockId?{stockId}:{});view={count:60,end:null};cross=null;
   if(d.session.state==="SETTLED"&&d.result){S=d;return showSettle(d.result)}
   S=localFromView(d,storedLocal(d.session.id));
-  show('tradePage');applyPct();renderTrade();
+  show('tradePage');setPctQty(50);renderTrade();
   if(S.resumed)toast("已回到進行中的波段場");
  }catch(e){show('homePage');alert(e.message)}
 }
@@ -156,18 +203,25 @@ function doTrade(side,qty,btn){
   achPreview();
  }catch(e){alert(e.message)}
 }
-$('buyBtn').onclick=e=>doTrade("buy",Number($('qtyInput').value),e.currentTarget);
-$('sellBtn').onclick=e=>doTrade("sell",Number($('qtyInput').value),e.currentTarget);
-$('sellAllBtn').onclick=e=>doTrade(S&&S.qty<0?'cover':'sell',S?Math.abs(S.qty):0,e.currentTarget);
-$('shortBtn').onclick=e=>doTrade('short',Number($('qtyInput').value),e.currentTarget);
-$('coverBtn').onclick=e=>doTrade('cover',Number($('qtyInput').value),e.currentTarget);
+$('buyBtn').onclick=e=>{if(!S)return;const q=Number($('qtyInput').value);
+ doTrade(S.qty<0?'cover':'buy',S.qty<0?Math.min(q,Math.abs(S.qty)):q,e.currentTarget)};
+$('sellBtn').onclick=e=>{if(!S)return;const q=Number($('qtyInput').value);
+ doTrade(S.qty>0?'sell':'short',S.qty>0?Math.min(q,S.qty):q,e.currentTarget)};
 $('marginBtn').onclick=()=>{if(!S)return;S.marginOn=!S.marginOn;syncLocal();renderTrade()};
 function checkMaint(){if(!S||!S.qty)return;const lq=ENG.checkLiquidation(S,S.price);if(lq.liquidated){Object.assign(S,ENG.normSt(lq));syncLocal();renderTrade();toast('⚠️ 維持率低於120% 爆倉強制平倉，只賠自備款');return}const m=ENG.maintenanceOf(S,S.price);if(m!=null&&m<130)toast('⚠️ 維持率 '+m.toFixed(0)+'% 低於130% 追繳警告')}
-$('nextBtn').onclick=()=>{if(!S)return;
- if(S.idx>=ENG.TOTAL-1)return toast("已到第 120 日，請結算");
+function advanceBar(){if(!S)return false;
+ if(S.idx>=ENG.TOTAL-1){stopPlay();toast("已到第 120 日，請結算");return false}
  S.idx++;view.end=null;cross=null;Object.assign(S,ENG.normSt(ENG.accrueDay(S,S.allBars[S.idx].close)));syncLocal();renderTrade();checkMaint();
- if(S.session.day>=120)toast("已到第 120 日，請結算");};
-$('finishBtn').onclick=()=>{if(!S)return;
+ if(S.session.day>=120){stopPlay();toast("已到第 120 日，請結算")}return true}
+$('nextBtn').onclick=()=>advanceBar();
+let playTimer=null,playSpeed=1;
+function stopPlay(){if(playTimer){clearInterval(playTimer);playTimer=null}const b=$('playBtn');if(b)b.textContent='▶ 播放'}
+$('playBtn').onclick=()=>{if(playTimer)return stopPlay();
+ $('playBtn').textContent='⏸ 暫停';
+ playTimer=setInterval(()=>{if(!S||$('tradePage').classList.contains('hidden'))return stopPlay();advanceBar()},1000/playSpeed)};
+$('speedBtn').onclick=()=>{playSpeed=playSpeed===1?2:playSpeed===2?4:1;$('speedBtn').textContent=playSpeed+'x';
+ if(playTimer){stopPlay();$('playBtn').click()}};
+$('finishBtn').onclick=()=>{if(!S)return;stopPlay();
  const t0=performance.now();
  const rep=ENG.replaySession({base_price:S.stock.basePrice,emerging:S.stock.emerging?1:0},S.seed,S.session.startEquity,S.trades,S.idx);
  const closes=rep.filled.filter(f=>f.side==='sell'||f.side==='cover');
@@ -194,7 +248,7 @@ $('finishBtn').onclick=()=>{if(!S)return;
  cv.addEventListener('pointermove',e=>{if(!drag||!S)return;const r=cv.getBoundingClientRect();
   const shift=Math.round((drag.x-e.clientX)/r.width*view.count);
   view.end=Math.max(view.count,Math.min(S.bars.length,drag.end+shift));cross=idxAt(e.clientX);scheduleDraw();
-  const b=S.bars[cross];if(b)$('tOhlc').textContent=`第 ${Math.max(0,b.i-44)} 日 開 ${b.open} 高 ${b.high} 低 ${b.low} 收 ${b.close} 量 ${b.volume.toLocaleString()} 張`});
+  const b=S.bars[cross];if(b)$('tOhlc').textContent=`第 ${Math.max(0,b.i-44)} 日 開${b.open} 高${b.high} 低${b.low} 收${b.close}`});
  addEventListener('pointerup',()=>drag=null);
  cv.addEventListener('wheel',e=>{e.preventDefault();view.count=Math.max(20,Math.min(165,view.count+(e.deltaY>0?10:-10)));scheduleDraw()},{passive:false});
  cv.addEventListener('touchmove',e=>{if(e.touches.length===2){e.preventDefault();
