@@ -107,8 +107,11 @@ function renderTrade(){
  const own=S.mode==='futures'?ENG.FUTURES[S.contract].margin*Math.abs(S.qty):S.qty>0?S.avgCost*S.qty-(S.loan||0):S.qty<0?(S.shortCollateral||0):0;
  const pnlPct=own>0?pnl/own*100:null;
  $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl)+(pnlPct!=null?' '+(pnlPct>=0?'+':'')+pnlPct.toFixed(1)+'%':'');$('aPnl').className=pnl>=0?"up":"down";
- syncEstimate();drawChart();
+ syncEstimate();fitAssetText();drawChart();
 }
+function fitAssetText(){document.querySelectorAll('#tradePage .asset5 b').forEach(el=>{el.style.fontSize='';let size=parseFloat(getComputedStyle(el).fontSize)||16;
+ while(el.scrollWidth>el.clientWidth&&size>9){size-=0.5;el.style.fontSize=size+'px'}})}
+addEventListener('resize',()=>{if(S&&!$('tradePage').classList.contains('hidden'))fitAssetText()});
 let drawQueued=false;function scheduleDraw(){if(drawQueued)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;drawChart()})}
 function detectPattern(bars){
  const n=bars.length;if(n<3)return{name:'—',bias:''};
