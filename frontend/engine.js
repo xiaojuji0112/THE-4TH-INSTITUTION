@@ -77,10 +77,11 @@ function applyFuturesTrade(st0,side,qty,price,contract){
 function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
  if(mode==="futures")return applyFuturesTrade(st0,side,qty,price,contract);
  if(!["buy","sell","short","cover"].includes(side))throw new Error("交易方向錯誤");
- if(!Number.isSafeInteger(qty)||qty<=0||qty>1e9)throw new Error("股數異常，已拒絕");
+ if(mode==="crypto"){qty=Math.round(qty*1e6)/1e6;if(!(qty>=1e-6)||qty>1e12)throw new Error("數量異常，最小單位 0.000001，已拒絕")}
+ else if(!Number.isSafeInteger(qty)||qty<=0||qty>1e9)throw new Error("股數異常，已拒絕");
  if(!(price>0))throw new Error("價格異常");
  const st=normSt(st0),amount=Math.round(price*qty),fee=Math.max(20,Math.round(amount*FEE));
- if(mode==="us"&&(side==="short"||side==="cover"||margin))throw new Error("美股專區單純買進賣出，無融資融券");
+ if(mode==="us"&&margin)throw new Error("美股專區無融資買進，可現股買進與放空");
  const cLev=mode==="crypto"?(LEVS.includes(Number(lev))?Number(lev):1):1;
  if(mode==="crypto"&&st.qty!==0&&(side==="buy"||side==="short")&&cLev!==(st.posLev||1))throw new Error("持倉中不能調整槓桿，先平倉再改");
  let pnl=0,tax=0;
@@ -96,10 +97,10 @@ function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
   if(self>st.cash)throw new Error(mode==="crypto"&&cLev>1?"保證金不足（需 1/"+cLev+"）":margin?"自備款不足（需四成）":"可用資金不足");
   st.avgCost=(st.avgCost*st.qty+amount+fee)/(st.qty+qty);st.qty+=qty;st.cash-=self;st.loan+=loanAdd;if(mode==="crypto")st.posLev=cLev;
  }else if(side==="sell"){
-  if(qty>st.qty)throw new Error("賣出股數超過持有數量");
+  if(qty>st.qty+1e-9)throw new Error("賣出股數超過持有數量");qty=Math.min(qty,st.qty);
   tax=Math.round(amount*modeCfg(mode).tax);pnl=amount-fee-tax-Math.round(st.avgCost*qty);
   const repay=st.loan?Math.round(st.loan*qty/st.qty):0;
-  st.cash+=amount-fee-tax-repay;st.loan-=repay;st.qty-=qty;if(!st.qty){st.avgCost=0;st.loan=0;st.posLev=1}
+  st.cash+=amount-fee-tax-repay;st.loan-=repay;st.qty=Math.round((st.qty-qty)*1e6)/1e6;if(!st.qty){st.avgCost=0;st.loan=0;st.posLev=1}
  }else if(side==="short"){
   if(st.qty>0)throw new Error("有持股，請先賣出再融券賣出");
   tax=Math.round(amount*modeCfg(mode).tax);
@@ -109,10 +110,10 @@ function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
   st.avgCost=(st.avgCost*held+amount)/(held+qty);st.qty-=qty;
   st.cash-=coll+fee+tax;st.shortCollateral+=coll;st.shortProceeds+=amount;if(mode==="crypto")st.posLev=cLev;
  }else{ // cover 融券回補
-  const held=-st.qty;if(held<=0||qty>held)throw new Error("回補股數超過融券數量");
+  const held=-st.qty;if(held<=0||qty>held+1e-9)throw new Error("回補股數超過融券數量");qty=Math.min(qty,held);
   pnl=Math.round(st.avgCost*qty)-amount-fee;
   const relC=Math.round(st.shortCollateral*qty/held),relP=Math.round(st.shortProceeds*qty/held);
-  st.cash+=relC+relP-amount-fee;st.shortCollateral-=relC;st.shortProceeds-=relP;st.qty+=qty;
+  st.cash+=relC+relP-amount-fee;st.shortCollateral-=relC;st.shortProceeds-=relP;st.qty=Math.round((st.qty+qty)*1e6)/1e6;
   if(!st.qty){st.avgCost=0;st.shortCollateral=0;st.shortProceeds=0;st.posLev=1}
  }
  return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:!!margin,lev:mode==="crypto"?(st.posLev||cLev):undefined}};
@@ -145,7 +146,7 @@ function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract){
  let st={cash:startEquity,qty:0,avgCost:0,loan:0,shortCollateral:0,shortProceeds:0};
  const filled=[];let ti=0;
  for(let idx=Math.max(0,warm-1);idx<=finalIdx;idx++){
-  if((mode==="swing"||mode==="crypto"||mode==="challenge")&&idx>warm-1)st=accrueDay(st,bars[idx].close);
+  if((mode==="swing"||mode==="crypto"||mode==="challenge"||mode==="us")&&idx>warm-1)st=accrueDay(st,bars[idx].close);
   while(ti<trades.length&&trades[ti]&&trades[ti].bar_idx===idx){
    const t=trades[ti++];
    const r=applyTrade(st,t.side,Number(t.qty),bars[idx].close,!!t.margin,mode,contract,t.lev);
