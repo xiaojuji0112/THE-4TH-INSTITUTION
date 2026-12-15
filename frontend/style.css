@@ -390,3 +390,13 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
  #tradePage .ctrlbtns button{padding:5px 4px;font-size:13px}
  #tradePage .sizerow{padding:2px 8px}
 }
+
+/* v101 期貨合約選擇（照第一版 fut-choice：分開卡片、深色底、非藍色） */
+#futModal .futsub{color:#aebbd6;font-size:13px;margin:0 0 14px;line-height:1.5}
+#futModal .futnote{color:#8fa0c2;font-size:12px;margin:12px 0 0;line-height:1.5}
+#futModal .fut-choice{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;padding:14px 16px;margin:0 0 10px;border-radius:14px;border:1px solid rgba(245,197,66,.35);background:rgba(255,255,255,.05);color:#eef2ff;cursor:pointer;text-align:left}
+#futModal .fut-choice:last-child{margin-bottom:0}
+#futModal .fut-choice:active{background:rgba(245,197,66,.14);border-color:#f5c542}
+#futModal .fut-choice strong{font-size:18px;color:#f5c542}
+#futModal .fut-choice span{font-size:13px;color:#c6d2ea}
+#futModal .fut-choice .fut-can{color:#8fa0c2;font-size:12.5px}

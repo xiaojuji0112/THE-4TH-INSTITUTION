@@ -211,9 +211,13 @@ async function startMode(mode,contract){
 }
 $('modeSwing').onclick=()=>startMode('swing');
 $('modeDay').onclick=()=>startMode('day');
-$('modeFut').onclick=()=>$('futModal').classList.remove('hidden');
+$('modeFut').onclick=()=>{const cash=(cacheGet('home')||{}).cash||0;
+ $('futList').innerHTML=Object.entries(ENG.FUTURES).map(([k,f])=>{const n=f.margin?Math.floor(cash/f.margin):0;
+  return `<button type="button" class="fut-choice" data-contract="${k}"><strong>${f.name}</strong><span>保證金 ${fmt(f.margin)}/口・每點 ${f.point} 元・手續費 ${f.fee}/口</span><span class="fut-can">${n>0?'目前資產可下 '+n+' 口':'資產不足，無法下單'}</span></button>`}).join('');
+ document.querySelectorAll('#futModal [data-contract]').forEach(b=>b.onclick=()=>{$('futModal').classList.add('hidden');startMode('futures',b.dataset.contract)});
+ $('futModal').classList.remove('hidden')};
 $('futClose').onclick=()=>$('futModal').classList.add('hidden');
-document.querySelectorAll('#futModal [data-contract]').forEach(b=>b.onclick=()=>{$('futModal').classList.add('hidden');startMode('futures',b.dataset.contract)});
+
 function doTrade(side,qty,btn){
  if(!S)return;qty=Math.floor(qty);
  if(!qty||qty<=0)return alert('請輸入股數');
