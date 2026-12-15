@@ -34,10 +34,12 @@ function render(){
  g.fillStyle='#12233a';g.fillRect(-200,-200,W.w+400,W.h+400);
  g.fillStyle='#162c47';g.fillRect(0,0,W.w,W.h);
  drawRoads(g);
- // 依 y 排序畫建築（近處蓋遠處）
- [...plots].sort((a,b)=>a.y-b.y).forEach(p=>drawPlot(g,p));
+ // 只畫可視範圍內地塊（地圖擴大兩倍後維持流暢）；依 y 排序畫建築（近處蓋遠處）
+ const vx0=cam.x-v.w/cam.scale/2-220,vx1=cam.x+v.w/cam.scale/2+220,vy0=cam.y-v.h/cam.scale/2-260,vy1=cam.y+v.h/cam.scale/2+120;
+ const vis=plots.filter(p=>p.x+p.w>vx0&&p.x<vx1&&p.y+p.h>vy0&&p.y<vy1);
+ [...vis].sort((a,b)=>a.y-b.y).forEach(p=>drawPlot(g,p));
  drawRoadNames(g);
- if(cam.scale>=.34)plots.forEach(p=>drawLabel(g,p));
+ if(cam.scale>=.34)vis.forEach(p=>drawLabel(g,p));
  if(sel)drawLabel(g,sel,true);
 }
 function drawRoads(g){
@@ -86,13 +88,29 @@ function drawPlot(g,p){
  if(p.type!=='landmark'&&p.level===0){drawEmpty(g,p)}
  else if(p.shape)drawLandmark(g,p);
  else drawBuilding(g,p);
- if(p.level>=5&&p.type!=='landmark'){const bw=Math.min(84,p.w-4),bx=p.x+p.w/2,by=p.y+p.h-11;
+ if(p.level>=5&&p.type!=='landmark'){const bw=Math.min(84,p.w-4),bx=p.x+p.w/2,by=p.y+p.h-(p.owner?44:11);
   g.fillStyle='rgba(20,14,2,.92)';rr(g,bx-bw/2,by-9,bw,18,9);g.fill();
   g.strokeStyle='#f5c542';g.lineWidth=1.6;g.stroke();
   g.fillStyle='#ffd968';g.font=`900 ${p.w<90?10:13}px sans-serif`;g.textAlign='center';g.fillText(p.w<90?'★MAX':'★ Lv.5 MAX',bx,by+4)}
+ if(p.owner)drawOwnerTag(g,p); // 持有人名牌直接顯示在建築圖標上，不用放大就看得到
  if(sel&&sel.id===p.id){g.strokeStyle='#f5c542';g.lineWidth=4/cam.scale;rr(g,p.x+2,p.y+2,p.w-4,p.h-4,8);g.stroke()}
  if(p.listPrice){g.fillStyle='#f5c542';g.beginPath();g.arc(p.x+p.w-3,p.y+3,9,0,7);g.fill();
   g.fillStyle='#1a1405';g.font='900 13px sans-serif';g.textAlign='center';g.fillText('售',p.x+p.w-3,p.y+8)}
+}
+/* 持有人名牌：疊在地塊圖標底部，字級隨縮放反向補償（螢幕上約 11px），
+   初始倍率不用放大就看得到；自己的地塊綠框、他人金框 */
+function drawOwnerTag(g,p){
+ const fs=clamp(11/cam.scale,15,34);
+ g.font=`800 ${fs}px "Microsoft JhengHei",sans-serif`;
+ let label='👤'+p.owner;
+ const maxW=p.w-6;
+ while(label.length>2&&g.measureText(label).width>maxW-14)label=label.slice(0,-2)+'…';
+ const w=Math.min(maxW,g.measureText(label).width+16),h=fs+9;
+ const x=p.x+(p.w-w)/2,y=p.y+p.h-h-4;
+ g.fillStyle='rgba(6,12,24,.92)';rr(g,x,y,w,h,h/2);g.fill();
+ g.strokeStyle=p.mine?'#4ade80':'#f5c542';g.lineWidth=Math.max(1.6,1.4/cam.scale);g.stroke();
+ g.fillStyle=p.mine?'#bbf7d0':'#ffe9a8';g.textAlign='center';g.textBaseline='middle';
+ g.fillText(label,x+w/2,y+h/2+1);g.textBaseline='alphabetic';
 }
 function drawEmpty(g,p){
  const grad=g.createLinearGradient(p.x,p.y,p.x,p.y+p.h);grad.addColorStop(0,'#2e6b3e');grad.addColorStop(1,'#1e4d2c');
@@ -354,7 +372,7 @@ function renderPanel(){
   actions=p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold'):'<span class="map-max">未掛牌，不可購買</span>';
  }
  el.innerHTML=`<button type="button" class="map-panel-x" data-act="close">✕</button>
-  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}・信義區${p.zone?'・'+esc(p.zone):''}</span>
+  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}・${p.id<120?'信義區':'松山・南港'}${p.zone?'・'+esc(p.zone):''}</span>
   <div class="map-panel-grid"><div><span>價格</span><b>${fmt(price)}</b></div>
   <div><span>持有者</span><b>${p.owner?esc(p.owner)+(p.mine?'（你）':''):'系統出售'}</b></div>
   <div><span>租金/日</span><b>${p.type!=='landmark'&&p.level===0?'蓋房後產生':fmt(rent)}</b></div></div>
