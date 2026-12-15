@@ -348,4 +348,9 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #pModal .modalcard,#playerModal .modalcard{display:flex;flex-direction:column;max-height:88dvh;overflow:hidden}
 #pModal .records,#playerModal .records{margin-top:10px;text-align:left;min-height:0;display:flex;flex-direction:column}
 #pModal .reclist,#playerModal .reclist{overflow-y:auto;max-height:180px;min-height:0;margin-top:6px}
-.recrow{display:flex;gap:10px;justify-content:space-between;padding:7px 2px;border-bottom:1px solid #22345e;font-size:13px}
+#pModal .reclist,#playerModal .reclist{display:flex;flex-direction:column;gap:8px;padding:2px}
+#pModal .recrow,#playerModal .recrow{display:grid;grid-template-columns:52px minmax(0,1fr) auto 64px;align-items:center;gap:10px;padding:10px 12px;border:1px solid #2a3f6e;border-radius:12px;background:#101d3a;font-size:13px}
+#pModal .recdate,#playerModal .recdate{color:#9db4dd;white-space:nowrap}
+#pModal .recstock,#playerModal .recstock{color:#fff;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pModal .recprofit,#playerModal .recprofit{text-align:right;white-space:nowrap}
+#pModal .ecret,#playerModal .ecret{text-align:right;white-space:nowrap}

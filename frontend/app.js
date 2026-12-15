@@ -464,5 +464,6 @@ async function loadRecords(elId,name){const el=$(elId);if(!el)return;el.textCont
  try{const d=await api('/records'+(name?'?name='+encodeURIComponent(name):''));
   el.innerHTML=d.records.length?d.records.map(r=>{const dt=new Date(r.date.replace(' ','T')+'Z');const ds=isNaN(dt)?r.date.slice(5,10):(dt.getMonth()+1)+'/'+dt.getDate();
    const pf=r.profit==null?'-':(r.profit>=0?'+':'-')+fmt(Math.abs(r.profit));const rt=r.ret==null?'':(r.ret>=0?'+':'')+(r.ret*100).toFixed(1)+'%';
-   return '<div class="recrow"><span>'+ds+'</span><span>'+(MODE_TW[r.mode]||r.mode)+'</span><b class="'+(r.profit>0?'up':r.profit<0?'down':'')+'">'+pf+'</b><span>'+rt+'</span></div>'}).join(''):'尚無戰績';
+   const sn=String(r.stockName||r.stockId||MODE_TW[r.mode]||r.mode||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+   return '<div class="recrow"><span class="recdate">'+ds+'</span><span class="recstock">'+sn+'</span><b class="recprofit '+(r.profit>0?'up':r.profit<0?'down':'')+'">'+pf+'</b><span class="ecret '+(r.ret>0?'up':r.ret<0?'down':'')+'">'+rt+'</span></div>'}).join(''):'尚無戰績';
  }catch(e){el.textContent='載入失敗'}}

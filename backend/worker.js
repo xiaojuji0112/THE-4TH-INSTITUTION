@@ -255,8 +255,8 @@ export default{async fetch(req,env){
    const nm=url.searchParams.get("name");
    const target=nm?await env.DB.prepare("SELECT id FROM users WHERE name=?").bind(nm).first():user;
    if(!target)return err("找不到玩家",404);
-   const rows=(await env.DB.prepare("SELECT mode,result_json,COALESCE(settled_at,finished_at,created_at) at FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL ORDER BY at DESC LIMIT 30").bind(target.id).all()).results;
-   return J({ok:true,records:rows.map(r=>{let j={};try{j=JSON.parse(r.result_json)}catch(e){}return{date:r.at,mode:r.mode,profit:j.profit??null,ret:j.ret??j.returnRate??null}})});
+   const rows=(await env.DB.prepare("SELECT ms.mode,ms.stock_id,st.name stock_name,ms.result_json,COALESCE(ms.settled_at,ms.finished_at,ms.created_at) at FROM market_sessions ms LEFT JOIN stocks st ON st.id=ms.stock_id WHERE ms.user_id=? AND ms.result_json IS NOT NULL ORDER BY at DESC LIMIT 30").bind(target.id).all()).results;
+   return J({ok:true,records:rows.map(r=>{let j={};try{j=JSON.parse(r.result_json)}catch(e){}return{date:r.at,mode:r.mode,stockId:r.stock_id,stockName:r.stock_name||j.stockName||j.stock_name||r.stock_id,profit:j.profit??null,ret:j.ret??j.returnRate??null}})});
   }
   if(p==="/avatar"&&req.method==="POST"){
    const av=String(body.avatar||"");
