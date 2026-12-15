@@ -14,3 +14,8 @@ button{width:100%;padding:16px;border-radius:12px;font-size:19px;font-weight:700
 .or{display:flex;align-items:center;gap:14px;color:#8fa0c2}.or:before,.or:after{content:"";flex:1;height:1px;background:#26365e}
 .hint{text-align:center;color:#7aa2ff;font-size:14px}
 footer{margin-top:auto;text-align:center;color:#8fa0c2;font-size:13px}
+
+.phone{padding:20px}
+.box{flex:1;display:flex;flex-direction:column;gap:18px;background:#101a30;border:1px solid #26365e;border-radius:20px;padding:28px 22px}
+.motto,.card{background:transparent;border:0;padding:0}
+footer{margin-top:auto}
