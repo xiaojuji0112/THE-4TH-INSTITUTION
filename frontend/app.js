@@ -189,6 +189,7 @@ function renderTrade(){
  if($('aMaint')){if(S.mode==='crypto'){const liq=ENG.liqPrice(S);$('aMaint').textContent=liq==null?'—':fmtUSD(liq);$('aMaint').className=liq!=null?'down':''}
   else{$('aMaint').textContent=maint==null?'-':maint.toFixed(0)+'%';$('aMaint').className=maint!=null&&maint<130?'down':''}}
  S.marginOn=S.tradeMode==='margin';
+ if(S.mode==='crypto'&&!S.qty&&(S.lev||1)>50)S.lev=50; // 槓桿最高 50 倍（舊場次持倉中保留原槓桿至平倉，空手即夾回 50）
  if($('levBtn')){$('levBtn').classList.toggle('hidden',S.mode!=='crypto');$('levBtn').textContent='槓桿：'+(S.lev||1)+'倍';$('levBtn').classList.toggle('on',(S.lev||1)>1)}
  $('modeSeg').classList.toggle('hidden',S.mode==='futures'); // 美股做多/做空（無融資）；挑戰賽可融資融券
  document.querySelectorAll('#modeSeg button').forEach(b=>{b.classList.toggle('on',b.dataset.mode===S.tradeMode);
@@ -413,8 +414,8 @@ $('modeFut').onclick=()=>{prefetchFutSeed();const cash=(cacheGet('home')||{}).ca
 $('futClose').onclick=()=>$('futModal').classList.add('hidden');
 function openPick(mode){const list=mode==='us'?ENG.US_STOCKS:ENG.CRYPTO_LIST;
  $('pickTitle').textContent=mode==='us'?'美股專區・選擇股票':'虛擬幣交易場・選擇幣種';
- $('pickSub').textContent=mode==='us'?'費半 30 檔・日K 120 天・無漲跌停・匯率 33（顯示美金、台幣計價）・可買進賣出與放空（無融資）':'12 檔・日K 120 天・無漲跌停・美金計價（匯率 33）・數量可小數・槓桿 1–200 倍（持倉中鎖定）・可做多做空';
- $('pickList').innerHTML=list.map(x=>`<button type="button" class="fut-choice" data-pick="${x.id}"><strong>${x.id} ${x.name}</strong><span>$${x.base.toLocaleString()}・${mode==='us'?'可放空・無融資':'合約・槓桿最高 200 倍'}</span></button>`).join('');
+ $('pickSub').textContent=mode==='us'?'費半 30 檔・日K 120 天・無漲跌停・匯率 33（顯示美金、台幣計價）・可買進賣出與放空（無融資）':'12 檔・日K 120 天・無漲跌停・美金計價（匯率 33）・數量可小數・槓桿 1–50 倍（持倉中鎖定）・可做多做空';
+ $('pickList').innerHTML=list.map(x=>`<button type="button" class="fut-choice" data-pick="${x.id}"><strong>${x.id} ${x.name}</strong><span>$${x.base.toLocaleString()}・${mode==='us'?'可放空・無融資':'合約・槓桿最高 50 倍'}</span></button>`).join('');
  document.querySelectorAll('#pickList [data-pick]').forEach(b=>b.onclick=()=>{$('pickModal').classList.add('hidden');startMode(mode,null,b.dataset.pick)});
  $('pickModal').classList.remove('hidden')}
 $('modeUS').onclick=()=>openPick('us');

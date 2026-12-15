@@ -678,6 +678,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
       const result=s.result_json?JSON.parse(s.result_json):null;
       return J({ok:true,duplicate:true,result})}
     if(stateOf(s)!=="PLAYING")return err("場次狀態不可結算");
+    if(s.mode==="crypto"&&String(s.created_at)>="2026-12-15 16:00:00"&&body.trades.some(t=>Number(t&&t.lev)>50))return err("結算驗證未通過：虛擬幣槓桿最高 50 倍",422); // 2026-12-16 台北時間起新場次最高 50 倍，舊場次重算相容
     const stock=modeStockOf(s)||await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
     let rep;
     try{rep=replaySession(stock,s.seed,s.start_equity,body.trades,Number(body.finalIdx),s.mode,s.stock_id)}

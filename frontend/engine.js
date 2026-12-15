@@ -3,7 +3,7 @@
 const EVENTS=[["法說會報喜，營收創高",.06],["外資大舉買超",.05],["投信連續加碼",.04],["新產品訂單爆發",.08],["財報優於預期",.07],["獲得大客戶長約",.06],["股利政策優於預期",.04],["產業景氣轉強",.05],["併購題材發酵",.07],["庫藏股實施",.05],["法人調升目標價",.04],["新廠投產順利",.05],["訂單能見度提升",.04],["市場資金回流",.03],["技術突破利多",.09],["財報不如預期",-.07],["外資大舉賣超",-.05],["投信調節持股",-.04],["訂單遞延",-.06],["毛利率下滑",-.06],["法人調降評等",-.05],["產業景氣轉弱",-.05],["大客戶砍單",-.08],["匯損衝擊獲利",-.04],["原物料成本上漲",-.04],["監管調查消息",-.07],["高層人事異動",-.03],["市場避險情緒升溫",-.04],["競爭對手降價搶單",-.05],["供應鏈中斷",-.09]];
 const WARM=45,TOTAL=165,FEE=0.001425,TAX=0.003;
 const FUTURES={TXF:{name:"台指期・大台",margin:6000000,point:1200,fee:60,base:23000},MTX:{name:"小型台指・小台",margin:1000000,point:200,fee:20,base:23000},TMF:{name:"微型台指・微台",margin:200000,point:40,fee:10,base:23000}};
-const FX_RATE=33,LEVS=[1,2,5,10,50,100,200];
+const FX_RATE=33,LEVS=[1,2,5,10,50]; // 虛擬幣槓桿最高 50 倍（舊場次 100/200 倍僅供結算重算相容，新場後端拒絕）
 const US_STOCKS=[["NVDA","輝達",185],["AMD","超微",215],["AVGO","博通",350],["MU","美光",240],["TSM","台積電ADR",300],["ASML","艾司摩爾",1050],["AMAT","應用材料",210],["LRCX","科林研發",155],["KLAC","科磊",1150],["MRVL","邁威爾",95],["INTC","英特爾",38],["QCOM","高通",175],["TXN","德州儀器",195],["ADI","亞德諾",245],["NXPI","恩智浦",225],["MCHP","微芯科技",68],["ON","安森美",52],["SWKS","思佳訊",72],["QRVO","威訊聯合",78],["MPWR","芯源系統",920],["ENTG","英特格",105],["TER","泰瑞達",155],["COHR","高意",165],["WOLF","沃孚半導體",18],["CRUS","凌雲半導體",118],["DIOD","達爾科技",42],["POWI","帕沃英蒂格盛",58],["AMKR","艾克爾",32],["FORM","福姆因子",48],["LSCC","萊迪思",62]].map(([id,name,base])=>({id,name,base,sector:"美股半導體"}));
 const CRYPTO_LIST=[["BTC","比特幣",97000],["ETH","以太幣",3400],["SOL","Solana",210],["DOGE","狗狗幣",0.32],["XRP","瑞波幣",2.4],["ADA","Cardano",0.95],["AVAX","Avalanche",38],["LINK","Chainlink",22],["DOT","Polkadot",7],["LTC","萊特幣",105],["NEAR","NEAR",5.2],["PEPE","Pepe",0.000018]].map(([id,name,base])=>({id,name,base,sector:"虛擬幣"}));
 const US_EVENTS=[["Fed 降息 1 碼，科技股大漲",.065],["Fed 降息 2 碼，市場狂歡",.10],["Fed 升息，估值遭壓縮",-.065],["Fed 鷹派談話，降息預期降溫",-.04],["FOMC 暗示暫停升息",.05],["CPI 低於預期，通膨降溫",.055],["CPI 高於預期，市場擔憂",-.055],["非農就業過熱，升息疑慮再起",-.035],["俄烏戰爭升級，油價飆漲避險升溫",-.08],["俄烏停火談判傳出進展",.065],["中東衝突擴大，市場恐慌",-.065],["台海軍演，半導體供應鏈承壓",-.10],["美中關稅戰升級",-.07],["AI 晶片出口管制加碼",-.09],["出口管制放寬豁免",.08],["NVIDIA 財報大超預期，半導體噴出",.12],["AI 資料中心資本支出上修",.08],["AI 泡沫疑慮，訂單砍單傳聞",-.08],["財報暴雷＋指引下修",-.16],["財報超預期＋上修指引",.16],["宣布股票分割",.065],["大型併購案宣布",.10],["銀行倒閉引發恐慌（SVB 事件）",-.095],["美債殖利率飆破 5%",-.055],["VIX 飆破 40，恐慌性殺盤",-.085],["迷因股軋空熱潮",.085],["HBM 缺貨，記憶體報價大漲",.08],["晶片庫存調整，需求疲弱",-.065],["先進封裝產能吃緊",.065]];
@@ -44,9 +44,15 @@ function genBars(stock,seed,mode){
 }
 const MARGIN_RATIO=0.6,SHORT_MARGIN=0.9,MARGIN_RATE=0.065/365,BORROW_RATE=0.0003;
 function normSt(st){return{cash:st.cash,qty:st.qty||0,avgCost:st.avgCost||0,loan:st.loan||0,shortCollateral:st.shortCollateral||0,shortProceeds:st.shortProceeds||0,posLev:st.posLev||1}}
+// 資產權益＝現在全部平倉的淨值（預扣平倉手續費稅），賣出入帳與顯示一致，不會賣出瞬間再掉一截像重複扣費
 function equityOf(st,price,mode,contract){st=normSt(st);
- if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF;return Math.round(st.cash+(st.qty?Math.round((price-st.avgCost)*st.qty*c.point):0))}
- return Math.round(st.cash+(st.qty>0?st.qty*price-st.loan:0)+(st.qty<0?st.shortCollateral+st.shortProceeds+st.qty*price:0))}
+ if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF;if(!st.qty||!(price>0))return Math.round(st.cash);
+  const q=Math.abs(st.qty),closeFee=c.fee*q,closeTax=Math.round(price*c.point*q*0.00002);
+  return Math.max(0,Math.round(st.cash+Math.round((price-st.avgCost)*st.qty*c.point)-closeFee-closeTax))}
+ if(!st.qty||!(price>0))return Math.round(st.cash);
+ const amount=Math.round(price*Math.abs(st.qty)),fee=Math.max(20,Math.round(amount*FEE)),tax=Math.round(amount*modeCfg(mode).tax);
+ if(st.qty>0)return Math.round(st.cash+(st.loan?Math.max(0,amount-fee-tax-st.loan):amount-fee-tax));
+ return Math.round(st.cash+Math.max(0,st.shortCollateral+st.shortProceeds-amount-fee))}
 // 未實現損益＝現在全部平倉的淨損益，先扣除手續費與稅：多單買進費已含 avgCost，再扣賣出費稅；空單扣開倉費稅＋回補費；期貨扣開倉＋平倉費稅
 function unrealizedPnl(st,price,mode,contract){st=normSt(st);if(!st.qty||!(price>0))return 0;
  if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF,q=Math.abs(st.qty);
@@ -81,8 +87,9 @@ function applyFuturesTrade(st0,side,qty,price,contract){
  }else{
   const held=side==="sell"?st.qty:-st.qty;
   if(held<=0||qty>held)throw new Error("平倉口數超過持有口數");
-  pnl=Math.round((side==="sell"?price-st.avgCost:st.avgCost-price)*qty*c.point);
-  pnl=Math.max(pnl,fee+tax-st.cash);st.cash+=pnl-fee-tax;st.qty+=side==="sell"?-qty:qty;if(!st.qty)st.avgCost=0;
+  const openFee=c.fee*qty,openTax=Math.round(st.avgCost*c.point*qty*0.00002); // 已實現損益含開倉費稅，與未實現同口徑；開倉費稅開倉時已扣現金，平倉入帳不重扣
+  pnl=Math.round((side==="sell"?price-st.avgCost:st.avgCost-price)*qty*c.point)-openFee-openTax-fee-tax;
+  pnl=Math.max(pnl,-st.cash-openFee-openTax);st.cash+=pnl+openFee+openTax;st.qty+=side==="sell"?-qty:qty;if(!st.qty)st.avgCost=0;
  }
  return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:false}};
 }
@@ -94,7 +101,7 @@ function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
  if(!(price>0))throw new Error("價格異常");
  const st=normSt(st0),amount=Math.round(price*qty),fee=Math.max(20,Math.round(amount*FEE));
  if(mode==="us"&&margin)throw new Error("美股專區無融資買進，可現股買進與放空");
- const cLev=mode==="crypto"?(LEVS.includes(Number(lev))?Number(lev):1):1;
+ const cLev=mode==="crypto"?([...LEVS,100,200].includes(Number(lev))?Number(lev):1):1; // 100/200 僅相容舊場次重算，新場 UI 最高 50 且後端拒絕新場 >50
  if(mode==="crypto"&&st.qty!==0&&(side==="buy"||side==="short")&&cLev!==(st.posLev||1))throw new Error("持倉中不能調整槓桿，先平倉再改");
  let pnl=0,tax=0;
  if(mode==="day"){ // 當沖信用沖銷：資買須券賣沖銷、券賣須資買回補，不可混倉
@@ -124,9 +131,10 @@ function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
   st.cash-=coll+fee+tax;st.shortCollateral+=coll;st.shortProceeds+=amount;if(mode==="crypto")st.posLev=cLev;
  }else{ // cover 融券回補
   const held=-st.qty;if(held<=0||qty>held+1e-9)throw new Error("回補股數超過融券數量");qty=Math.min(qty,held);
-  pnl=Math.round(st.avgCost*qty)-amount-fee;
+  const openFeeAlloc=Math.round(Math.max(20,Math.round(st.avgCost*held*FEE))*qty/held),openTaxAlloc=Math.round(Math.round(st.avgCost*held*modeCfg(mode).tax)*qty/held); // 已實現含開倉費稅（依回補比例分攤），與未實現同口徑；開倉費稅開倉時已扣現金，回補入帳不重扣
+  pnl=Math.round(st.avgCost*qty)-amount-fee-openFeeAlloc-openTaxAlloc;
   const relC=Math.round(st.shortCollateral*qty/held),relP=Math.round(st.shortProceeds*qty/held);
-  pnl=Math.max(pnl,-relC);st.cash+=Math.max(0,relC+relP-amount-fee);st.shortCollateral-=relC;st.shortProceeds-=relP;st.qty=Math.round((st.qty+qty)*1e6)/1e6;
+  pnl=Math.max(pnl,-(relC+openFeeAlloc+openTaxAlloc));st.cash+=Math.max(0,relC+relP-amount-fee);st.shortCollateral-=relC;st.shortProceeds-=relP;st.qty=Math.round((st.qty+qty)*1e6)/1e6;
   if(!st.qty){st.avgCost=0;st.shortCollateral=0;st.shortProceeds=0;st.posLev=1}
  }
  return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:!!margin,lev:mode==="crypto"?(st.posLev||cLev):undefined}};
@@ -217,13 +225,13 @@ const landPlot=id=>LAND_PLOTS.find(p=>p.id===Number(id))||null;
 /* 可選建築類型（Huang 提供 7 種建物圖，各 Lv.1~5）：建造成本依現實金額固定定價，後端以此驗證。
    精緻住宅依地段 1~2 千萬（見 landBuildBase）；其餘固定：住宅大樓 1 億、商辦 10 億、購物中心 50 億、科技園區 500 億、豪華酒店 30 億、金融總部 300 億 */
 const LAND_BUILDINGS={
- townhouse:{name:"精緻住宅",icon:"🏡",cost:15000000,rentRate:0.006,hue:24},
- apartment:{name:"住宅大樓",icon:"🏢",cost:100000000,rentRate:0.008,hue:212},
- office:{name:"商業辦公大樓",icon:"🏙️",cost:1000000000,rentRate:0.010,hue:222},
- mall:{name:"購物中心",icon:"🛍️",cost:5000000000,rentRate:0.011,hue:320},
- tech:{name:"科技園區",icon:"💠",cost:50000000000,rentRate:0.0125,hue:196},
- hotel:{name:"豪華酒店",icon:"🏨",cost:3000000000,rentRate:0.014,hue:44},
- finance:{name:"金融總部",icon:"🏦",cost:30000000000,rentRate:0.017,hue:262}};
+ townhouse:{name:"精緻住宅",icon:"🏡",cost:15000000,rentRate:0.06,hue:24},
+ apartment:{name:"住宅大樓",icon:"🏢",cost:100000000,rentRate:0.08,hue:212},
+ office:{name:"商業辦公大樓",icon:"🏙️",cost:1000000000,rentRate:0.10,hue:222},
+ mall:{name:"購物中心",icon:"🛍️",cost:5000000000,rentRate:0.11,hue:320},
+ tech:{name:"科技園區",icon:"💠",cost:50000000000,rentRate:0.125,hue:196},
+ hotel:{name:"豪華酒店",icon:"🏨",cost:3000000000,rentRate:0.14,hue:44},
+ finance:{name:"金融總部",icon:"🏦",cost:30000000000,rentRate:0.17,hue:262}};
 const LAND_MAX_LEVEL=5;
 const LAND_RENT_MULT=[0,1,1.9,3.2,5,8];       // Lv.1~5 租金倍率（視覺高度同步成長）
 const LAND_UPGRADE_MULT=[0,1.2,2,3.2,5];        // Lv.1→2 … Lv.4→5 升級成本（×建造成本基準）
@@ -234,7 +242,7 @@ const landBuildBase=(plot,type)=>{
  if(type==="townhouse")return Math.round((10000000+Math.min(10000000,plot.price*0.03))/100000)*100000;
  return b.cost;
 };
-// 租金：以建造成本為基準同步（成本越高租金越高）；地標買下即收租；未蓋房（level 0）租金 0
+// 蓋房租金：以建造成本為基準 6%–17%/日（2026-12-15 提高 10 倍，成本越高租金越高）；地標租金不變；未蓋房（level 0）租金 0
 const landRentPerDay=(plot,level,type)=>{
  if(plot.type==="landmark")return Math.round(plot.price*0.015);
  const lv=Math.max(0,Math.min(LAND_MAX_LEVEL,level||0));if(lv<=0)return 0;
