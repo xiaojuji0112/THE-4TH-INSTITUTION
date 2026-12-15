@@ -1,0 +1,177 @@
+// 第四法人 backend — server-authoritative assets & market engine (original implementation)
+const EVENTS=[["法說會報喜，營收創高",.06],["外資大舉買超",.05],["投信連續加碼",.04],["新產品訂單爆發",.08],["財報優於預期",.07],["獲得大客戶長約",.06],["股利政策優於預期",.04],["產業景氣轉強",.05],["併購題材發酵",.07],["庫藏股實施",.05],["法人調升目標價",.04],["新廠投產順利",.05],["訂單能見度提升",.04],["市場資金回流",.03],["技術突破利多",.09],["財報不如預期",-.07],["外資大舉賣超",-.05],["投信調節持股",-.04],["訂單遞延",-.06],["毛利率下滑",-.06],["法人調降評等",-.05],["產業景氣轉弱",-.05],["大客戶砍單",-.08],["匯損衝擊獲利",-.04],["原物料成本上漲",-.04],["監管調查消息",-.07],["高層人事異動",-.03],["市場避險情緒升溫",-.04],["競爭對手降價搶單",-.05],["供應鏈中斷",-.09]];
+const WARM=45,TOTAL=165,FEE=0.001425,TAX=0.003;
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type,Authorization","Access-Control-Allow-Methods":"GET,POST,OPTIONS"};
+const J=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{...cors,"Content-Type":"application/json"}});
+const err=(m,s=400)=>J({ok:false,error:m},s);
+async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function tick(p){return p<10?.01:p<50?.05:p<100?.1:p<500?.5:p<1000?1:5}
+const roundTick=p=>{const t=tick(p);return Math.max(t,Math.round(p/t)*t)};
+function genBars(stock,seed){
+ const r=rng(seed),lim=stock.emerging?0.5:0.10;let price=stock.base_price*(0.85+r()*0.3),trend=(r()-0.48)*0.004,vol=0.012+r()*0.02;const bars=[];
+ for(let i=0;i<TOTAL;i++){
+  if(i>0&&i%20===0){trend=(r()-0.48)*0.005;vol=0.01+r()*0.025}
+  const prev=price;let ev=null,shock=0;
+  if(i>=WARM&&r()<0.09){const e=EVENTS[Math.floor(r()*30)];ev=e[0];shock=e[1]*(0.5+r())}
+  const gap=(r()-0.5)*vol*0.6;
+  let open=roundTick(prev*(1+gap));
+  open=Math.min(prev*(1+lim),Math.max(prev*(1-lim),open));
+  let ch=trend+(r()+r()+r()-1.5)/1.5*vol+shock;
+  ch=Math.max(-lim,Math.min(lim,ch));
+  let close=roundTick(prev*(1+ch));
+  close=Math.min(roundTick(prev*(1+lim)),Math.max(roundTick(prev*(1-lim)),close));
+  const hi=roundTick(Math.min(prev*(1+lim),Math.max(open,close)*(1+r()*vol*0.5)));
+  const lo=roundTick(Math.max(prev*(1-lim),Math.min(open,close)*(1-r()*vol*0.5)));
+  const volume=Math.round((200+r()*4800)*(1+Math.abs(ch)*18+(ev?1.5:0)));
+  bars.push({i,open:+open.toFixed(2),high:+hi.toFixed(2),low:+lo.toFixed(2),close:+close.toFixed(2),volume,event:ev,prevClose:+prev.toFixed(2)});
+  price=close;
+ }
+ return bars;
+}
+async function auth(env,req){
+ const t=(req.headers.get("Authorization")||"").replace("Bearer ","");if(!t)return null;
+ const h=await sha(t);
+ return await env.DB.prepare("SELECT u.id,u.name,a.cash,a.coins FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.token_hash=?").bind(h).first();
+}
+async function issueToken(env,userId){
+ const token=crypto.randomUUID()+crypto.randomUUID();
+ await env.DB.prepare("UPDATE users SET token_hash=?,last_seen=datetime('now') WHERE id=?").bind(await sha(token),userId).run();
+ return token;
+}
+async function sessionView(env,s){
+ const stock=await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
+ const bars=genBars(stock,s.seed).slice(0,s.idx+1);
+ const pos=await env.DB.prepare("SELECT * FROM positions WHERE session_id=?").bind(s.id).first();
+ const user=await env.DB.prepare("SELECT a.cash FROM user_assets a WHERE a.user_id=?").bind(s.user_id).first();
+ const cur=bars[bars.length-1];
+ const trades=(await env.DB.prepare("SELECT side,qty,price,amount,fee,tax,pnl,bar_idx,created_at FROM trades WHERE session_id=? ORDER BY created_at").bind(s.id).all()).results;
+ return {session:{id:s.id,mode:s.mode,idx:s.idx,day:Math.max(0,s.idx-WARM+1),totalDays:120,status:s.status,startEquity:s.start_equity},
+  stock:{id:stock.id,name:stock.name,sector:stock.sector,emerging:!!stock.emerging},
+  bars,price:cur.close,prevClose:cur.prevClose,event:cur.event,
+  cash:user.cash,qty:pos?pos.qty:0,avgCost:pos?pos.avg_cost:0,
+  equity:user.cash+(pos?Math.round(pos.qty*cur.close):0),trades};
+}
+export default{async fetch(req,env){
+ if(req.method==="OPTIONS")return new Response(null,{headers:cors});
+ const url=new URL(req.url),p=url.pathname;
+ try{
+  if(p==="/health")return J({ok:true,service:"fourth-api"});
+  const body=req.method==="POST"?await req.json().catch(()=>({})): {};
+  if(p==="/auth/register"&&req.method==="POST"){
+   const name=String(body.name||"").trim().slice(0,12),code=String(body.code||"").trim().toUpperCase();
+   if(!name||code.length<8)return err("名字與備用碼必填");
+   const codeHash=await sha("t4:"+code);
+   const exist=await env.DB.prepare("SELECT id FROM users WHERE code_hash=?").bind(codeHash).first();
+   if(exist){const token=await issueToken(env,exist.id);const u=await env.DB.prepare("SELECT u.name,a.cash FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.id=?").bind(exist.id).first();return J({ok:true,token,name:u.name,cash:u.cash,existing:true})}
+   const nameTaken=await env.DB.prepare("SELECT id FROM users WHERE name=?").bind(name).first();
+   if(nameTaken)return err("這個名字已被使用，請換一個",409);
+   const id=crypto.randomUUID();
+   await env.DB.batch([
+    env.DB.prepare("INSERT INTO users(id,name,code_hash,created_at) VALUES(?,?,?,datetime('now'))").bind(id,name,codeHash),
+    env.DB.prepare("INSERT INTO user_assets(user_id,cash,coins,updated_at) VALUES(?,1000000,0,datetime('now'))").bind(id),
+    env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,1000000,1000000,'initial',datetime('now'))").bind(crypto.randomUUID(),id,"initial"),
+    env.DB.prepare("INSERT OR IGNORE INTO player_records(user_id,mode) VALUES(?,'swing')").bind(id)]);
+   const token=await issueToken(env,id);
+   return J({ok:true,token,name,cash:1000000});
+  }
+  if(p==="/auth/login"&&req.method==="POST"){
+   const code=String(body.code||"").trim().toUpperCase();if(code.length<8)return err("請輸入備用碼");
+   const u=await env.DB.prepare("SELECT u.id,u.name,a.cash FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.code_hash=?").bind(await sha("t4:"+code)).first();
+   if(!u)return err("備用碼不正確，找不到帳號",404);
+   return J({ok:true,token:await issueToken(env,u.id),name:u.name,cash:u.cash});
+  }
+  const user=await auth(env,req);if(!user)return err("未登入",401);
+  if(p==="/me"){
+   const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='swing'").bind(user.id).first();
+   const open=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND status='open' ORDER BY created_at DESC").bind(user.id).first();
+   return J({ok:true,name:user.name,cash:user.cash,coins:user.coins,bestSwing:rec?rec.best_return:null,plays:rec?rec.plays:0,openSession:open?open.id:null});
+  }
+  if(p==="/stocks/search"){
+   const q="%"+(url.searchParams.get("q")||"")+"%";
+   const rows=(await env.DB.prepare("SELECT id,name,sector,base_price,emerging FROM stocks WHERE id LIKE ? OR name LIKE ? ORDER BY id LIMIT 20").bind(q,q).all()).results;
+   return J({ok:true,stocks:rows});
+  }
+  if(p==="/session/start"&&req.method==="POST"){
+   const open=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND status='open'").bind(user.id).first();
+   if(open)return J({ok:true,...await sessionView(env,open),resumed:true});
+   let stock;
+   if(body.stockId)stock=await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(String(body.stockId)).first();
+   else stock=await env.DB.prepare("SELECT * FROM stocks ORDER BY RANDOM() LIMIT 1").first();
+   if(!stock)return err("找不到股票",404);
+   const seed=crypto.getRandomValues(new Uint32Array(1))[0];
+   const id=crypto.randomUUID();
+   await env.DB.batch([
+    env.DB.prepare("INSERT INTO market_sessions(id,user_id,mode,stock_id,seed,idx,start_equity,created_at) VALUES(? ,?,'swing',?,?,?,?,datetime('now'))").bind(id,user.id,stock.id,seed,WARM-1,user.cash),
+    env.DB.prepare("INSERT INTO positions(session_id,user_id,stock_id,qty,avg_cost) VALUES(?,?,?,0,0)").bind(id,user.id,stock.id)]);
+   const s=await env.DB.prepare("SELECT * FROM market_sessions WHERE id=?").bind(id).first();
+   return J({ok:true,...await sessionView(env,s)});
+  }
+  const sess=async()=>await env.DB.prepare("SELECT * FROM market_sessions WHERE id=? AND user_id=?").bind(String(body.sessionId||url.searchParams.get("id")||""),user.id).first();
+  if(p==="/session"&&req.method==="GET"){const s=await sess();if(!s)return err("場次不存在",404);return J({ok:true,...await sessionView(env,s)})}
+  if(p==="/session/advance"&&req.method==="POST"){
+   const s=await sess();if(!s||s.status!=="open")return err("場次已結束");
+   if(s.idx>=TOTAL-1)return err("已到最後一天，請結算");
+   await env.DB.prepare("UPDATE market_sessions SET idx=idx+1 WHERE id=? AND idx=?").bind(s.id,s.idx).run();
+   s.idx++;return J({ok:true,...await sessionView(env,s)});
+  }
+  if(p==="/trade"&&req.method==="POST"){
+   const s=await sess();if(!s||s.status!=="open")return err("場次已結束");
+   const side=body.side,qty=Number(body.qty),idem=String(body.idemKey||"");
+   if(!idem)return err("缺少冪等鍵");
+   const dup=await env.DB.prepare("SELECT id FROM orders WHERE idem_key=?").bind(idem).first();
+   if(dup)return J({ok:true,duplicate:true,...await sessionView(env,s)});
+   if(side!=="buy"&&side!=="sell")return err("交易方向錯誤");
+   if(!Number.isSafeInteger(qty)||qty<=0||qty>1e9)return err("股數異常，已拒絕");
+   const stock=await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
+   const price=genBars(stock,s.seed)[s.idx].close; // server price only; client price ignored
+   const amount=Math.round(price*qty),fee=Math.max(20,Math.round(amount*FEE));
+   const pos=await env.DB.prepare("SELECT * FROM positions WHERE session_id=?").bind(s.id).first();
+   const cashRow=await env.DB.prepare("SELECT cash FROM user_assets WHERE user_id=?").bind(user.id).first();
+   let newCash,newQty,newAvg,pnl=0,tax=0;
+   if(side==="buy"){
+    if(amount+fee>cashRow.cash)return err("可用資金不足");
+    newCash=cashRow.cash-amount-fee;newQty=pos.qty+qty;
+    newAvg=(pos.avg_cost*pos.qty+amount+fee)/newQty;
+   }else{
+    if(qty>pos.qty)return err("賣出股數超過持有數量");
+    tax=Math.round(amount*TAX);pnl=amount-fee-tax-Math.round(pos.avg_cost*qty);
+    newCash=cashRow.cash+amount-fee-tax;newQty=pos.qty-qty;newAvg=newQty?pos.avg_cost:0;
+   }
+   const oid=crypto.randomUUID();
+   await env.DB.batch([
+    env.DB.prepare("INSERT INTO orders(id,user_id,session_id,idem_key,side,qty,status,created_at) VALUES(?,?,?,?,?,?,'filled',datetime('now'))").bind(oid,user.id,s.id,idem,side,qty),
+    env.DB.prepare("INSERT INTO trades(id,order_id,user_id,session_id,stock_id,side,qty,price,amount,fee,tax,pnl,bar_idx,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),oid,user.id,s.id,s.stock_id,side,qty,price,amount,fee,tax,pnl,s.idx),
+    env.DB.prepare("UPDATE user_assets SET cash=?,updated_at=datetime('now') WHERE user_id=?").bind(newCash,user.id),
+    env.DB.prepare("UPDATE positions SET qty=?,avg_cost=? WHERE session_id=?").bind(newQty,newAvg,s.id),
+    env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,side,newCash-cashRow.cash,newCash,oid)]);
+   return J({ok:true,filled:{side,qty,price,amount,fee,tax,pnl},...await sessionView(env,s)});
+  }
+  if(p==="/session/finish"&&req.method==="POST"){
+   const s=await sess();if(!s)return err("場次不存在",404);
+   if(s.status!=="open"){const v=await sessionView(env,s);return J({ok:true,duplicate:true,result:{finalCash:v.cash,profit:v.cash-s.start_equity,returnRate:s.start_equity?(v.cash-s.start_equity)/s.start_equity:0},...v})}
+   const stock=await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
+   const price=genBars(stock,s.seed)[s.idx].close;
+   const pos=await env.DB.prepare("SELECT * FROM positions WHERE session_id=?").bind(s.id).first();
+   const cashRow=await env.DB.prepare("SELECT cash FROM user_assets WHERE user_id=?").bind(user.id).first();
+   let newCash=cashRow.cash;const stmts=[];
+   if(pos.qty>0){
+    const amount=Math.round(price*pos.qty),fee=Math.max(20,Math.round(amount*FEE)),tax=Math.round(amount*TAX);
+    const pnl=amount-fee-tax-Math.round(pos.avg_cost*pos.qty);newCash+=amount-fee-tax;
+    const oid=crypto.randomUUID();
+    stmts.push(env.DB.prepare("INSERT INTO orders(id,user_id,session_id,idem_key,side,qty,status,created_at) VALUES(?,?,?,?,?,?,'filled',datetime('now'))").bind(oid,user.id,s.id,"finish-"+s.id,"sell",pos.qty));
+    stmts.push(env.DB.prepare("INSERT INTO trades(id,order_id,user_id,session_id,stock_id,side,qty,price,amount,fee,tax,pnl,bar_idx,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),oid,user.id,s.id,s.stock_id,"sell",pos.qty,price,amount,fee,tax,pnl,s.idx));
+    stmts.push(env.DB.prepare("UPDATE positions SET qty=0,avg_cost=0 WHERE session_id=?").bind(s.id));
+    stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"finish_sell",newCash-cashRow.cash,newCash,oid));
+   }
+   const ret=s.start_equity>0?(newCash-s.start_equity)/s.start_equity:0;
+   stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,updated_at=datetime('now') WHERE user_id=?").bind(newCash,user.id));
+   stmts.push(env.DB.prepare("UPDATE market_sessions SET status='finished',finished_at=datetime('now') WHERE id=?").bind(s.id));
+   stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,plays,wins) VALUES(?,'swing',?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,ret>0?1:0));
+   await env.DB.batch(stmts);
+   s.status="finished";
+   return J({ok:true,result:{finalCash:newCash,profit:newCash-s.start_equity,returnRate:ret},...await sessionView(env,s)});
+  }
+  return err("not found",404);
+ }catch(e){return err("server: "+e.message,500)}
+}};

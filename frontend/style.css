@@ -67,3 +67,30 @@ footer{text-align:center;color:#8fa0c2;font-size:12px}
 .bottomnav{height:84px;align-items:center;padding-top:6px}
 .bottomnav button{flex:1;font-size:28px;padding:8px 0}
 .bottomnav span{font-size:15px}
+
+/* swing trade page */
+#tradePage{gap:7px}
+.tradehead{display:flex;align-items:center;gap:10px;min-width:0}
+.tradehead .back{width:38px;height:38px;flex:none;background:#16223f;border:1px solid #26365e;color:#fff;font-size:24px;padding:0;border-radius:10px}
+.tstock{flex:1;min-width:0}.tstock b{font-size:19px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tstock span{color:#8fa0c2;font-size:12px}
+.tprice{text-align:right;flex:none}.tprice b{font-size:22px;display:block}.tprice span{font-size:13px}
+.up{color:#ff5a5a}.down{color:#2ecc71}
+.ohlc{color:#aebbd6;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chartwrap{position:relative;flex:1;min-height:38dvh;background:#0d1528;border:1px solid #26365e;border-radius:14px;overflow:hidden}
+#chart{width:100%;height:100%;display:block;touch-action:none}
+.eventtag{position:absolute;top:8px;left:8px;background:rgba(42,33,24,.92);color:#f5c542;border:1px solid #f5c542;border-radius:999px;padding:4px 10px;font-size:12px;max-width:92%}
+.asset5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;text-align:center;background:#101a30;border:1px solid #26365e;border-radius:12px;padding:8px 4px}
+.asset5 span{color:#8fa0c2;font-size:11px;display:block}.asset5 b{font-size:clamp(12px,3.8vw,16px);overflow-wrap:anywhere}
+.panel{display:flex;flex-direction:column;gap:7px;background:#101a30;border:1px solid #26365e;border-radius:14px;padding:10px}
+.prow{display:flex;align-items:center;gap:8px;min-width:0}.prow label{color:#aebbd6;font-size:13px;flex:none}
+.prow input[type=range]{flex:1;min-width:0;accent-color:#f5c542}
+.prow input[type=number]{width:76px;min-width:0;background:#0d1528;border:1px solid #2b3d68;border-radius:8px;color:#fff;padding:8px;font-size:15px}
+.estimate{color:#d8c9a3;font-size:13px;text-align:center}
+.tradebtns{display:flex;gap:8px}.tradebtns button{flex:1;padding:12px 4px;font-size:17px}
+.buy{background:#d92d20;border:0;color:#fff}.sell{background:#12805c;border:0;color:#fff}
+.sell2{background:transparent;border:1px solid #12805c;color:#2ecc71}
+.next{background:#f5c542;border:0;color:#1a1405}.ghost2{background:transparent;border:1px solid #35508c;color:#7aa2ff}
+.searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0;background:#0d1528;border:1px solid #2b3d68;border-radius:8px;color:#fff;padding:9px;font-size:14px}
+.searchrow button{width:auto;flex:none;background:#16223f;border:1px solid #35508c;color:#7aa2ff;padding:9px 12px;font-size:14px}
+.toast{position:fixed;top:calc(10px + env(safe-area-inset-top));left:0;right:0;z-index:50;background:#f5c542;color:#1a1405;font-weight:800;text-align:center;padding:14px 10px;font-size:16px}
