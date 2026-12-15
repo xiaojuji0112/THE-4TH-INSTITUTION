@@ -130,7 +130,8 @@ h1{font-size:clamp(24px,8vw,34px)}
 .modes button{min-height:64px;padding:8px 10px}
 .homebox{gap:7px}
 .announce{padding:9px 11px}
-#homePage .bottomnav{width:calc(100% + 32px);margin-left:-16px;margin-right:-16px;margin-bottom:-16px;border-radius:0 0 20px 20px;background:#0d1528}
+#homePage .bottomnav{width:calc(100% + 32px);margin-left:-16px;margin-right:-16px;margin-bottom:0;height:76px;padding-bottom:2px;background:#0d1528}
+#homePage .appfooter{flex:none;margin:-6px -16px -16px;padding:2px 14px calc(8px + env(safe-area-inset-bottom));background:#0d1528;border-radius:0 0 20px 20px;font-size:10px;line-height:1.5;color:#8fa0c2;text-align:center}
 #pModal .pavatar{width:64px;height:64px;margin:0 auto 14px;border-radius:16px;background:#2a2118;font-size:34px}
 #pModal .change-avatar{margin-top:16px;background:#16223f;border:1px solid #35508c;color:#7aa2ff}
 #avatarModal{z-index:60}
