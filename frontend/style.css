@@ -184,3 +184,6 @@ footer{font-size:11px}
 #setModal textarea{width:100%;min-height:76px;resize:none;background:#0d1528;border:1px solid #2b3d68;border-radius:10px;color:#fff;padding:10px;font-family:inherit;font-size:14px}
 #setModal .set-send{margin-top:10px;background:#2f6bff;border:0;color:#fff}
 #setModal .set-logout{margin-top:10px;background:transparent;border:1px solid #7a2b3a;color:#ff7a8a}
+
+#homePage .brandrow{display:flex;align-items:center;gap:10px}
+#homePage .homemark{width:40px;height:40px;object-fit:contain}
