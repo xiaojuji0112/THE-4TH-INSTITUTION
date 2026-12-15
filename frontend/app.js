@@ -568,7 +568,7 @@ function renderBoardRows(rows){
   else val=r.value==null?'-':((r.value>=0?'+':'-')+fmt(Math.abs(r.value)));
   const sub=bvType==='cash'?'':('資產 '+fmt(r.cash));
   const avInner=r.avatar&&r.avatar.startsWith('data:')?'<span class="av-emoji">👤</span><img class="av-img" alt="" onerror="this.remove()" src="'+esc(r.avatar)+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
-  return '<div class="bv-row'+(r.me?' me':'')+'" data-player="'+i+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
+  return '<div class="bv-row'+(r.me?' me':'')+(r.cardBg?' cardbg-'+r.cardBg:'')+'" data-player="'+i+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
  }).join('');
  const bs=$('bvList').scrollTop;
  if($('bvList').dataset.hash!==bh){$('bvList').innerHTML=bh;$('bvList').dataset.hash=bh;$('bvList').scrollTop=bs}
@@ -636,7 +636,7 @@ idle(ensureAssets);
 let shopState={items:[],equipped:null,equippedBg:null,customTitle:null,coins:0};
 function applyCardBg(bg){if(bg&&!BG_DEFS.some(d=>d[0]===bg))bg=null;try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
  [$('playerCard'),document.querySelector('#pModal .modalcard')].forEach(el=>{if(el)el.className=el.className.replace(/\s*cardbg-\w+/g,'')+(bg?' cardbg-'+bg:'')});
- boardRows.forEach(r=>{if(r.me)r.cardBg=bg});Object.values(boardCache).forEach(c=>c.rows&&c.rows.forEach(r=>{if(r.me)r.cardBg=bg}))} // 自己換背景即時同步排行榜玩家卡，不等下次抓榜
+ boardRows.forEach(r=>{if(r.me)r.cardBg=bg});Object.values(boardCache).forEach(c=>c.rows&&c.rows.forEach(r=>{if(r.me)r.cardBg=bg}));if(boardRows.length&&$('bvList')){$('bvList').dataset.hash='';renderBoardRows(boardRows)}} // 購買/換個人背景即時更新排行榜自己的列與玩家卡，不等下次抓榜
 function shopBtn(it,eq,type,id){
  if(eq)return '<button data-shop="unequip" data-type="'+type+'" class="using">使用中</button>';
  if(it.owned)return '<button data-shop="equip" data-type="'+type+'" data-id="'+id+'">已擁有・裝上</button>';

@@ -88,10 +88,6 @@ function drawPlot(g,p){
  if(p.type!=='landmark'&&p.level===0){drawEmpty(g,p)}
  else if(p.shape)drawLandmark(g,p);
  else drawBuilding(g,p);
- if(p.level>=5&&p.type!=='landmark'){const bw=Math.min(84,p.w-4),bx=p.x+p.w/2,by=p.y+p.h-(p.owner?44:11);
-  g.fillStyle='rgba(20,14,2,.92)';rr(g,bx-bw/2,by-9,bw,18,9);g.fill();
-  g.strokeStyle='#f5c542';g.lineWidth=1.6;g.stroke();
-  g.fillStyle='#ffd968';g.font=`900 ${p.w<90?10:13}px sans-serif`;g.textAlign='center';g.fillText(p.w<90?'★MAX':'★ Lv.5 MAX',bx,by+4)}
  if(p.owner)drawOwnerTag(g,p); // 持有人名牌直接顯示在建築圖標上，不用放大就看得到
  if(sel&&sel.id===p.id){g.strokeStyle='#f5c542';g.lineWidth=4/cam.scale;rr(g,p.x+2,p.y+2,p.w-4,p.h-4,8);g.stroke()}
  if(p.listPrice){g.fillStyle='#f5c542';g.beginPath();g.arc(p.x+p.w-3,p.y+3,9,0,7);g.fill();
@@ -312,14 +308,12 @@ function drawLabel(g,p,force){
  if(!force&&cam.scale<.5&&p.type!=='landmark')return;
  const price=p.listPrice||p.price;
  const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
- const sub=p.type==='landmark'?'地標・獎勵':p.level>0?((bt?bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):'空地';
+ const sub=p.type==='landmark'?'地標・獎勵':p.level>0?(bt?bt.name:'建築'):'空地'; // 標籤不顯示等級
  const owner=p.owner?('持有者：'+p.owner):'系統出售';
  /* 已建造：標籤縮成上方小條讓房子完整露出。小格子三行短字（名稱／價格／持有者），
     大格子三行但高度封頂；完整資訊點地塊在下方資訊卡看 */
  if(p.type!=='landmark'&&p.level>0){
-  const lines=p.h<=110
-   ?[p.name,fmt(price)+(p.listPrice?'（售）':''),p.owner||'系統出售']
-   :[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),p.w<90?owner:sub+'・'+owner];
+  const lines=[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),p.owner||'系統出售']; // 已建造標籤只顯示持有人名字，不顯示等級
   drawInPlotLabel(g,p,lines,force,true);return;
  }
  const lines=[p.name,fmt(price)+(p.listPrice?'（掛牌）':''),p.w<90?owner:sub+'・'+owner];
