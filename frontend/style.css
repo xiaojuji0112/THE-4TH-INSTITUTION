@@ -219,3 +219,8 @@ footer{font-size:11px}
 #homePage .av-prog i{display:block;height:100%;background:#f5c542}
 #homePage .av-num{flex:none;color:#8fa0c2;font-size:12px;text-align:right;min-width:52px}
 #homePage .av-row.unlocked .av-num{color:#f5c542;font-weight:800}
+
+/* 點擊即時回饋（限定主頁/交易頁） */
+#homePage button:active,#tradePage button:active{transform:scale(.97)}
+#homePage button,#tradePage button{transition:transform .08s}
+#tradePage button:disabled{opacity:.55}

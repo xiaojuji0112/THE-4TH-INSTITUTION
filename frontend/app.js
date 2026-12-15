@@ -15,20 +15,21 @@ async function api(path,body){
  return d;
 }
 async function refreshHome(){
- try{const me=await api("/me");startHeartbeat();
+ try{const c=JSON.parse(localStorage.getItem('t4-home-cache')||'null');if(c){$('homeName').textContent=c.name+'・菜鳥交易員';$('homeCash').textContent=fmt(c.cash);$('homeCash2').textContent=fmt(c.cash)}}catch(e){}
+ try{const me=await api("/me");localStorage.setItem('t4-home-cache',JSON.stringify({name:me.name,cash:me.cash}));startHeartbeat();
   $('homeName').textContent=me.name+'・菜鳥交易員';
   $('homeCash').textContent=fmt(me.cash);$('homeCash2').textContent=fmt(me.cash);
   if(me.bestSwing!=null)$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
  }catch(e){}
 }
 $('login').onclick=async()=>{const code=$('code').value.trim();if(!code)return alert('請先輸入備用碼，或使用遊客登入');
- try{const d=await api("/auth/login",{code});localStorage.setItem('t4-token',d.token);localStorage.setItem('t4-backup',code.toUpperCase());localStorage.setItem('t4-name',d.name);await refreshHome();show('homePage');restoreSession()}catch(e){alert(e.message)}};
+ try{const d=await api("/auth/login",{code});localStorage.setItem('t4-token',d.token);localStorage.setItem('t4-backup',code.toUpperCase());localStorage.setItem('t4-name',d.name);show('homePage');refreshHome();restoreSession()}catch(e){alert(e.message)}};
 $('code').addEventListener('keydown',e=>{if(e.key==='Enter')$('login').click()});
 $('guest').onclick=()=>{let c=localStorage.getItem('t4-backup');if(!c){c=Array.from({length:8},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');localStorage.setItem('t4-backup',c)}$('myCode').textContent=c;const n=localStorage.getItem('t4-name');if(n)$('playerName').value=n;show('codePage')};
 $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText($('myCode').textContent);$('copyCode').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('myCode').textContent)}};
 $('confirmCode').onclick=async()=>{const n=$('playerName').value.trim();if(!n){alert('請先輸入名字');$('playerName').focus();return}
  try{const d=await api("/auth/register",{name:n,code:localStorage.getItem('t4-backup')});
-  localStorage.setItem('t4-token',d.token);localStorage.setItem('t4-name',d.name);await refreshHome();show('homePage');restoreSession();
+  localStorage.setItem('t4-token',d.token);localStorage.setItem('t4-name',d.name);show('homePage');refreshHome();restoreSession();
  }catch(e){alert(e.message)}};
 $('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$('pModal').classList.remove('hidden')};$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
 
@@ -90,28 +91,31 @@ $('qtyInput').oninput=()=>{$('amtInput').value=Math.round((Number($('qtyInput').
 $('amtInput').oninput=()=>{$('qtyInput').value=Math.floor((Number($('amtInput').value)||0)/curPrice());syncEstimate()};
 async function startSwing(stockId){
  if(!localStorage.getItem('t4-token'))return alert('請先登入');
+ show('tradePage');$('tName').textContent='載入行情中…';$('tMeta').textContent='波段交易場・連線後端中';$('tPrice').textContent='-';$('tChg').textContent='-';$('estimate').textContent='載入中，請稍候…';
  try{S=await api("/session/start",stockId?{stockId}:{});view={count:60,end:null};cross=null;
   if(S.session.state==="SETTLED"&&S.result)return showSettle(S.result);
   show('tradePage');applyPct();renderTrade();
   if(S.resumed)toast("已回到進行中的波段場");
- }catch(e){alert(e.message)}
+ }catch(e){show('homePage');alert(e.message)}
 }
 $('modeSwing').onclick=()=>startSwing();
-async function doTrade(side,qty){
- if(!S)return;qty=Math.floor(qty);
+let trading=false;
+async function doTrade(side,qty,btn){
+ if(!S||trading)return;qty=Math.floor(qty);
  if(!qty||qty<=0)return alert('請輸入股數');
+ trading=true;const old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='處理中…'}
  try{const d=await api("/trade",{sessionId:S.session.id,side,qty,idemKey:crypto.randomUUID()});
   S=d;renderTrade();const f=d.filled;
   if(f)toast(`${side==="buy"?"🔴 買進":"🟢 賣出"} ${S.stock.name} ${f.qty.toLocaleString()} 股 @ ${f.price}・${fmt(f.amount)}`);
- }catch(e){alert(e.message)}
+ }catch(e){alert(e.message)}finally{trading=false;if(btn){btn.disabled=false;btn.textContent=old}}
 }
-$('buyBtn').onclick=()=>doTrade("buy",Number($('qtyInput').value));
-$('sellBtn').onclick=()=>doTrade("sell",Number($('qtyInput').value));
-$('sellAllBtn').onclick=()=>doTrade("sell",S?S.qty:0);
-$('nextBtn').onclick=async()=>{if(!S)return;
+$('buyBtn').onclick=e=>doTrade("buy",Number($('qtyInput').value),e.currentTarget);
+$('sellBtn').onclick=e=>doTrade("sell",Number($('qtyInput').value),e.currentTarget);
+$('sellAllBtn').onclick=e=>doTrade("sell",S?S.qty:0,e.currentTarget);
+$('nextBtn').onclick=async e=>{if(!S||e.currentTarget.disabled)return;const btn=e.currentTarget;btn.disabled=true;btn.textContent='推進中…';
  try{S=await api("/session/advance",{sessionId:S.session.id});view.end=null;cross=null;renderTrade();
   if(S.session.day>=120)toast("已到第 120 日，請結算");
- }catch(e){alert(e.message)}};
+ }catch(e){alert(e.message)}finally{btn.disabled=false;btn.textContent='下一根 ▶'}};
 $('finishBtn').onclick=async()=>{if(!S)return;
  $('finishBtn').disabled=true;$('finishBtn').textContent='結算中…';
  try{const d=await api("/session/finish",{sessionId:S.session.id});S=d;showSettle(d.result);
@@ -150,7 +154,7 @@ function showSettle(r){if(!r)return;
  show('settlePage');refreshHome();
 }
 $('settleHome').onclick=async()=>{try{if(S)await api("/session/close",{sessionId:S.session.id})}catch(e){}
- S=null;await refreshHome();show('homePage')};
+ S=null;show('homePage');refreshHome()};
 async function restoreSession(){if(!localStorage.getItem('t4-token'))return;
  try{const me=await api("/me");
   if(me.sessionState==="SETTLED"||me.sessionState==="PLAYING"){
@@ -207,7 +211,8 @@ document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHome
 async function loadBoard(){
  $('bvTabCash').classList.toggle('on',bvType==='cash');$('bvTabSwing').classList.toggle('on',bvType==='swing');
  $('bvColVal').textContent=bvType==='cash'?'總資產':'波段最佳';
- $('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
+ const ck='t4-board-'+bvType,cached=localStorage.getItem(ck);
+ if(cached)$('bvList').innerHTML=cached;else $('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/leaderboard?type='+bvType);
   $('bvMeta').textContent='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
   if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">還沒有人完成波段結算<br>去打一場，搶下第一名！</div>';return}
@@ -216,12 +221,14 @@ async function loadBoard(){
    const sub=bvType==='cash'?('波段最佳 '+(r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+'・'+r.plays+' 場'):('資產 '+fmt(r.cash)+'・'+r.wins+' 勝 / '+r.plays+' 場');
    return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-name">'+esc(r.name)+(r.me?'（你）':'')+'<small>'+sub+'</small></div><div class="bv-val">'+val+'</div></div>';
   }).join('');
- }catch(e){$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
+  try{localStorage.setItem(ck,$('bvList').innerHTML)}catch(e){}
+ }catch(e){if(!cached)$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
 $('bvTabCash').onclick=()=>{bvType='cash';loadBoard()};
 $('bvTabSwing').onclick=()=>{bvType='swing';loadBoard()};
 async function loadAch(){
- $('avList').innerHTML='<div class="bv-empty">載入中…</div>';
+ const cachedA=localStorage.getItem('t4-ach-html');
+ if(cachedA)$('avList').innerHTML=cachedA;else $('avList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/achievements');
   if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total;
   $('avBarFill').style.width=(d.total?d.unlocked/d.total*100:0)+'%';
@@ -230,5 +237,6 @@ async function loadAch(){
    const pct=a.target?Math.min(100,a.cur/a.target*100):0;
    return '<div class="av-row'+(a.unlocked?' unlocked':'')+'"><div class="av-icon">'+a.icon+'</div><div class="av-main"><b>'+esc(a.name)+'</b><span class="av-title">'+esc(a.title)+'</span><p>'+esc(a.desc)+'</p><div class="av-prog"><i style="width:'+pct+'%"></i></div></div><div class="av-num">'+(a.unlocked?'已解鎖 ✓':num(a))+'</div></div>';
   }).join('');
- }catch(e){$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
+  try{localStorage.setItem('t4-ach-html',$('avList').innerHTML)}catch(e){}
+ }catch(e){if(!cachedA)$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
