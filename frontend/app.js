@@ -1,4 +1,7 @@
-const code=document.getElementById('code');
-document.getElementById('login').onclick=()=>alert(code.value.trim()?('以備用碼登入：'+code.value.trim()):'請先輸入備用碼，或使用遊客登入');
-document.getElementById('guest').onclick=()=>alert('下一步：創建角色');
-code.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('login').click()});
+const $=id=>document.getElementById(id);
+const show=id=>{document.querySelectorAll('main').forEach(m=>m.classList.add('hidden'));$(id).classList.remove('hidden')};
+$('login').onclick=()=>alert($('code').value.trim()?('以備用碼登入：'+$('code').value.trim()):'請先輸入備用碼，或使用遊客登入');
+$('code').addEventListener('keydown',e=>{if(e.key==='Enter')$('login').click()});
+$('guest').onclick=()=>{let c=localStorage.getItem('t4-backup');if(!c){c=Array.from({length:8},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');localStorage.setItem('t4-backup',c)}$('myCode').textContent=c;show('codePage')};
+$('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText($('myCode').textContent);$('copyCode').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('myCode').textContent)}};
+$('confirmCode').onclick=()=>show('homePage');
