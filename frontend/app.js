@@ -34,6 +34,7 @@ function renderHome(me){if(!me)return;
  if($('pPlays'))$('pPlays').textContent=(me.plays||0)+' 場'+(me.wins!=null?'・勝 '+me.wins:'');
  if(typeof applyFrame==='function')applyFrame(me.avatarFrame||null);if(typeof applyCardBg==='function')applyCardBg(me.cardBg||null);
  if(me.bestSwing!=null&&$('bestSwing'))$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
+ fitAssetText();
 }
 async function refreshHome(){
  renderHome(cacheGet('home'));
@@ -109,8 +110,20 @@ function renderTrade(){
  $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl)+(pnlPct!=null?' '+(pnlPct>=0?'+':'')+pnlPct.toFixed(1)+'%':'');$('aPnl').className=pnl>=0?"up":"down";
  syncEstimate();fitAssetText();drawChart();
 }
-function fitAssetText(){document.querySelectorAll('#tradePage .asset5 b').forEach(el=>{el.style.fontSize='';let size=parseFloat(getComputedStyle(el).fontSize)||16;
- while(el.scrollWidth>el.clientWidth&&size>9){size-=0.5;el.style.fontSize=size+'px'}})}
+let fitCanvas=null;
+function fitAssetText(){document.querySelectorAll('#tradePage .asset5 b,#homePage .asset4 b').forEach(el=>{
+ el.style.fontSize='';el.style.transform='';el.style.letterSpacing='';
+ const avail=(el.parentElement?el.parentElement.clientWidth:0)||el.clientWidth;if(!avail||!el.textContent)return;
+ const cs=getComputedStyle(el),base=parseFloat(cs.fontSize)||16;
+ fitCanvas=fitCanvas||document.createElement('canvas');const ctx=fitCanvas.getContext('2d');
+ ctx.font=(cs.fontWeight||'700')+' '+base+'px '+cs.fontFamily;
+ const w=ctx.measureText(el.textContent).width;if(!w||w<=avail)return;
+ let size=Math.max(5,Math.floor(base*avail/w*10)/10);
+ el.style.fontSize=size+'px';el.style.letterSpacing='-0.03em';
+ ctx.font=(cs.fontWeight||'700')+' '+size+'px '+cs.fontFamily;
+ const w2=ctx.measureText(el.textContent).width;
+ if(w2>avail)el.style.transform='scaleX('+(avail/w2)+')';
+});requestAnimationFrame(()=>{document.querySelectorAll('#tradePage .asset5 b').forEach(el=>{if(el.scrollWidth>el.clientWidth+1&&!el.style.transform)el.style.transform='scaleX('+(el.clientWidth/el.scrollWidth)+')'})})}
 addEventListener('resize',()=>{if(S&&!$('tradePage').classList.contains('hidden'))fitAssetText()});
 let drawQueued=false;function scheduleDraw(){if(drawQueued)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;drawChart()})}
 function detectPattern(bars){
