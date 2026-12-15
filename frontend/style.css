@@ -290,3 +290,11 @@ footer{font-size:11px}
 #pModal .frame-gold{border:3px solid #f5c542;box-shadow:0 0 12px rgba(245,197,66,.65)}
 #pModal .frame-diamond{border:3px solid #a5f3fc;box-shadow:0 0 14px rgba(103,232,249,.8)}
 #pModal .frame-titanium{border:3px solid #9ca3af;box-shadow:0 0 12px rgba(156,163,175,.7)}
+
+/* 名片背景 v66（只換玩家卡/個人資料卡） */
+#homePage .shop-sec{grid-column:1/-1;color:#f5c542;font-weight:700;font-size:15px;padding:2px}
+#homePage .shop-bgprev{width:100%;height:72px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#f5c542;border:1px solid #35508c}
+#homePage .shop-bgprev small{color:#c7d2ea;font-size:10px;letter-spacing:1px}
+#homePage .cardbg-bg_navy,#pModal .cardbg-bg_navy{background:linear-gradient(135deg,#071633 0%,#0d2a5c 55%,#071633 100%),repeating-linear-gradient(115deg,transparent 0 14px,rgba(245,197,66,.14) 14px 15px);background-blend-mode:screen;border:1px solid rgba(245,197,66,.55)}
+#homePage .cardbg-bg_blackgold,#pModal .cardbg-bg_blackgold{background:radial-gradient(circle at 85% 15%,rgba(245,197,66,.35),transparent 42%),linear-gradient(150deg,#05070d,#101a30 60%,#05070d);border:1px solid rgba(245,197,66,.7)}
+#homePage .cardbg-bg_king,#pModal .cardbg-bg_king{background:radial-gradient(circle at 50% -20%,rgba(245,197,66,.5),transparent 55%),linear-gradient(135deg,#1a1033,#0d1b3d 55%,#2a1a05);border:1px solid #f5c542;box-shadow:inset 0 0 24px rgba(245,197,66,.25)}

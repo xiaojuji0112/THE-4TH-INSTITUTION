@@ -27,7 +27,7 @@ function renderHome(me){if(!me)return;
  if($('shopCoins'))$('shopCoins').textContent=(me.coins||0).toLocaleString();
  if(me.selectedTitle){if($('pTitle'))$('pTitle').textContent=me.selectedTitle;if($('homeTitle'))$('homeTitle').textContent=me.selectedTitle}
  if($('pTier'))$('pTier').textContent=tierOf(me.cash);
- if(typeof applyFrame==='function')applyFrame(me.avatarFrame||null);
+ if(typeof applyFrame==='function')applyFrame(me.avatarFrame||null);if(typeof applyCardBg==='function')applyCardBg(me.cardBg||null);
  if(me.bestSwing!=null&&$('bestSwing'))$('bestSwing').textContent="120 日日K・最佳 "+(me.bestSwing>=0?"+":"")+(me.bestSwing*100).toFixed(1)+"%";
 }
 async function refreshHome(){
@@ -320,26 +320,35 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
 
 /* 商店頭像框（價格0，正式上線再定；買入自動裝上） */
 const FRAME_DEFS=[['gold','黃金頭像框','👑'],['diamond','鑽石頭像框','💎'],['titanium','鈦金頭像框','⬛'],['king','王者頭像框','🔥']];
-let shopState={items:[],equipped:null};
+const BG_DEFS=[['bg_navy','深海金流'],['bg_blackgold','暗夜金紋'],['bg_king','王者鎏金']];
+let shopState={items:[],equipped:null,equippedBg:null};
+function applyCardBg(bg){try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
+ [$('playerCard'),document.querySelector('#pModal .modalcard')].forEach(el=>{if(el)el.className=el.className.replace(/\s*cardbg-\w+/g,'')+(bg?' cardbg-'+bg:'')})}
 function renderShop(){
  const av=localStorage.getItem('t4-avatar');
- $('shopGrid').innerHTML=FRAME_DEFS.map(([id,name,icon])=>{
-  const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};
-  const eq=shopState.equipped===id;
+ const frames=FRAME_DEFS.map(([id,name,icon])=>{
+  const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equipped===id;
   const inner=av&&av.startsWith('data:')?'<img class="av-img" alt="" src="'+av+'">':'<span class="av-emoji">'+(av||'👤')+'</span>';
   const overlay=id==='king'&&window.T4_KING_FRAME?'<img class="frame-img" alt="" src="'+window.T4_KING_FRAME+'">':'';
-  const btn=eq?'<button data-shop="unequip">卸下</button>':it.owned?'<button data-shop="equip" data-id="'+id+'">裝上</button>':'<button data-shop="buy" data-id="'+id+'">購買 🪙 0</button>';
+  const btn=eq?'<button data-shop="unequip" data-type="frame">卸下</button>':it.owned?'<button data-shop="equip" data-type="frame" data-id="'+id+'">裝上</button>':'<button data-shop="buy" data-type="frame" data-id="'+id+'">購買 🪙 0</button>';
   return '<div class="shop-card'+(eq?' on':'')+'"><div class="shop-av frame-'+id+'">'+inner+overlay+'</div><b>'+icon+' '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span>'+btn+'</div>';
  }).join('');
+ const bgs=BG_DEFS.map(([id,name])=>{
+  const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equippedBg===id;
+  const btn=eq?'<button data-shop="unequip" data-type="bg">卸下</button>':it.owned?'<button data-shop="equip" data-type="bg" data-id="'+id+'">裝上</button>':'<button data-shop="buy" data-type="bg" data-id="'+id+'">購買 🪙 0</button>';
+  return '<div class="shop-card'+(eq?' on':'')+'"><div class="shop-bgprev cardbg-'+id+'"><b>第四法人</b><small>THE 4TH INSTITUTION</small></div><b>🎴 '+name+'</b><span>🪙 '+(it.price||0)+' 法人幣</span>'+btn+'</div>';
+ }).join('');
+ $('shopGrid').innerHTML='<div class="shop-sec">頭像框</div>'+frames+'<div class="shop-sec">個人名片背景</div>'+bgs;
 }
-async function loadShop(){renderShop();try{const d=await api('/shop');shopState=d;if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString();applyFrame(d.equipped||null);renderShop()}catch(e){}}
+async function loadShop(){renderShop();try{const d=await api('/shop');shopState=d;if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString();applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);renderShop()}catch(e){}}
 $('shopGrid').onclick=async e=>{const b=e.target.closest('[data-shop]');if(!b)return;b.disabled=true;
  try{
-  if(b.dataset.shop==='buy'){const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped);if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString()}
-  else if(b.dataset.shop==='equip'){const d=await api('/shop/equip',{itemId:b.dataset.id});applyFrame(d.equipped)}
-  else{await api('/shop/equip',{itemId:null});applyFrame(null)}
+  if(b.dataset.shop==='buy'){const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString()}
+  else if(b.dataset.shop==='equip'){const d=await api('/shop/equip',{itemId:b.dataset.id,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
+  else{const d=await api('/shop/equip',{itemId:null,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
   await loadShop();
  }catch(err){alert(err.message);b.disabled=false}};
+applyCardBg(localStorage.getItem('t4-cardbg'));
 applyFrame(curFrame);
 /* 定期同步：每3分鐘/回前景/結算後（心跳計時器觸發），背景更新快取不閃爍 */
 let syncing=false;
