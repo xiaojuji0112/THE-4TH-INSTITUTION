@@ -253,3 +253,10 @@ footer{font-size:11px}
 #homePage .rar-傳說 .av-rar{color:#f5c542;border-color:#f5c542}
 #homePage .rar-終極 .av-rar{color:#f87171;border-color:#f87171}
 #homePage .av-row.unlocked{cursor:pointer}
+
+#homePage .homebox{gap:6px}
+#homePage .coinbar{padding:3px;font-size:12px}
+#homePage .announce{padding:7px 11px}
+#homePage .modes{flex:1;min-height:0;grid-template-rows:repeat(4,minmax(0,1fr))}
+#homePage .modes button{min-height:0;overflow:hidden;padding:6px 10px}
+#homePage .bottomnav{flex:none}
