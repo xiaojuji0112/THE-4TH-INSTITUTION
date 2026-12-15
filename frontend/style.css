@@ -237,15 +237,15 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 
 /* 頭像與頭像框（單一權威設定：主頁/個人資料/排行榜同中心、圖層明確、父層不裁切） */
 #homePage .player,#homePage .bv-row,#pModal .modalcard{overflow:visible}
-#homePage .avatar,#homePage .bv-av,#pModal .pavatar{position:relative;box-sizing:border-box;overflow:visible}
-#homePage .avatar .av-img,#homePage .bv-av .av-img,#pModal .pavatar .av-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:100%;height:100%;margin:0;border-radius:inherit;object-fit:cover;display:block;z-index:1}
-#homePage .avatar .av-emoji,#homePage .bv-av .av-emoji,#pModal .pavatar .av-emoji{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);line-height:1;z-index:1}
-#homePage .avatar[class*="frame-"],#homePage .bv-av[class*="frame-"],#pModal .pavatar[class*="frame-"]{background:transparent;border:0;box-shadow:none;border-radius:50%}
-#homePage .avatar[class*="frame-"] .av-img,#homePage .bv-av[class*="frame-"] .av-img,#pModal .pavatar[class*="frame-"] .av-img{width:94%;height:94%;border-radius:50%}
+#homePage .avatar,#homePage .bv-av,#pModal .pavatar,#playerModal .pavatar{position:relative;box-sizing:border-box;overflow:visible}
+#homePage .avatar .av-img,#homePage .bv-av .av-img,#pModal .pavatar .av-img,#playerModal .pavatar .av-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:100%;height:100%;margin:0;border-radius:inherit;object-fit:cover;display:block;z-index:1}
+#homePage .avatar .av-emoji,#homePage .bv-av .av-emoji,#pModal .pavatar .av-emoji,#playerModal .pavatar .av-emoji{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);line-height:1;z-index:1}
+#homePage .avatar[class*="frame-"],#homePage .bv-av[class*="frame-"],#pModal .pavatar[class*="frame-"],#playerModal .pavatar[class*="frame-"]{background:transparent;border:0;box-shadow:none;border-radius:50%}
+#homePage .avatar[class*="frame-"] .av-img,#homePage .bv-av[class*="frame-"] .av-img,#pModal .pavatar[class*="frame-"] .av-img,#playerModal .pavatar[class*="frame-"] .av-img{width:94%;height:94%;border-radius:50%}
 #homePage .avatar[class*="frame-"] .av-emoji{font-size:17px}
 #homePage .bv-av[class*="frame-"] .av-emoji{font-size:14px}
 #pModal .pavatar[class*="frame-"] .av-emoji{font-size:24px}
-#homePage .avatar .frame-img,#homePage .bv-av .frame-img,#pModal .pavatar .frame-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:148%;height:148%;max-width:none;object-fit:contain;pointer-events:none;z-index:2}
+#homePage .avatar .frame-img,#homePage .bv-av .frame-img,#pModal .pavatar .frame-img,#playerModal .pavatar .frame-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:148%;height:148%;max-width:none;object-fit:contain;pointer-events:none;z-index:2}
 
 /* 商店列表式 v67（第一代一列一商品；#homePage 命名空間） */
 #homePage .shop-grid{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding:2px}

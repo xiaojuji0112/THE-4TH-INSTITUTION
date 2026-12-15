@@ -317,20 +317,20 @@ autoRestoreLogin();
 
 // 頭像（後端保存）
 const AVATARS=['👤','🧑','👨','👩','🧔','👱‍♀️','👱','🧑‍💼','👨‍💼','👩‍💼','🕵️','🦸','🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🦉','🐺','🦄'];
-let curFrame=localStorage.getItem('t4-frame')||null;
+let curFrame=localStorage.getItem('t4-frame')||null,boardCache={},boardRows=[],pendingAvatar=null;
 function frameImg(f){return window.T4_FRAMES&&window.T4_FRAMES[f]?'<img class="frame-img" alt="" src="'+window.T4_FRAMES[f]+'">':''}
 function frameOverlay(){return frameImg(curFrame)}
 function applyAvatar(v){['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(!el)return;const inner=v&&v.startsWith('data:')?'<img class="av-img" alt="頭像" src="'+v+'">':'<span class="av-emoji">'+(v||'👤')+'</span>';el.innerHTML=inner+frameOverlay()})}
-function syncBoardAvatar(){boardCache={};if($('bvList'))$('bvList').dataset.hash='';const row=document.querySelector('#bvList .bv-row.me .bv-av');if(row){const v=localStorage.getItem('t4-avatar');row.className='bv-av'+(curFrame?' frame-'+curFrame:'');row.innerHTML=(v&&v.startsWith('data:')?'<img class="av-img" alt="" src="'+v+'">':'<span class="av-emoji">'+(v||'👤')+'</span>')+frameImg(curFrame)}}
+function syncBoardAvatar(){const v=localStorage.getItem('t4-avatar');boardRows.forEach(r=>{if(r.me){r.avatar=v;r.avatarFrame=curFrame}});Object.values(boardCache).forEach(c=>c.rows&&c.rows.forEach(r=>{if(r.me){r.avatar=v;r.avatarFrame=curFrame}}));if($('bvList'))$('bvList').dataset.hash='';const row=document.querySelector('#bvList .bv-row.me .bv-av');if(row){row.className='bv-av'+(curFrame?' frame-'+curFrame:'');row.innerHTML=(v&&v.startsWith('data:')?'<img class="av-img" alt="" src="'+v+'">':'<span class="av-emoji">'+(v||'👤')+'</span>')+frameImg(curFrame)}}
 function applyFrame(f){curFrame=f||null;try{f?localStorage.setItem('t4-frame',f):localStorage.removeItem('t4-frame')}catch(e){}['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(el)el.className=el.className.replace(/\s*frame-\w+/g,'')+(f?' frame-'+f:'')});applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar()}
-function setAvatar(v){try{localStorage.setItem('t4-avatar',v)}catch(e){}applyAvatar(v);syncBoardAvatar();api('/avatar',{avatar:v}).then(()=>{syncBoardAvatar();if(!$('boardView').classList.contains('hidden'))loadBoard()}).catch(()=>{})}
+async function setAvatar(v){try{localStorage.setItem('t4-avatar',v)}catch(e){}applyAvatar(v);syncBoardAvatar();pendingAvatar=v;try{await api('/avatar',{avatar:v});if(pendingAvatar===v)pendingAvatar=null;syncBoardAvatar();if(!$('boardView').classList.contains('hidden'))await loadBoard()}catch(e){if(pendingAvatar===v)pendingAvatar=null;alert('頭像儲存失敗，其他玩家還看不到：'+e.message)}}
 applyAvatar(localStorage.getItem('t4-avatar'));
 $('avatarGrid').innerHTML=AVATARS.map(a=>'<button type="button" data-avatar="'+a+'">'+a+'</button>').join('');
 $('avatarGrid').onclick=e=>{const b=e.target.closest('[data-avatar]');if(!b)return;setAvatar(b.dataset.avatar);$('avatarModal').classList.add('hidden')};
 $('changeAvatar').onclick=()=>$('avatarModal').classList.remove('hidden');
 $('avatarClose').onclick=()=>$('avatarModal').classList.add('hidden');
 $('avatarModal').onclick=e=>{if(e.target.id==='avatarModal')$('avatarModal').classList.add('hidden')};
-$('avatarUpload').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const s=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=160;c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,160,160);setAvatar(c.toDataURL('image/jpeg',.85));$('avatarModal').classList.add('hidden');URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f);e.target.value=''};
+$('avatarUpload').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const s=Math.min(img.width,img.height);let out='';for(const size of[160,128,96,80]){const c=document.createElement('canvas');c.width=c.height=size;c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,size,size);for(const q of[.82,.68,.54,.4]){out=c.toDataURL('image/jpeg',q);if(out.length<=42000)break}if(out.length<=42000)break}setAvatar(out);$('avatarModal').classList.add('hidden');URL.revokeObjectURL(img.src)};img.onerror=()=>alert('圖片讀取失敗，請換一張');img.src=URL.createObjectURL(f);e.target.value=''};
 
 // 公告與設定彈窗
 const bindModal=(openId,modalId,closeId,onOpen)=>{$(openId).onclick=()=>{if(onOpen)onOpen();$(modalId).classList.remove('hidden')};$(closeId).onclick=()=>$(modalId).classList.add('hidden');$(modalId).onclick=e=>{if(e.target.id===modalId)$(modalId).classList.add('hidden')}};
@@ -343,7 +343,6 @@ $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if
 $('logoutBtn').onclick=()=>{localStorage.removeItem('t4-token');localStorage.removeItem('t4-local-session');$('setModal').classList.add('hidden');show('loginPage')};
 
 // 排行榜 / 成就（僅切換中間內容，頂部標題與底部導覽保留）
-let boardCache={},boardRows=[];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let bvType='cash';
 function switchHomeView(view){
@@ -381,6 +380,7 @@ async function loadBoard(){ensureAssets();
  if(mem){boardRows=mem.rows;$('bvMeta').textContent=mem.meta;renderBoardRows(mem.rows)}
  else if(!$('bvList').querySelector('.bv-row'))$('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/leaderboard?type='+bvType+'&_='+Date.now());
+  if(pendingAvatar)d.rows.forEach(r=>{if(r.me)r.avatar=pendingAvatar});
   const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
   $('bvMeta').textContent=meta;boardRows=d.rows;boardCache[bvType]={rows:d.rows,meta};
   if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';$('bvList').dataset.hash='';return}
