@@ -571,9 +571,9 @@ $('avatarUpload').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=
 // 公告與設定彈窗
 const bindModal=(openId,modalId,closeId,onOpen)=>{$(openId).onclick=()=>{if(onOpen)onOpen();$(modalId).classList.remove('hidden')};$(closeId).onclick=()=>$(modalId).classList.add('hidden');$(modalId).onclick=e=>{if(e.target.id===modalId)$(modalId).classList.add('hidden')}};
 bindModal('bellBtn','newsModal','newsClose');
-bindModal('gearBtn','setModal','setClose',()=>{$('setBackup').textContent=localStorage.getItem('t4-backup')||'----';$('setMusic').checked=localStorage.getItem('t4-music')!=='0';$('setSound').checked=localStorage.getItem('t4-sound')!=='0'});
+bindModal('gearBtn','setModal','setClose',()=>{$('setBackup').textContent=localStorage.getItem('t4-backup')||'----';$('setMusic').checked=localStorage.getItem('t4-music')==='1';$('setSound').checked=localStorage.getItem('t4-sound')!=='0'});
 $('setMusic').onchange=e=>{localStorage.setItem('t4-music',e.target.checked?'1':'0');e.target.checked?startMusic():stopMusic()};
-$('setSound').onchange=e=>localStorage.setItem('t4-sound',e.target.checked?'1':'0');
+$('setSound').onchange=e=>{localStorage.setItem('t4-sound',e.target.checked?'1':'0');if(e.target.checked)sfx.buy()};
 $('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBackup').textContent);$('setCopy').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('setBackup').textContent)}};
 $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
 $('logoutBtn').onclick=()=>{['t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-fut-seed','t4-ach-html3','t4-ach-unlocked','t4-bankrupt-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
@@ -739,7 +739,8 @@ async function syncAll(){if(syncing||!localStorage.getItem('t4-token')||document
  try{await Promise.allSettled([refreshHome(),loadBoard(),loadAch()])}finally{syncing=false}}
 
 /* 音樂/音效（設定開關控制；音樂首次互動後才載入播放） */
-const musicOn=()=>localStorage.getItem('t4-music')!=='0';
+if(!localStorage.getItem('t4-music-default-off')){localStorage.setItem('t4-music','0');localStorage.setItem('t4-music-default-off','1')}
+const musicOn=()=>localStorage.getItem('t4-music')==='1';
 const soundOn=()=>localStorage.getItem('t4-sound')!=='0';
 let bgm=null,actx=null;
 function startMusic(){if(!musicOn())return;
@@ -747,19 +748,21 @@ function startMusic(){if(!musicOn())return;
  if(bgm!=='loading')bgm.play().catch(()=>{})}
 function stopMusic(){if(bgm&&bgm!=='loading')bgm.pause()}
 addEventListener('pointerdown',()=>setTimeout(()=>idle(startMusic),900),{once:true});
-function beep(freq,dur=.12,delay=0,type='sine',vol=.15){if(!soundOn())return;
- try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();
- const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+delay;
+function unlockAudio(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state!=='running'){const b=actx.createBuffer(1,1,22050),src=actx.createBufferSource();src.buffer=b;src.connect(actx.destination);src.start(0);actx.resume()}}catch(e){}}
+addEventListener('pointerdown',unlockAudio,true);addEventListener('touchend',unlockAudio,true);
+function beep(freq,dur=.12,delay=0,type='sine',vol=.2){if(!soundOn())return;
+ try{unlockAudio();const play=()=>{const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+delay;
  o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
- o.connect(g).connect(actx.destination);o.start(t);o.stop(t+dur)}catch(e){}}
+ o.connect(g).connect(actx.destination);o.start(t);o.stop(t+dur)};
+ if(actx.state==='running')play();else actx.resume().then(play).catch(()=>{})}catch(e){}}
 const sfx={
- click:()=>beep(880,.05,0,'triangle',.06),
+ click:()=>beep(880,.06,0,'triangle',.12),
  buy:()=>{beep(1568,.18);beep(2093,.22,.09)},
  sell:()=>{beep(1175,.18);beep(880,.22,.09)},
  settle:win=>{[523,659,784,win?1047:392].forEach((f,i)=>beep(f,.25,i*.13,'triangle',.14))},
  ach:()=>{[784,988,1175,1568].forEach((f,i)=>beep(f,.22,i*.1,'sine',.14))}
 };
-document.addEventListener('click',e=>{if(e.target.closest('button'))requestAnimationFrame(()=>sfx.click())});
+document.addEventListener('click',e=>{if(e.target.closest('button'))sfx.click()});
 
 const MODE_TW={swing:'波段',day:'當沖',futures:'期貨',us:'美股',crypto:'虛擬幣',challenge:'挑戰'};
 async function loadRecords(elId,name){const el=$(elId);if(!el)return;el.textContent='載入中…';
