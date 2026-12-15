@@ -321,3 +321,8 @@ footer{font-size:11px}
 #homePage .cardbg-bg_navy,#pModal .cardbg-bg_navy{background:linear-gradient(rgba(5,10,25,.45),rgba(5,10,25,.45)),var(--t4-bg-navy) center/cover;border:1px solid rgba(245,197,66,.55)}
 #homePage .cardbg-bg_blackgold,#pModal .cardbg-bg_blackgold{background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),var(--t4-bg-blackgold) center/cover;border:1px solid rgba(245,197,66,.7)}
 #homePage .cardbg-bg_king,#pModal .cardbg-bg_king{background:linear-gradient(rgba(10,5,20,.4),rgba(10,5,20,.4)),var(--t4-bg-king) center/cover;border:1px solid #f5c542}
+
+/* 頭像框內置中 v75：頭像與框同中心點（主頁/個人資料/排行榜） */
+#homePage .avatar[class*="frame-"] .av-img,#homePage .bv-av[class*="frame-"] .av-img,#pModal .pavatar[class*="frame-"] .av-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:94%;height:94%;margin:0;border-radius:50%;object-fit:cover}
+#homePage .avatar[class*="frame-"] .av-emoji,#homePage .bv-av[class*="frame-"] .av-emoji,#pModal .pavatar[class*="frame-"] .av-emoji{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);line-height:1}
+#homePage .avatar img.frame-img,#homePage .bv-av img.frame-img,#pModal .pavatar img.frame-img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);inset:auto;width:148%;height:148%;object-fit:contain;pointer-events:none;z-index:2}
