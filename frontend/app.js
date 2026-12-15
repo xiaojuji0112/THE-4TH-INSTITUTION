@@ -16,7 +16,9 @@ async function api(path,body){
 }
 /* 本機快取（僅顯示加速，解鎖/法人幣/資產以後端為準） */
 const cacheScope=()=>encodeURIComponent(localStorage.getItem('t4-name')||'guest');
-function cacheSet(k,v){try{localStorage.setItem('t4c-'+cacheScope()+'-'+k,JSON.stringify({t:Date.now(),v}))}catch(e){}}
+const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:1200}):setTimeout(fn,60);
+function idleWrite(k,v){idle(()=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}})}
+function cacheSet(k,v){idleWrite('t4c-'+cacheScope()+'-'+k,JSON.stringify({t:Date.now(),v}))}
 function cacheGet(k){try{const c=JSON.parse(localStorage.getItem('t4c-'+cacheScope()+'-'+k)||'null');return c?c.v:null}catch(e){return null}}
 const tierOf=c=>c>=5e10?"第四法人":c>=5e9?"傳奇交易員":c>=5e8?"王牌交易員":c>=1e8?"精英交易員":c>=3e7?"資深交易員":c>=1e7?"熟練交易員":c>=5e6?"進階交易員":c>=2e6?"新手交易員":"菜鳥交易員";
 function renderHome(me){if(!me)return;
@@ -61,7 +63,7 @@ function localFromView(d,stored){
 }
 function syncLocal(){const cur=S.allBars[S.idx];S.bars=S.allBars.slice(0,S.idx+1);S.price=cur.close;S.prevClose=cur.prevClose;S.event=cur.event;
  S.session.idx=S.idx;S.session.day=Math.max(0,S.idx-44);S.equity=S.cash+Math.round(S.qty*cur.close);
- try{localStorage.setItem('t4-local-session',JSON.stringify({sessionId:S.session.id,idx:S.idx,cash:S.cash,qty:S.qty,avgCost:S.avgCost,trades:S.trades,previewSeen:S.previewSeen}))}catch(e){}}
+ clearTimeout(syncLocal._t);syncLocal._t=setTimeout(()=>{try{localStorage.setItem('t4-local-session',JSON.stringify({sessionId:S.session.id,idx:S.idx,cash:S.cash,qty:S.qty,avgCost:S.avgCost,trades:S.trades,previewSeen:S.previewSeen}))}catch(e){}},250)}
 function achPreview(){
  const buys=S.trades.filter(t=>t.side==='buy').length,sells=S.trades.filter(t=>t.side==='sell');
  const ms=[['第一筆投資',buys>=1],['落袋為安',sells.length>=1],['第一筆獲利',sells.some(t=>t.pnl>0)],['獨立操盤',S.trades.length>=5],['小試身手',S.trades.length>=10]];
@@ -85,10 +87,12 @@ function renderTrade(){
  $('aPnl').textContent=(pnl>0?"+":"")+fmt(pnl);$('aPnl').className=pnl>=0?"up":"down";
  syncEstimate();drawChart();
 }
+let drawQueued=false;function scheduleDraw(){if(drawQueued)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;drawChart()})}
 function drawChart(){
  const cv=$('chart'),wrap=cv.parentElement,dpr=Math.min(2,devicePixelRatio||1);
  const W=wrap.clientWidth,H=wrap.clientHeight;if(!W||!H)return;
- cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext('2d');x.scale(dpr,dpr);
+ if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=W*dpr;cv.height=H*dpr}
+ const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
  const bars=S.bars,end=view.end==null?bars.length:Math.min(view.end,bars.length);
  const start=Math.max(0,end-view.count),vis=bars.slice(start,end);if(!vis.length)return;
  const volH=H*0.14,priceH=H-volH-8;
@@ -167,15 +171,15 @@ $('finishBtn').onclick=async()=>{if(!S)return;
  cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,end:view.end==null?(S?S.bars.length:0):view.end};cross=idxAt(e.clientX);renderTrade()});
  cv.addEventListener('pointermove',e=>{if(!drag||!S)return;const r=cv.getBoundingClientRect();
   const shift=Math.round((drag.x-e.clientX)/r.width*view.count);
-  view.end=Math.max(view.count,Math.min(S.bars.length,drag.end+shift));cross=idxAt(e.clientX);drawChart();
+  view.end=Math.max(view.count,Math.min(S.bars.length,drag.end+shift));cross=idxAt(e.clientX);scheduleDraw();
   const b=S.bars[cross];if(b)$('tOhlc').textContent=`第 ${Math.max(0,b.i-44)} 日 開 ${b.open} 高 ${b.high} 低 ${b.low} 收 ${b.close} 量 ${b.volume.toLocaleString()} 張`});
  addEventListener('pointerup',()=>drag=null);
- cv.addEventListener('wheel',e=>{e.preventDefault();view.count=Math.max(20,Math.min(165,view.count+(e.deltaY>0?10:-10)));drawChart()},{passive:false});
+ cv.addEventListener('wheel',e=>{e.preventDefault();view.count=Math.max(20,Math.min(165,view.count+(e.deltaY>0?10:-10)));scheduleDraw()},{passive:false});
  cv.addEventListener('touchmove',e=>{if(e.touches.length===2){e.preventDefault();
   const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-  if(pinch)view.count=Math.max(20,Math.min(165,Math.round(view.count*pinch/d)));pinch=d;drawChart()}},{passive:false});
+  if(pinch)view.count=Math.max(20,Math.min(165,Math.round(view.count*pinch/d)));pinch=d;scheduleDraw()}},{passive:false});
  cv.addEventListener('touchend',()=>pinch=0);
- addEventListener('resize',()=>{if(S&&!$('tradePage').classList.contains('hidden'))drawChart()});
+ addEventListener('resize',()=>{if(S&&!$('tradePage').classList.contains('hidden'))scheduleDraw()});
 })();
 function showSettle(r){if(!r)return;
  $('stSub').textContent=r.playerName;
@@ -277,7 +281,7 @@ async function loadBoard(){
  if(cmeta)$('bvMeta').textContent=cmeta;
  try{const d=await api('/leaderboard?type='+bvType+'&_='+Date.now());
   const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');$('bvMeta').textContent=meta;cacheSet('boardmeta-'+bvType,meta);
-  if(!d.rows.length){const eh='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';if($('bvList').innerHTML!==eh)$('bvList').innerHTML=eh;try{localStorage.setItem(ck,eh)}catch(e){}return}
+  if(!d.rows.length){const eh='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';if($('bvList').innerHTML!==eh)$('bvList').innerHTML=eh;idleWrite(ck,eh);return}
   const bh=d.rows.map(r=>{
    let val;
    if(bvType==='cash')val=fmt(r.cash);
@@ -289,7 +293,7 @@ async function loadBoard(){
    const avInner=r.avatar&&r.avatar.startsWith('data:')?'<img class="av-img" alt="" src="'+r.avatar+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
     const avHtml=avInner+frameImg(r.avatarFrame);
     return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avHtml+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
-  }).join('');const bs=$('bvList').scrollTop;if($('bvList').innerHTML!==bh){$('bvList').innerHTML=bh;$('bvList').scrollTop=bs}try{localStorage.setItem(ck,bh)}catch(e){}
+  }).join('');const bs=$('bvList').scrollTop;if($('bvList').innerHTML!==bh){$('bvList').innerHTML=bh;$('bvList').scrollTop=bs}idleWrite(ck,bh)
  }catch(e){if(!cached)$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
 document.querySelectorAll('#bvTabs button').forEach(b=>b.onclick=()=>{bvType=b.dataset.bv;loadBoard()});
@@ -308,7 +312,7 @@ async function loadAch(){
    const pct=a.target?Math.min(100,a.cur/a.target*100):0;
    return '<div class="av-row rar-'+a.rarity+(a.unlocked?' unlocked':'')+'"'+(a.unlocked?' data-ach="'+a.id+'" title="點擊展示稱號"':'')+'><div class="av-icon">'+a.icon+'</div><div class="av-main"><b>'+esc(a.name)+'</b><span class="av-rar">'+a.rarity+'</span><span class="av-title">'+esc(a.title)+'</span><p>'+esc(a.cat)+'・'+esc(a.desc)+'・🪙'+a.coins.toLocaleString()+'</p><div class="av-prog"><i style="width:'+pct+'%"></i></div></div><div class="av-num">'+(a.unlocked?(a.id===d.selectedTitle?'展示中 ✓':'已解鎖 ✓<br>點選稱號'):num(a))+'</div></div>';
   }).join('');const as=$('avList').scrollTop;if($('avList').innerHTML!==ah){$('avList').innerHTML=ah;$('avList').scrollTop=as}
-  try{localStorage.setItem('t4-ach-html2',ah)}catch(e){}
+  idleWrite('t4-ach-html2',ah)
  }catch(e){if(!cachedA&&!$('avList').children.length)$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
 }
 $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
@@ -317,13 +321,15 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
  document.querySelectorAll('#avList [data-ach] .av-num').forEach(n=>{if(n.textContent.includes('展示中'))n.innerHTML='已解鎖 ✓<br>點選稱號'});
  const numEl=el.querySelector('.av-num');if(numEl)numEl.textContent='展示中 ✓';
  if(title){if($('pTitle'))$('pTitle').textContent=title;if($('homeTitle'))$('homeTitle').textContent=title}
- try{localStorage.setItem('t4-ach-html2',$('avList').innerHTML)}catch(err){}
+ idleWrite('t4-ach-html2',$('avList').innerHTML)
  api('/achievements/title',{id:Number(el.dataset.ach)}).then(r=>{if(r&&r.title){if($('pTitle'))$('pTitle').textContent=r.title;if($('homeTitle'))$('homeTitle').textContent=r.title}loadAch()}).catch(err=>{loadAch();alert(err.message)});};
 
 /* 商店：個人頭像框/個人背景（法人幣，價格0正式上線再定；後端保存） */
 const FRAME_DEFS=[['gold','黃金頭像框','👑','稀有','華麗金框・紅寶石鳳凰盾'],['diamond','鑽石頭像框','💎','史詩','冰藍鑽石框・鳳凰盾'],['titanium','鈦金頭像框','⬛','史詩','鈦金銀灰框・鳳凰盾'],['king','王者頭像框','🔥','傳說','紫金王者框・鳳凰盾']];
 const BG_DEFS=[['bg_navy','深海金流','稀有','深海藍金流紋名片背景'],['bg_blackgold','暗夜金紋','史詩','暗夜黑金紋名片背景'],['bg_king','王者鎏金','傳說','王者紫金鎏金名片背景']];
-if(window.T4_BGS){document.documentElement.style.setProperty('--t4-bg-navy','url('+window.T4_BGS.bg_navy+')');document.documentElement.style.setProperty('--t4-bg-blackgold','url('+window.T4_BGS.bg_blackgold+')');document.documentElement.style.setProperty('--t4-bg-king','url('+window.T4_BGS.bg_king+')')}
+function applyBgVars(){if(window.T4_BGS){document.documentElement.style.setProperty('--t4-bg-navy','url('+window.T4_BGS.bg_navy+')');document.documentElement.style.setProperty('--t4-bg-blackgold','url('+window.T4_BGS.bg_blackgold+')');document.documentElement.style.setProperty('--t4-bg-king','url('+window.T4_BGS.bg_king+')')}}
+let assetsLoaded=false;function ensureAssets(){if(assetsLoaded)return;assetsLoaded=true;['frontend/frame-data.js?v=78','frontend/bg-data.js?v=78'].forEach(src=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>{applyBgVars();applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar();if(!$('shopView').classList.contains('hidden'))renderShop()};document.head.appendChild(sc)})}
+idle(ensureAssets);
 let shopState={items:[],equipped:null,equippedBg:null,coins:0};
 function applyCardBg(bg){try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
  [$('playerCard'),document.querySelector('#pModal .modalcard')].forEach(el=>{if(el)el.className=el.className.replace(/\s*cardbg-\w+/g,'')+(bg?' cardbg-'+bg:'')})}
@@ -352,7 +358,7 @@ function shopPreview(kind,id){
  $('shopPvBody').innerHTML=visual+'<h3>'+esc(name)+'</h3><span class="shop-rar rar-'+rar+'">'+rar+'</span><p>'+esc(desc)+'</p><p class="shop-price">🪙 '+(it.price||0)+' 法人幣'+(eq?'・使用中':it.owned?'・已擁有':'')+'</p>';
  $('shopPv').classList.remove('hidden');
 }
-async function loadShop(){renderShop();try{const d=await api('/shop');shopState=d;if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString();applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);renderShop()}catch(e){}}
+async function loadShop(){ensureAssets();renderShop();try{const d=await api('/shop');shopState=d;if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString();applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);renderShop()}catch(e){}}
 $('shopGrid').onclick=async e=>{
  const b=e.target.closest('[data-shop]');
  if(!b){const row=e.target.closest('[data-preview]');if(row){const [k,id]=row.dataset.preview.split(':');shopPreview(k,id)}return}
@@ -381,7 +387,7 @@ function startMusic(){if(!musicOn())return;
  if(!bgm){const s=document.createElement('script');s.src='frontend/music-data.js?v=60';s.onload=()=>{bgm=new Audio(window.T4_MUSIC);bgm.loop=true;bgm.volume=.35;if(musicOn())bgm.play().catch(()=>{})};document.head.appendChild(s);bgm='loading';return}
  if(bgm!=='loading')bgm.play().catch(()=>{})}
 function stopMusic(){if(bgm&&bgm!=='loading')bgm.pause()}
-addEventListener('pointerdown',()=>startMusic(),{once:true});
+addEventListener('pointerdown',()=>setTimeout(()=>idle(startMusic),900),{once:true});
 function beep(freq,dur=.12,delay=0,type='sine',vol=.15){if(!soundOn())return;
  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();
  const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+delay;
@@ -394,4 +400,4 @@ const sfx={
  settle:win=>{[523,659,784,win?1047:392].forEach((f,i)=>beep(f,.25,i*.13,'triangle',.14))},
  ach:()=>{[784,988,1175,1568].forEach((f,i)=>beep(f,.22,i*.1,'sine',.14))}
 };
-document.addEventListener('click',e=>{if(e.target.closest('button'))sfx.click()});
+document.addEventListener('click',e=>{if(e.target.closest('button'))requestAnimationFrame(()=>sfx.click())});

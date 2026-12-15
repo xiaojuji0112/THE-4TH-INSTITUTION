@@ -220,7 +220,7 @@ footer{font-size:11px}
 
 /* 點擊即時回饋（限定主頁/交易頁） */
 #homePage button:active,#tradePage button:active{transform:scale(.97)}
-#homePage button,#tradePage button{transition:transform .08s}
+#homePage button,#tradePage button{transition:transform .08s;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #tradePage button:disabled{opacity:.55}
 #homePage .bv-tier{color:#7aa2ff;border:1px solid #35508c;border-radius:6px;font-size:11px;padding:1px 6px;margin-left:6px;white-space:nowrap}
 #homePage .bv-title{color:#f5c542;border:1px solid #f5c542;border-radius:6px;font-size:11px;padding:1px 6px;margin-left:5px;white-space:nowrap}
