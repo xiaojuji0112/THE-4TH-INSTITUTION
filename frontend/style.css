@@ -342,6 +342,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #tradePage .asset5 span{display:block}
 #tradePage .tradebtns{display:flex;gap:8px}#tradePage .tradebtns button{flex:1}
 #tradePage .buy{background:#d92d20;border:0;color:#fff}#tradePage .sell{background:#12805c;border:0;color:#fff}
+#tradePage .tradebtns button.off{opacity:.35;filter:grayscale(.5)}
 #tradePage{gap:3px;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(6px + env(safe-area-inset-bottom))}
 #tradePage .tradehead{align-items:flex-start}
 #tradePage .tstock b{font-size:clamp(18px,5.4vw,24px)}

@@ -145,9 +145,14 @@ function renderTrade(){
  if(S.mode==='futures'){$('buyBtn').textContent=S.qty<0?'▲ 回補':'▲ 做多買進';$('sellBtn').textContent=S.qty>0?'▼ 平倉賣出':'▼ 做空賣出'}
  else if(S.mode==='day'){ // 資買→券賣沖銷、券賣→資買回補
   $('buyBtn').textContent=S.qty<0?'▲ 融資買進回補':(S.tradeMode==='margin'?'▲ 融資買進':S.tradeMode==='short'?'▲ 融資買進回補':'▲ 買進');
-  $('sellBtn').textContent=S.qty>0?(S.loan>0?'▼ 融券賣出沖銷':'▼ 賣出'):(S.tradeMode==='short'?'▼ 融券賣出':'▼ 賣出')}
- else{$('buyBtn').textContent=S.qty<0?'▲ 融券回補':(S.tradeMode==='margin'?'▲ 融資買進':'▲ 買進');
- $('sellBtn').textContent=S.qty>0?(S.loan>0?'▼ 融資賣出':'▼ 賣出'):(S.tradeMode==='short'?'▼ 融券賣出':'▼ 賣出')}
+  $('sellBtn').textContent=S.qty>0?(S.loan>0?'▼ 融券賣出沖銷':'▼ 賣出'):(S.tradeMode==='short'?'▼ 融券賣出':S.tradeMode==='margin'?'▼ 融資賣出':'▼ 賣出')}
+ else{$('buyBtn').textContent=S.qty<0?'▲ 融券回補':(S.tradeMode==='margin'?'▲ 融資買進':S.tradeMode==='short'?'▲ 融券回補':'▲ 買進');
+ $('sellBtn').textContent=S.qty>0?(S.loan>0?'▼ 融資賣出':'▼ 賣出'):(S.tradeMode==='short'?'▼ 融券賣出':S.tradeMode==='margin'?'▼ 融資賣出':'▼ 賣出')}
+ // 無倉位禁用：融券模式不可回補、融資/現股模式不可賣出（變灰，點擊跳提示不下單；期貨雙向皆可不禁用）
+ const noPos=S.mode!=='futures'&&S.qty===0;
+ const buyOff=noPos&&S.tradeMode==='short',sellOff=noPos&&S.tradeMode!=='short';
+ $('buyBtn').classList.toggle('off',buyOff);$('buyBtn').setAttribute('aria-disabled',buyOff?'true':'false');
+ $('sellBtn').classList.toggle('off',sellOff);$('sellBtn').setAttribute('aria-disabled',sellOff?'true':'false');
  applyPct();
  const pat=detectPattern(bars);if($('tPattern'))$('tPattern').textContent='型態：'+pat.name+(pat.bias?'（'+pat.bias+'）':'');
  const pnl=S.qty?Math.round((cur.close-S.avgCost)*S.qty*(S.mode==='futures'?ENG.FUTURES[S.contract].point:1)):0;
@@ -298,7 +303,7 @@ $('modeFut').onclick=()=>{prefetchFutSeed();const cash=(cacheGet('home')||{}).ca
 $('futClose').onclick=()=>$('futModal').classList.add('hidden');
 
 function doTrade(side,qty,btn){
- if(!S)return;if(S.pendingSync)return toast('行情同步中，請稍候');qty=Math.floor(qty);
+ if(!S)return;if(S.pendingSync)return toast('行情同步中，請稍候');if(side==='cover'&&S.qty>=0)return toast('目前無空單，無法回補');qty=Math.floor(qty);
  if(!qty||qty<=0)return alert('請輸入股數');
  try{const margin=(side==='buy'&&!!S.marginOn)||(S.mode==='day'&&((side==='sell'&&S.loan>0)||side==='cover'));
   const r=ENG.applyTrade(S,side,qty,S.price,margin,S.mode,S.contract);
@@ -315,11 +320,13 @@ function doTrade(side,qty,btn){
  }catch(e){alert(e.message)}
 }
 $('buyBtn').onclick=e=>{if(!S)return;const q=Number($('qtyInput').value);
+ if(S.mode!=='futures'&&S.qty===0&&S.tradeMode==='short')
+  return toast(S.mode==='day'?'目前無融券空單，無法融資買進回補；請先融券賣出':'目前無融券空單，無法回補；請先融券賣出');
  doTrade(S.qty<0?'cover':'buy',S.qty<0?Math.min(q,Math.abs(S.qty)):q,e.currentTarget)};
 $('sellBtn').onclick=e=>{if(!S)return;const q=Number($('qtyInput').value);
  if(S.qty>0)return doTrade('sell',Math.min(q,S.qty),e.currentTarget);
  if(S.mode==='futures'||S.tradeMode==='short')return doTrade('short',q,e.currentTarget);
- toast(S.tradeMode==='margin'?'目前無融資持股；請先融資買進，沖銷用融券賣出':'目前無持股；要放空請先切換到「融券」')};
+ toast(S.tradeMode==='margin'?(S.mode==='day'?'目前無融資持股，無法融資賣出；請先融資買進，沖銷用融券賣出':'目前無融資持股，無法融資賣出；請先融資買進'):'目前無持股；要放空請先切換到「融券」')};
 function checkMaint(){if(!S||!S.qty)return;const lq=ENG.checkLiquidation(S,S.price,S.mode,S.contract);if(lq.liquidated){Object.assign(S,ENG.normSt(lq));syncLocal();renderTrade();toast(S.mode==='futures'?'⚠️ 權益低於保證金25% 強制平倉':'⚠️ 維持率低於120% 爆倉強制平倉，只賠自備款');return}const m=ENG.maintenanceOf(S,S.price,S.mode,S.contract);if(m!=null&&m<(S.mode==='futures'?50:130))toast('⚠️ 維持率 '+m.toFixed(0)+'% 追繳警告')}
 function advanceBar(){if(!S)return false;if(S.pendingSync){toast('行情同步中，請稍候');return false}
  const total=ENG.modeCfg(S.mode).total;
