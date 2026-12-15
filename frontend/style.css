@@ -27,3 +27,6 @@ button{padding:13px}
 
 .box{flex:1;justify-content:space-between;padding:26px 20px}
 .logo{margin-top:2vh}
+
+footer{margin-top:0}
+.box>*{flex:none}
