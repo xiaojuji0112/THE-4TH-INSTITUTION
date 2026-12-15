@@ -185,7 +185,7 @@ export default{async fetch(req,env){
    const meRow=rows.findIndex(r=>r.id===user.id);
    let myRank=meRow>=0?meRow+1:null;
    if(myRank==null&&type==="cash")myRank=(await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>?").bind(user.cash).first()).c+1;
-   const tierOf=c=>c>=5e11?"菁英":c>=5e10?"宗師":c>=5e9?"大師":c>=5e8?"鑽石":c>=1e8?"白金":c>=3e7?"金牌":c>=1e7?"銀牌":"銅牌";
+   const tierOf=c=>null; // 段位名稱待 Huang 定案，先預留欄位
    const titleOf=r=>r.best>=1?"第四法人之神":r.best>=0.5?"傳奇操盤手":r.best>=0.3?"主升段狙擊手":r.best>=0.1?"波段獵手":r.wins>=10?"常勝法人":r.plays>=25?"市場倖存者":r.plays>=10?"股海老司機":r.cash>=1e8?"億級法人":r.cash>=1e7?"千萬法人":"韭菜之星";
    return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,title:titleOf(r),tier:tierOf(r.cash),cash:r.cash,best:r.best,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
   }

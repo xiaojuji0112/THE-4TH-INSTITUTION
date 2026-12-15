@@ -211,7 +211,7 @@ document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHome
 async function loadBoard(){
  $('bvTabCash').classList.toggle('on',bvType==='cash');$('bvTabSwing').classList.toggle('on',bvType==='swing');
  $('bvColVal').textContent=bvType==='cash'?'總資產':'波段最佳';
- const ck='t4-board-'+bvType,cached=localStorage.getItem(ck);
+ const ck='t4-board2-'+bvType,cached=localStorage.getItem(ck);
  if(cached)$('bvList').innerHTML=cached;else $('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/leaderboard?type='+bvType);
   $('bvMeta').textContent='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
@@ -220,7 +220,7 @@ async function loadBoard(){
    const val=bvType==='cash'?fmt(r.cash):(r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%');
    const sub=bvType==='cash'?('波段最佳 '+(r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+'・'+r.plays+' 場'):('資產 '+fmt(r.cash)+'・'+r.wins+' 勝 / '+r.plays+' 場');
    const av=r.avatar&&r.avatar.startsWith('data:')?'<img alt="" src="'+r.avatar+'">':esc(r.avatar||'👤');
-   return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av">'+av+'</div><div class="bv-name">'+esc(r.name)+(r.me?'（你）':'')+'<span class="bv-tier">'+esc(r.tier||'銅牌')+'</span><span class="bv-title">'+esc(r.title||'韭菜之星')+'</span><small>'+sub+'</small></div><div class="bv-val">'+val+'</div></div>';
+   return '<div class="bv-row'+(r.me?' me':'')+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av">'+av+'</div><div class="bv-name">'+esc(r.name)+(r.me?'（你）':'')+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span><small>'+sub+'</small></div><div class="bv-val">'+val+'</div></div>';
   }).join('');
   try{localStorage.setItem(ck,$('bvList').innerHTML)}catch(e){}
  }catch(e){if(!cached)$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
