@@ -169,8 +169,9 @@ function curPrice(){return S?S.price:0}
 function setQty(q){q=Math.max(0,Math.floor(q||0));$('qtyInput').value=q;if($('qtyLabel'))$('qtyLabel').textContent=q.toLocaleString()+' 股';syncEstimate()}
 function baseQty(){if(!S)return 0;return S.qty!==0?Math.abs(S.qty):(S.tradeMode==='short'?maxShortQty():maxBuyQty())}
 function applyPct(){if(!S||!$('pctRange'))return;const pct=Number($('pctRange').value)||0;$('pctLabel').textContent=pct+'%';setQty(Math.floor(baseQty()*pct/100))}
-function maxBuyQty(){if(!S||!curPrice())return 0;const per=curPrice()*(S.marginOn?0.4:1);return Math.max(0,Math.floor(S.cash/per))}
-function maxShortQty(){if(!S||!curPrice())return 0;return Math.max(0,Math.floor(S.cash/(curPrice()*0.9)))}
+function maxQtyByCost(per,cost){if(!S||!(per>0)||!(S.cash>0))return 0;let q=Math.max(0,Math.floor(S.cash/per));while(q>0&&cost(q)>S.cash)q--;while(cost(q+1)<=S.cash)q++;return q}
+function maxBuyQty(){if(!S||!curPrice())return 0;const p=curPrice(),margin=!!S.marginOn;return maxQtyByCost(p*((margin?0.4:1)+ENG.FEE),q=>{const amt=Math.round(p*q),fee=Math.max(20,Math.round(amt*ENG.FEE));return amt-(margin?Math.round(amt*ENG.MARGIN_RATIO):0)+fee})}
+function maxShortQty(){if(!S||!curPrice())return 0;const p=curPrice();return maxQtyByCost(p*(ENG.SHORT_MARGIN+ENG.FEE+ENG.TAX),q=>{const amt=Math.round(p*q);return Math.round(amt*ENG.SHORT_MARGIN)+Math.max(20,Math.round(amt*ENG.FEE))+Math.round(amt*ENG.TAX)})}
 function syncEstimate(){
  if(!S)return;const q=Math.max(0,Math.floor(Number($('qtyInput').value)||0)),amt=Math.round(q*curPrice());
  $('estimate').textContent=(q?`預估 ${fmt(amt)}・`:'')+`可買 ${maxBuyQty().toLocaleString()} 股・可放空 ${maxShortQty().toLocaleString()} 股`;
