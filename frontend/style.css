@@ -54,16 +54,7 @@ footer{text-align:center;color:#8fa0c2}
 .modes button{background:#16223f;border:1px solid #26365e;color:#fff;text-align:left;border-radius:14px;min-width:0}
 .modes b{display:block;font-size:15px;margin:5px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .modes span{color:#8fa0c2;font-size:11px;font-weight:400;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.micon{font-size:21px}
 .micon-img{width:36px;height:36px;object-fit:contain;display:block}
-.modes button:nth-child(1) .micon{color:#f5c542}
-.modes button:nth-child(2) .micon{color:#ff8a5a}
-.modes button:nth-child(3) .micon{color:#ff5a5a}
-.modes button:nth-child(4) .micon{color:#7aa2ff}
-.modes button:nth-child(5) .micon{color:#4ade80}
-.modes button:nth-child(6) .micon{color:#f7931a}
-.modes button:nth-child(7) .micon{color:#38bdf8}
-.modes button:nth-child(8) .micon{color:#c084fc}
 .announce{background:#2a2118;border-radius:12px;font-size:14px}
 .announce span{display:block;color:#d8c9a3;font-size:13px;margin-top:3px}
 .bottomnav{display:flex;justify-content:space-around;border-top:1px solid #26365e}
@@ -230,7 +221,6 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .modes{flex:1;min-height:0;grid-template-rows:repeat(3,minmax(0,1fr));gap:7px}
 #homePage .modes button{min-height:0;overflow:hidden;padding:6px 10px;display:grid;grid-template-columns:32px minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:1px;align-items:center;align-content:center;justify-content:stretch;text-align:left}
 #homePage .modes .micon-img{grid-row:1/span 2;width:32px;height:32px;object-fit:contain;display:block}
-#homePage .modes .micon{grid-row:1/span 2;width:32px;text-align:center;font-size:25px;line-height:1}
 #homePage .modes b{grid-column:2;margin:0;font-size:15px;line-height:1.25;white-space:normal;overflow:visible;text-overflow:clip;min-width:0}
 #homePage .modes span{grid-column:2;font-size:11px;line-height:1.3;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;min-width:0}
 #homePage .bottomnav{flex:none}
@@ -238,7 +228,6 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .modes{gap:6px}
 #homePage .modes button{grid-template-columns:28px minmax(0,1fr);column-gap:7px;padding:4px 9px}
 #homePage .modes .micon-img{width:28px;height:28px}
-#homePage .modes .micon{width:28px;font-size:22px}
 #homePage .modes b{font-size:14px}
 #homePage .modes span{font-size:10px}
 }
@@ -413,7 +402,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #chalModal .chal-bar{height:10px;background:#0b1428;border:1px solid #26365e;border-radius:99px;overflow:hidden;margin:8px 0 12px}
 #chalModal .chal-bar i{display:block;height:100%;background:#f5c542;border-radius:99px}
 #chalModal .chal-rule{color:#aebbd6;font-size:13px;line-height:1.55}
-#chalModal .chal-ladder{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
+#chalModal .chal-ladder{grid-template-columns:1fr 1fr;margin:12px 0}
 #chalModal .chal-ladder div{display:flex;justify-content:space-between;padding:7px 10px;border:1px solid #26365e;border-radius:10px;color:#8fa0c2;font-size:13px}
 #chalModal .chal-ladder div.done{color:#dbe6ff}
 #chalModal .chal-ladder div.on{color:#111;background:#f5c542;border-color:#f5c542;font-weight:800}
@@ -461,7 +450,6 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .map-panel-actions{display:flex;flex-direction:column;gap:7px;width:100%}
 #homePage .map-btn{width:100%;min-width:0;box-sizing:border-box;padding:11px 12px;border-radius:11px;background:#16223f;border:1px solid #35508c;color:#7aa2ff;font-size:14px}
 #homePage .map-btn.gold{background:linear-gradient(180deg,#f5c542,#d99a16);border:0;color:#1a1405}
-#homePage .map-btn.danger{background:transparent;border:1px solid #7a2b3a;color:#ff8a9a}
 #homePage .map-panel-x{position:absolute;right:8px;top:8px;width:28px;height:28px;padding:0;border-radius:50%;background:#0d1528;border:1px solid #35508c;color:#c7d2ea;font-size:12px}
 @media (max-height:780px){#homePage .map-panel{min-height:76px;padding:9px 10px}#homePage .map-assets div{padding:5px 7px}}
 /* 地圖建築選擇 v123（#homePage #mapView 命名空間） */

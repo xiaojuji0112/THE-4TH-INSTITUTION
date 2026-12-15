@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const API="https://fourth-api.leekgame.workers.dev";
 const show=id=>{document.querySelectorAll('main').forEach(m=>m.classList.add('hidden'));$(id).classList.remove('hidden')};
 function fmt(n){n=Math.round(n);const a=Math.abs(n),s=n<0?"-":"";
@@ -61,7 +62,7 @@ async function refreshHome(){
 $('login').onclick=async()=>{const code=$('code').value.trim();if(!code)return alert('請先輸入備用碼，或使用遊客登入');
  try{const d=await api("/auth/login",{code});localStorage.setItem('t4-token',d.token);localStorage.setItem('t4-backup',code.toUpperCase());localStorage.setItem('t4-name',d.name);show('homePage');refreshHome();restoreSession()}catch(e){alert(e.message)}};
 $('code').addEventListener('keydown',e=>{if(e.key==='Enter')$('login').click()});
-$('guest').onclick=()=>{let c=localStorage.getItem('t4-backup');if(!c){c=Array.from({length:8},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');localStorage.setItem('t4-backup',c)}$('myCode').textContent=c;const n=localStorage.getItem('t4-name');if(n)$('playerName').value=n;show('codePage')};
+$('guest').onclick=()=>{let c=localStorage.getItem('t4-backup');if(!c){c=Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b%31]).join('');localStorage.setItem('t4-backup',c)}$('myCode').textContent=c;const n=localStorage.getItem('t4-name');if(n)$('playerName').value=n;show('codePage')};
 $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText($('myCode').textContent);$('copyCode').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('myCode').textContent)}};
 $('confirmCode').onclick=async()=>{const n=$('playerName').value.trim();if(!n){alert('請先輸入名字');$('playerName').focus();return}
  try{const d=await api("/auth/register",{name:n,code:localStorage.getItem('t4-backup')});
@@ -414,7 +415,7 @@ $('finishBtn').onclick=()=>{if(!S)return;if(S.pendingSync)return toast('行情�
  const localResult={playerName:localStorage.getItem('t4-name')||'',initialCash:S.session.startEquity,finalCash:rep.finalCash,
   profit:rep.finalCash-S.session.startEquity,returnRate:(rep.finalCash-S.session.startEquity)/S.session.startEquity,
   tradeCount:rep.filled.length,wins,losses,winRate:closes.length?wins/closes.length:null,
-  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,bankruptReset:S.mode!=='challenge'&&rep.finalCash<=0,resetCash:1000000,reward:(()=>{const bars=Math.max(0,S.idx-(ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
+  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,bankruptReset:S.mode!=='challenge'&&rep.finalCash<=0,resetCash:1000000,reward:(()=>{const bars=Math.max(0,S.idx-(ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return bars<10?{bars,coins:0,xp:0}:{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
  S.result=localResult;showSettle(localResult);
  const localS=S;settleReturning=false;
  const p=(async()=>{
@@ -519,8 +520,8 @@ const AVATARS=['👤','🧑','👨','👩','🧔','👱‍♀️','👱','🧑�
 let curFrame=localStorage.getItem('t4-frame')||null,boardCache={},boardRows=[],pendingAvatar=null;
 function frameImg(f){return window.T4_FRAMES&&window.T4_FRAMES[f]?'<img class="frame-img" alt="" src="'+window.T4_FRAMES[f]+'">':''}
 function frameOverlay(){return frameImg(curFrame)}
-function applyAvatar(v){['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(!el)return;const inner=v&&v.startsWith('data:')?'<img class="av-img" alt="頭像" src="'+v+'">':'<span class="av-emoji">'+(v||'👤')+'</span>';el.innerHTML=inner+frameOverlay()})}
-function syncBoardAvatar(){const v=localStorage.getItem('t4-avatar');boardRows.forEach(r=>{if(r.me){r.avatar=v;r.avatarFrame=curFrame}});Object.values(boardCache).forEach(c=>c.rows&&c.rows.forEach(r=>{if(r.me){r.avatar=v;r.avatarFrame=curFrame}}));if($('bvList'))$('bvList').dataset.hash='';const row=document.querySelector('#bvList .bv-row.me .bv-av');if(row){row.className='bv-av'+(curFrame?' frame-'+curFrame:'');row.innerHTML=(v&&v.startsWith('data:')?'<img class="av-img" alt="" src="'+v+'">':'<span class="av-emoji">'+(v||'👤')+'</span>')+frameImg(curFrame)}}
+function applyAvatar(v){['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(!el)return;const inner=v&&v.startsWith('data:')?'<img class="av-img" alt="頭像" src="'+esc(v)+'">':'<span class="av-emoji">'+esc(v||'👤')+'</span>';el.innerHTML=inner+frameOverlay()})}
+function syncBoardAvatar(){const v=localStorage.getItem('t4-avatar');boardRows.forEach(r=>{if(r.me){r.avatar=v;r.avatarFrame=curFrame}});Object.values(boardCache).forEach(c=>c.rows&&c.rows.forEach(r=>{if(r.me){r.avatar=v;r.avatarFrame=curFrame}}));if($('bvList'))$('bvList').dataset.hash='';const row=document.querySelector('#bvList .bv-row.me .bv-av');if(row){row.className='bv-av'+(curFrame?' frame-'+curFrame:'');row.innerHTML=(v&&v.startsWith('data:')?'<img class="av-img" alt="" src="'+esc(v)+'">':'<span class="av-emoji">'+esc(v||'👤')+'</span>')+frameImg(curFrame)}}
 function applyFrame(f){curFrame=f||null;try{f?localStorage.setItem('t4-frame',f):localStorage.removeItem('t4-frame')}catch(e){}['homeAvatar','pAvatar'].forEach(id=>{const el=$(id);if(el)el.className=el.className.replace(/\s*frame-\w+/g,'')+(f?' frame-'+f:'')});applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar()}
 async function setAvatar(v){try{localStorage.setItem('t4-avatar',v)}catch(e){}applyAvatar(v);syncBoardAvatar();pendingAvatar=v;try{await api('/avatar',{avatar:v});if(pendingAvatar===v)pendingAvatar=null;syncBoardAvatar();if(!$('boardView').classList.contains('hidden'))await loadBoard()}catch(e){if(pendingAvatar===v)pendingAvatar=null;alert('頭像儲存失敗，其他玩家還看不到：'+e.message)}}
 applyAvatar(localStorage.getItem('t4-avatar'));
@@ -542,7 +543,6 @@ $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if
 $('logoutBtn').onclick=()=>{localStorage.removeItem('t4-token');localStorage.removeItem('t4-local-session');$('setModal').classList.add('hidden');show('loginPage')};
 
 // 排行榜 / 成就（僅切換中間內容，頂部標題與底部導覽保留）
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let bvType='cash';
 function switchHomeView(view){
  document.querySelectorAll('#homeNav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
@@ -567,7 +567,7 @@ function renderBoardRows(rows){
   else if(bvType==='land')val=r.value==null?'-':r.value+' 處';
   else val=r.value==null?'-':((r.value>=0?'+':'-')+fmt(Math.abs(r.value)));
   const sub=bvType==='cash'?'':('資產 '+fmt(r.cash));
-  const avInner=r.avatar&&r.avatar.startsWith('data:')?'<span class="av-emoji">👤</span><img class="av-img" alt="" onerror="this.remove()" src="'+r.avatar+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
+  const avInner=r.avatar&&r.avatar.startsWith('data:')?'<span class="av-emoji">👤</span><img class="av-img" alt="" onerror="this.remove()" src="'+esc(r.avatar)+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
   return '<div class="bv-row'+(r.me?' me':'')+'" data-player="'+i+'"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
  }).join('');
  const bs=$('bvList').scrollTop;
@@ -591,7 +591,7 @@ $('bvList').onclick=e=>{const row=e.target.closest('[data-player]');if(!row)retu
  ensureAssets();
  const box=$('playerCardBox');box.className='modalcard'+(r.cardBg?' cardbg-'+r.cardBg:'');
  const av=$('plAvatar');av.className='pavatar'+(r.avatarFrame?' frame-'+r.avatarFrame:'');
- av.innerHTML=(r.avatar&&r.avatar.startsWith('data:')?'<span class="av-emoji">👤</span><img class="av-img" alt="" onerror="this.remove()" src="'+r.avatar+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>')+frameImg(r.avatarFrame);
+ av.innerHTML=(r.avatar&&r.avatar.startsWith('data:')?'<span class="av-emoji">👤</span><img class="av-img" alt="" onerror="this.remove()" src="'+esc(r.avatar)+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>')+frameImg(r.avatarFrame);
  $('plName').textContent=r.name;
  const wr=r.plays?Math.round((r.wins||0)/r.plays*100)+'%':'-';
  const cell=(k,v)=>'<div><span>'+k+'</span><b>'+v+'</b></div>';
