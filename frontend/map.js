@@ -11,7 +11,7 @@ function loadSpriteData(src,globalKey,prefix){
 function ensureSprites(){if(spritesLoading)return;spritesLoading=true;
  if(!window.T4_BUILDINGS)loadSpriteData('frontend/building-data.js?v=126','T4_BUILDINGS','');
  if(!window.T4_LANDMARKS)loadSpriteData('frontend/landmark-data.js?v=161','T4_LANDMARKS','lm_')}
-let cam={x:1314,y:896,scale:.48},sel=null,loaded=false,loading=false,raf=0; // 初始放大顯示，標籤直接可見
+let cam={x:1314,y:896,scale:.48},sel=null,loaded=false,loading=false,raf=0,myCount=0,landCap=50; // 初始放大顯示，標籤直接可見；myCount/landCap 後端回傳（持有上限 50）
 const cv=()=>$('mapCanvas'),ctx=()=>cv().getContext('2d');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function resize(){const c=cv(),r=c.parentElement.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
@@ -324,7 +324,8 @@ function applyData(d){
  (d.plots||[]).forEach(r=>{const p=plots[r.id];if(p)Object.assign(p,r)});
  if($('mapCash'))$('mapCash').textContent=fmt(d.cash);
  if($('mapCoins'))$('mapCoins').textContent=(d.coins||0).toLocaleString();
- if($('mapMine'))$('mapMine').textContent=(d.myCount||0)+' 處・'+fmt(d.myValue||0);
+ myCount=d.myCount||0;landCap=d.landCap||50;
+ if($('mapMine'))$('mapMine').textContent=myCount+' / '+landCap+' 處・'+fmt(d.myValue||0);
  const me=cacheGet('home');if(me){me.cash=d.cash;me.coins=d.coins;me.landCount=d.myCount;if(d.landValue!=null)me.landValue=d.landValue;me.totalAssets=d.totalAssets!=null?d.totalAssets:d.cash+(me.landValue||0);me.cumReturn=(me.totalAssets-1000000)/1000000;me.peakCash=Math.max(me.peakCash||0,me.totalAssets);cacheSet('home',me);renderHome(me)} // 買地/蓋房/領租後主頁總資產（現金＋地產市值）即時同步，不用等重新整理
  if(sel)sel=plots[sel.id];
  renderPanel();draw();
@@ -337,6 +338,7 @@ async function loadMap(){
  }catch(e){toast('地圖載入失敗：'+e.message)}
  finally{loading=false;resize()}
 }
+function cooldownText(p){const left=(p.forceCooldownUntil||0)-Date.now();if(left<=0)return null;const mins=Math.ceil(left/6e4);return Math.floor(mins/60)+' 小時 '+(mins%60)+' 分'}
 function panelBtn(id,label,cls,fn,disabled){
  return `<button type="button" class="map-btn ${cls||''}" data-act="${id}" ${disabled?'disabled':''}>${label}</button>`;
 }
@@ -349,7 +351,7 @@ function renderPanel(){
  const rent=p.rentPerDay||T4Engine.landRentPerDay(p,p.level,p.buildingType);
  let actions='',picker='';
  if(p.type==='landmark'&&!p.mine)actions='<span class="map-max">★ 地標暫不開放購買，之後作獎勵</span>';
- else if(!p.owner)actions=panelBtn('buy','購買空地 '+fmt(price),'gold');
+ else if(!p.owner)actions=myCount>=landCap?panelBtn('buy','已達持有上限 '+landCap+' 地塊','','',true):panelBtn('buy','購買空地 '+fmt(price),'gold');
  else if(p.mine){
   if(p.type!=='landmark'&&p.level===0){
    picker='<div class="map-picker"><div class="map-picker-title">選擇建築類型（蓋房後開始收租）</div><div class="map-picker-row">'
@@ -364,7 +366,10 @@ function renderPanel(){
   }else if(p.type!=='landmark')actions+='<span class="map-max">★ Lv.5 滿級</span>';
   actions+=p.listPrice?panelBtn('unlist','取消掛牌'):panelBtn('list','掛牌出售');
  }else{
-  actions=p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold')
+  const cd=cooldownText(p);
+  actions=myCount>=landCap?panelBtn('buy','已達持有上限 '+landCap+' 地塊','','',true)
+   :p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold')
+   :cd?panelBtn('force','⚔️ 強制收購冷卻中（約 '+cd+'後）','','',true)
    :panelBtn('force','⚔️ 強制收購（地價 5 倍）'+fmt(p.price*5),'gold');
  }
  el.innerHTML=`<button type="button" class="map-panel-x" data-act="close">✕</button>
@@ -387,7 +392,7 @@ async function act(kind,btype){
   if(kind==='buy')d=await api('/lands/buy',{plotId:target.id});
   else if(kind==='force'){
    const fp=target.price*5;
-   if(!confirm('強制收購「'+target.name+'」？\n當前地價 '+fmt(target.price)+' × 5 倍＝'+fmt(fp)+'\n原持有人將收到 95%（'+fmt(Math.round(fp*.95))+'）＋已累積租金。\n成交後地價變為 '+fmt(fp)+'，下次強制收購再乘 5 倍（'+fmt(fp*5)+'）。'))return;
+   if(!confirm('強制收購「'+target.name+'」？\n當前地價 '+fmt(target.price)+' × 5 倍＝'+fmt(fp)+'\n原持有人將收到 95%（'+fmt(Math.round(fp*.95))+'）＋已累積租金。\n成交後地價變為 '+fmt(fp)+'，下次強制收購再乘 5 倍（'+fmt(fp*5)+'），且此地塊 24 小時內不可再被強制收購。'))return;
    d=await api('/lands/buy',{plotId:target.id,force:true});}
   else if(kind==='build'){
    const bt=T4Engine.LAND_BUILDINGS[btype||target.buildingType];
@@ -404,7 +409,7 @@ async function act(kind,btype){
   }
   applyData(d);
   const done=plots[target.id]||target;
-  toast(kind==='force'?'⚔️ 已強制收購「'+done.name+'」（地價 5 倍 '+fmt(d.paid)+'），下次強制收購需 '+fmt(done.price*5):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':kind==='list'?'已掛牌出售':'已取消掛牌');
+  toast(kind==='force'?'⚔️ 已強制收購「'+done.name+'」（地價 5 倍 '+fmt(d.paid)+'），24 小時冷卻後下次強制收購需 '+fmt(done.price*5):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':kind==='list'?'已掛牌出售':'已取消掛牌');
  }catch(e){alert(e.message);loadMap()}
  finally{acting=false}
 }

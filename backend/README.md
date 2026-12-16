@@ -6,7 +6,7 @@
 
 ## 資料表
 
-stocks（2,362 檔真實台股代號/名稱/產業/基準價，興櫃 364）、users（備用碼 SHA-256 雜湊、名字 UNIQUE、avatar/avatar_frame/card_bg/custom_title/title_ach）、user_assets（cash/coins/peak_cash/xp）、market_sessions（後端種子、狀態 READY/PLAYING/SETTLING/SETTLED/CLOSED、result_json；唯一索引一人同時一場）、positions、orders（idem_key UNIQUE 防重複）、trades（qty REAL 支援虛擬幣小數）、asset_ledger（資產/法人幣帳本）、player_records（模式獨立最佳、best_*_profit、winrate_day、land_count、plays/wins、tier_level）、game_modes（融資/融券/維持率/爆倉設定）、market_events、presence（在線去重）、feedback、user_achievements、user_items、seed_pool（期貨預發種子）、lands（1000 地塊、building_type、version 原子搶地；強制收購當前地價 5 倍、成交後地價更新可連續每次再 5 倍）、land_pending（賣家收款）、auth_attempts（登入/註冊 IP 限流）。
+stocks（2,362 檔真實台股代號/名稱/產業/基準價，興櫃 364）、users（備用碼 SHA-256 雜湊、名字 UNIQUE、avatar/avatar_frame/card_bg/custom_title/title_ach）、user_assets（cash/coins/peak_cash/xp）、market_sessions（後端種子、狀態 READY/PLAYING/SETTLING/SETTLED/CLOSED、result_json；唯一索引一人同時一場）、positions、orders（idem_key UNIQUE 防重複）、trades（qty REAL 支援虛擬幣小數）、asset_ledger（資產/法人幣帳本）、player_records（模式獨立最佳、best_*_profit、winrate_day、land_count、plays/wins、tier_level）、game_modes（融資/融券/維持率/爆倉設定）、market_events、presence（在線去重）、feedback、user_achievements、user_items、seed_pool（期貨預發種子）、lands（1000 地塊、building_type、version 原子搶地、force_cooldown_until 強制收購 24 小時冷卻；強制收購當前地價 5 倍、成交後地價更新可連續每次再 5 倍；每人持有上限 50 地塊）、land_pending（賣家收款）、auth_attempts（登入/註冊 IP 限流）。
 
 ## 權威模型
 
@@ -14,7 +14,7 @@ stocks（2,362 檔真實台股代號/名稱/產業/基準價，興櫃 364）、u
 - 結算冪等：PLAYING→SETTLING 原子搶占，SETTLED 重送回同結果不重複加款/發幣；結算前 close 被拒，返回主頁才 CLOSED。
 - 資產歸零重置 100 萬、結算法人幣（每 10 根 1 幣上限 12、未滿 10 根不發）與經驗（20+報酬率%×5）皆後端發放寫帳本。
 - 商店原子扣幣（coins>=price）、自訂稱號每次換新扣 2000（同稱號不扣、先驗證再扣幣）；地產買賣 version 原子搶地、租金以舊 last_rent_at 原子搶領、售款 DELETE RETURNING 原子領取；交易場進行中買地/建造回 409。
-- 安全：頭像白名單（png/jpeg/webp/gif base64 或短 emoji）＋前端跳脫防 Stored XSS；名字/自訂稱號拒絕 `<>&"'`、控制與零寬/方向字元；登入/註冊 IP 限流（10 分鐘 30 次）；備用碼以 crypto.getRandomValues 生成；意見反饋每日上限 20 則；地標購買/強制收購回 403、未掛牌僅可 5 倍強制收購。
+- 安全：頭像白名單（png/jpeg/webp/gif base64 或短 emoji）＋前端跳脫防 Stored XSS；名字/自訂稱號拒絕 `<>&"'`、控制與零寬/方向字元；登入/註冊 IP 限流（10 分鐘 30 次）；備用碼以 crypto.getRandomValues 生成；意見反饋每日上限 20 則；地標購買/強制收購回 403、未掛牌僅可 5 倍強制收購、冷卻中或達持有上限 50 回 409。
 - 在線去重：presence 以 identity 為主鍵（已登入 u:<user_id>、遊客 v:<visitor_id>），3 分鐘心跳，逾時離線（線上 5 分鐘逾時版；7 分鐘版曾因 Cloudflare 429 未部署）。
 - 已知取捨：種子在本機可見，理論上可預知走勢/零成本棄場挑場；後端驗證紀錄一致性與資產正確性。根治需後端逐根揭露行情（犧牲流暢度）或棄場冷卻/費用，待 Huang 決定。
 

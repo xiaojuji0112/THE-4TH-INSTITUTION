@@ -60,6 +60,8 @@ async function ensureSessCols(env){
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_lands_owner ON lands(owner_id)").run();
  const lcols=(await env.DB.prepare("PRAGMA table_info(lands)").all()).results.map(c=>c.name);
  if(!lcols.includes("building_type"))await env.DB.prepare("ALTER TABLE lands ADD COLUMN building_type TEXT").run();
+ if(!lcols.includes("force_cooldown_until")){await env.DB.prepare("ALTER TABLE lands ADD COLUMN force_cooldown_until TEXT").run();
+  await env.DB.prepare("UPDATE lands SET force_cooldown_until=datetime((SELECT MAX(created_at) FROM asset_ledger WHERE kind='land_force_buy' AND ref='land:'||lands.plot_id),'+24 hours') WHERE EXISTS(SELECT 1 FROM asset_ledger WHERE kind='land_force_buy' AND ref='land:'||lands.plot_id)").run()} // 強制收購冷卻欄位；依帳本回填最近一次強制收購時間+24小時
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
  const rcols=(await env.DB.prepare("PRAGMA table_info(player_records)").all()).results.map(c=>c.name);
  for(const [n,t] of [["best_swing_profit","INTEGER"],["best_futures_profit","INTEGER"],["best_us_profit","INTEGER"],["winrate_day","REAL"],["land_count","INTEGER"],["tier_level","INTEGER NOT NULL DEFAULT 0"]])
@@ -296,6 +298,7 @@ async function grantAchievements(env,user){ // 僅結算同步與成就頁必要
 }
 
 /* 房地產：後端權威目錄/價格/扣款/租金（前端僅顯示與送意圖） */
+const LAND_CAP=50; // 每人持有地塊上限（已超額者不沒收，降到上限以下前不可再買入）
 let landsEnsuredAt=0;
 async function ensureLands(env){
  if(Date.now()-landsEnsuredAt<600000)return; // 同 isolate 10 分鐘內不重跑校正（地塊目錄只隨部署變更，部署即新 isolate）
@@ -358,8 +361,8 @@ async function landsView(env,user,extra={},onlyId=null){
  const mine=onlyId==null?rows.filter(r=>r.owner_id===user.id)
   :(await env.DB.prepare("SELECT plot_id,price,level,building_type FROM lands WHERE owner_id=?").bind(user.id).all()).results;
  const landValue=mine.reduce((sum,r)=>{const pl=landPlot(r.plot_id);let v=r.price;if(pl&&pl.type!=="landmark"&&r.level>0){const bt=r.building_type||"apartment";for(let lv=0;lv<r.level;lv++)v+=landBuildCost(pl,lv,bt)}return sum+v},0); // 地產市值＝購入價＋建造/升級投入，與 /me 同口徑，買房後主頁總資產即時同步
- return{ok:true,...extra,cash:a.cash,coins:a.coins,myCount:mine.length,myValue:landValue,landValue,totalAssets:a.cash+landValue,
-  plots:rows.map(r=>{const pl=landPlot(r.plot_id);const bt=r.building_type||(r.level>0&&pl.type!=="landmark"?"apartment":null);return{id:r.plot_id,owner:r.owner_name||null,mine:r.owner_id===user.id,price:r.price,listPrice:r.list_price,level:r.level,buildingType:bt,rentPerDay:landRentPerDay(pl,r.level,bt)}})};
+ return{ok:true,...extra,cash:a.cash,coins:a.coins,myCount:mine.length,landCap:LAND_CAP,myValue:landValue,landValue,totalAssets:a.cash+landValue,
+  plots:rows.map(r=>{const pl=landPlot(r.plot_id);const bt=r.building_type||(r.level>0&&pl.type!=="landmark"?"apartment":null);const cd=r.force_cooldown_until?Date.parse(r.force_cooldown_until.replace(" ","T")+"Z"):null;return{id:r.plot_id,owner:r.owner_name||null,mine:r.owner_id===user.id,price:r.price,listPrice:r.list_price,level:r.level,buildingType:bt,rentPerDay:landRentPerDay(pl,r.level,bt),forceCooldownUntil:cd&&cd>Date.now()?cd:null}})};
 }
 async function debitCash(env,uid,amount,kind,ref){
  const up=await env.DB.prepare("UPDATE user_assets SET cash=cash-?,updated_at=datetime('now') WHERE user_id=? AND cash>=?").bind(amount,uid,amount).run();
@@ -582,14 +585,20 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    else if(row.list_price)price=row.list_price;
    else if(body.force===true){price=row.price*5;forced=true} // 強制收購：當前地價 5 倍，可連續收購（成交後地價更新為本次成交價，下次再 5 倍）
    else return err("此地產未掛牌，可用當前地價 5 倍強制收購");
+   if(forced&&row.force_cooldown_until){const leftMs=Date.parse(row.force_cooldown_until.replace(" ","T")+"Z")-Date.now();
+    if(leftMs>0){const mins=Math.ceil(leftMs/6e4);return err("此地塊強制收購冷卻中，約 "+Math.floor(mins/60)+" 小時 "+(mins%60)+" 分後才能再強制收購",409)}} // 被強制收購後 24 小時冷卻，期間不可再強制收購（掛牌買賣不受影響）
+   const myLandCount=(await env.DB.prepare("SELECT COUNT(*) c FROM lands WHERE owner_id=?").bind(user.id).first()).c;
+   if(myLandCount>=LAND_CAP)return err("已達持有上限 "+LAND_CAP+" 地塊（目前 "+myLandCount+" 塊），賣出地產後才能再買入",409);
    if(!Number.isSafeInteger(price)||price<=0)return err("地價異常，無法交易");
    if(user.cash<price)return err("資產不足，需要 "+price.toLocaleString());
    // 先原子搶地（version 條件），再扣款；扣款失敗回復原持有人，避免重複成交/重複扣款
    // 成交後地價＝本次成交價（強制收購下次以此價再乘 5 倍，連續收購每次 5 倍）
-   const claim=await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=NULL,version=version+1,acquired_at=datetime('now'),last_rent_at=datetime('now') WHERE plot_id=? AND version=?").bind(user.id,price,plot.id,row.version).run();
-   if(!claim.meta.changes)return err("地產狀態剛被其他玩家改變，請重新整理",409);
+   const claim=await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=NULL,version=version+1,acquired_at=datetime('now'),last_rent_at=datetime('now'),force_cooldown_until=CASE WHEN ? THEN datetime('now','+24 hours') ELSE force_cooldown_until END WHERE plot_id=? AND version=? AND (SELECT COUNT(*) FROM lands WHERE owner_id=?)<? AND (?=0 OR force_cooldown_until IS NULL OR force_cooldown_until<=datetime('now'))").bind(user.id,price,forced?1:0,plot.id,row.version,user.id,LAND_CAP,forced?1:0).run(); // 原子條件同時擋持有上限與強制收購冷卻，防並發超買/連續收購
+   if(!claim.meta.changes){const nowCount=(await env.DB.prepare("SELECT COUNT(*) c FROM lands WHERE owner_id=?").bind(user.id).first()).c;
+    if(nowCount>=LAND_CAP)return err("已達持有上限 "+LAND_CAP+" 地塊（目前 "+nowCount+" 塊），賣出地產後才能再買入",409);
+    return err("地產狀態剛被其他玩家改變，請重新整理",409)}
    if(!await debitCash(env,user.id,price,forced?"land_force_buy":"land_buy","land:"+plot.id)){
-    await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=?,version=version+1 WHERE plot_id=? AND owner_id=?").bind(seller,row.price,row.list_price,plot.id,user.id).run();
+    await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=?,force_cooldown_until=?,version=version+1 WHERE plot_id=? AND owner_id=?").bind(seller,row.price,row.list_price,row.force_cooldown_until||null,plot.id,user.id).run();
     return err("資產不足，交易已取消");
    }
    if(seller){
