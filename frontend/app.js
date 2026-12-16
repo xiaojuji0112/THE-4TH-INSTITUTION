@@ -498,7 +498,7 @@ $('finishBtn').onclick=()=>{if(!S)return;if(S.pendingSync)return toast('行情�
  const localResult={playerName:localStorage.getItem('t4-name')||'',initialCash:S.session.startEquity,finalCash:rep.finalCash,
   profit:rep.finalCash-S.session.startEquity,returnRate:(rep.finalCash-S.session.startEquity)/S.session.startEquity,
   tradeCount:rep.filled.length,wins,losses,winRate:closes.length?wins/closes.length:null,
-  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,bankruptReset:S.mode!=='challenge'&&rep.finalCash<=0,resetCash:1000000,reward:(()=>{const bars=Math.max(0,S.idx-Math.max(0,ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return bars<10?{bars,coins:0,xp:0}:{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
+  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,bankruptReset:S.mode!=='challenge'&&rep.finalCash<500000,resetCash:1000000,reward:(()=>{const bars=Math.max(0,S.idx-Math.max(0,ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return bars<10?{bars,coins:0,xp:0}:{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
  S.result=localResult;showSettle(localResult);
  const localS=S;settleReturning=false;
  const p=(async()=>{

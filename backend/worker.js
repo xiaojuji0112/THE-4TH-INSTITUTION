@@ -478,8 +478,8 @@ export default{async fetch(req,env){
    const challenge={plays:recChal?recChal.plays:0,wins:recChal?recChal.wins:0,bestReturn:recChal?recChal.best_return:null,...chalTierOf(recChal?recChal.wins:0,recChal?recChal.tier_level:0)};
    const cur=await env.DB.prepare("SELECT id,state,status FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC LIMIT 1").bind(user.id).first();
    let bankruptReset=false;
-   if(user.cash<=0&&(!cur||stateOf(cur)==="SETTLED")){
-    const up=await env.DB.prepare("UPDATE user_assets SET cash=1000000,updated_at=datetime('now') WHERE user_id=? AND cash<=0").bind(user.id).run();
+   if(user.cash<500000&&(!cur||stateOf(cur)==="SETTLED")){ // 現金低於 50 萬自動重置 100 萬（進行中場次不重置，避免場中現金被改）
+    const up=await env.DB.prepare("UPDATE user_assets SET cash=1000000,updated_at=datetime('now') WHERE user_id=? AND cash<500000").bind(user.id).run();
     if(up.meta.changes){bankruptReset=true;await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-user.cash,1000000,"me").run();user.cash=1000000}}
    const todayRows=(await env.DB.prepare("SELECT result_json FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL AND mode<>'challenge' AND settled_at>=datetime('now','+8 hours','start of day','-8 hours') AND settled_at<datetime('now','+8 hours','start of day','+16 hours')").bind(user.id).all()).results; // 台北今日結算範圍走 idx_sessions_user_settled，不掃本人全部場次
    let todayPnl=0;for(const r of todayRows){try{const j=JSON.parse(r.result_json);if(typeof j.profit==="number")todayPnl+=j.profit}catch(e){}}
@@ -763,7 +763,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     const ret=s.start_equity>0?(rep.finalCash-s.start_equity)/s.start_equity:0;
     stmts.push(env.DB.prepare("UPDATE positions SET qty=0,avg_cost=0 WHERE session_id=?").bind(s.id));
     stmts.push(env.DB.prepare("UPDATE market_sessions SET idx=?,status='finished',state='SETTLED',finished_at=datetime('now'),settled_at=datetime('now') WHERE id=?").bind(Number(body.finalIdx),s.id));
-    const bankruptReset=s.mode!=="challenge"&&rep.finalCash<=0; // 資產歸零（或負）重置 100 萬，挑戰賽固定資金不影響總資產
+    const bankruptReset=s.mode!=="challenge"&&rep.finalCash<500000; // 結算現金低於 50 萬重置 100 萬，挑戰賽固定資金不影響總資產
     const storedCash=bankruptReset?1000000:rep.finalCash;
     if(s.mode!=="challenge"){ // 挑戰賽固定資金獨立結算，不影響總資產
      stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,peak_cash=MAX(COALESCE(peak_cash,0),?),updated_at=datetime('now') WHERE user_id=?").bind(storedCash,storedCash,user.id));
