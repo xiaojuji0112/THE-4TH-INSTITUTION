@@ -35,7 +35,7 @@ async function sessionView(env,s){
 }
 
 let sessColsReady=false;
-const SCHEMA_VERSION="2026-12-16-diet-1"; // schema/索引變更時遞增；冷啟動只讀 app_meta 一列確認版本，不再每次跑 PRAGMA/CREATE/回填掃表
+const SCHEMA_VERSION="2026-12-16-diet-2"; // schema/索引變更時遞增；冷啟動只讀 app_meta 一列確認版本，不再每次跑 PRAGMA/CREATE/回填掃表
 async function ensureSessCols(env){
  if(sessColsReady)return;
  try{const v=await env.DB.prepare("SELECT v FROM app_meta WHERE k='schema_version'").first();
@@ -82,6 +82,7 @@ async function ensureSessCols(env){
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sessions_created ON market_sessions(created_at)").run(); // 今日場次以時間範圍查詢走索引，不用 date() 逐列掃
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL)").run();
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_feedback_user_created ON feedback(user_id,created_at)").run();
+ await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sessions_user_settled ON market_sessions(user_id,settled_at)").run(); // /me 今日損益只讀今日結算列
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS app_meta(k TEXT PRIMARY KEY,v TEXT)").run();
  await env.DB.prepare("INSERT OR REPLACE INTO app_meta(k,v) VALUES('schema_version',?)").bind(SCHEMA_VERSION).run();
  sessColsReady=true;
@@ -126,6 +127,8 @@ async function ensurePresence(env){
 let onlineCache={t:0,v:0};
 const boardCache={}; // 排行榜 60 秒 isolate 快取（原始列共用，me/myRank 逐請求計算），多人同步不重複掃
 let stocksCache={t:0,rows:null}; // 股票清單 1 小時 isolate 快取，新瀏覽器預載不重複讀 2,362 列
+let statusCache={t:0,todaySessions:0};
+let landsRowsCache={t:0,rows:null}; // 地圖全量 15 秒共用快取（買賣/建造/掛牌後失效），多人開地圖不重複讀 1,000 列 // 市場狀態 60 秒 isolate 快取，今日場次計數不隨每位玩家心跳重算
 async function onlineCount(env){
  if(Date.now()-onlineCache.t<60000)return onlineCache.v; // 在線人數 60 秒 isolate 快取，心跳/狀態查詢不每次刪過期列＋全表計數
  await ensurePresence(env);
@@ -370,9 +373,13 @@ async function claimLandMoney(env,user){
 }
 async function landsView(env,user,extra={},onlyId=null){
  await ensureLands(env);
- const rows=onlyId==null
-  ?(await env.DB.prepare("SELECT l.*,u.name owner_name FROM lands l LEFT JOIN users u ON u.id=l.owner_id ORDER BY l.plot_id").all()).results
-  :(await env.DB.prepare("SELECT l.*,u.name owner_name FROM lands l LEFT JOIN users u ON u.id=l.owner_id WHERE l.plot_id=?").bind(onlyId).all()).results;
+ let rows;
+ if(onlyId==null){
+  if(!landsRowsCache.rows||Date.now()-landsRowsCache.t>=15000)
+   landsRowsCache={t:Date.now(),rows:(await env.DB.prepare("SELECT l.*,u.name owner_name FROM lands l LEFT JOIN users u ON u.id=l.owner_id ORDER BY l.plot_id").all()).results};
+  rows=landsRowsCache.rows;
+ }else{landsRowsCache.t=0; // 地塊異動後全量快取失效，下次開地圖重抓
+  rows=(await env.DB.prepare("SELECT l.*,u.name owner_name FROM lands l LEFT JOIN users u ON u.id=l.owner_id WHERE l.plot_id=?").bind(onlyId).all()).results}
  const a=await env.DB.prepare("SELECT cash,coins FROM user_assets WHERE user_id=?").bind(user.id).first();
  const mine=onlyId==null?rows.filter(r=>r.owner_id===user.id)
   :(await env.DB.prepare("SELECT plot_id,price,level,building_type FROM lands WHERE owner_id=?").bind(user.id).all()).results;
@@ -405,8 +412,10 @@ export default{async fetch(req,env){
   await ensureSessCols(env);
   if(p==="/health")return J({ok:true,service:"fourth-api"});
   if(p==="/market/status"&&req.method==="GET"){
-   const t=await env.DB.prepare("SELECT COUNT(*) c FROM market_sessions WHERE created_at>=datetime('now','+8 hours','start of day','-8 hours') AND created_at<datetime('now','+8 hours','start of day','+16 hours')").first(); // 台北今日範圍走 idx_sessions_created，不逐列 date() 掃全表
-   return J({ok:true,marketOpen:true,todaySessions:t.c,online:await onlineCount(env)});
+   if(Date.now()-statusCache.t>=60000){
+    const t=await env.DB.prepare("SELECT COUNT(*) c FROM market_sessions WHERE created_at>=datetime('now','+8 hours','start of day','-8 hours') AND created_at<datetime('now','+8 hours','start of day','+16 hours')").first(); // 台北今日範圍走 idx_sessions_created，不逐列 date() 掃全表
+    statusCache={t:Date.now(),todaySessions:t.c}}
+   return J({ok:true,marketOpen:true,todaySessions:statusCache.todaySessions,online:await onlineCount(env)});
   }
   const body=req.method==="POST"?await req.json().catch(()=>({})): {};
   if(p==="/presence"&&req.method==="POST"){
@@ -472,7 +481,7 @@ export default{async fetch(req,env){
    if(user.cash<=0&&(!cur||stateOf(cur)==="SETTLED")){
     const up=await env.DB.prepare("UPDATE user_assets SET cash=1000000,updated_at=datetime('now') WHERE user_id=? AND cash<=0").bind(user.id).run();
     if(up.meta.changes){bankruptReset=true;await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-user.cash,1000000,"me").run();user.cash=1000000}}
-   const todayRows=(await env.DB.prepare("SELECT result_json FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL AND mode<>'challenge' AND date(COALESCE(settled_at,finished_at,created_at),'+8 hours')=date('now','+8 hours')").bind(user.id).all()).results;
+   const todayRows=(await env.DB.prepare("SELECT result_json FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL AND mode<>'challenge' AND settled_at>=datetime('now','+8 hours','start of day','-8 hours') AND settled_at<datetime('now','+8 hours','start of day','+16 hours')").bind(user.id).all()).results; // 台北今日結算範圍走 idx_sessions_user_settled，不掃本人全部場次
    let todayPnl=0;for(const r of todayRows){try{const j=JSON.parse(r.result_json);if(typeof j.profit==="number")todayPnl+=j.profit}catch(e){}}
    return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash+landValue-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,bestDay:recDay?recDay.best_return:null,bestFutures:recFut?recFut.best_return:null,landValue,totalAssets:user.cash+landValue,challenge,tier:challenge.tier,landCount,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
