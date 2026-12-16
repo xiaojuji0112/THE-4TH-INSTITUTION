@@ -313,7 +313,7 @@ async function grantAchievements(env,user){ // 僅結算同步與成就頁必要
 /* 房地產：後端權威目錄/價格/扣款/租金（前端僅顯示與送意圖） */
 const LAND_CAP=50; // 每人持有地塊上限（已超額者不沒收，降到上限以下前不可再買入）
 let landsEnsuredAt=0;
-const LAND_CATALOG_V=LAND_PLOTS.length+":"+LAND_PLOTS.reduce((s,p)=>s+p.price,0); // 目錄指紋：地塊數或任一地價變更即改變
+const LAND_CATALOG_V=LAND_PLOTS.length+":"+LAND_PLOTS.reduce((h,p)=>((h*31+(p.price/1000000))%1000000007),7); // 目錄指紋：逐塊雜湊（京級總和會超出 JS 安全整數、加總指紋對小改價不敏感，改雜湊確保任一地價變更即改變）
 async function ensureLands(env){
  if(Date.now()-landsEnsuredAt<600000)return; // 同 isolate 10 分鐘內不重跑校正（地塊目錄只隨部署變更，部署即新 isolate）
  try{const v=await env.DB.prepare("SELECT v FROM app_meta WHERE k='lands_catalog'").first();

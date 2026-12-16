@@ -309,7 +309,7 @@ function drawLabel(g,p,force){
  if(!force&&cam.scale<.5&&p.type!=='landmark')return;
  const price=p.listPrice||p.price;
  const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
- const sub=p.type==='landmark'?'地標・獎勵':p.level>0?(bt?bt.name:'建築'):'空地'; // 標籤不顯示等級
+ const sub=p.type==='landmark'?(p.tier||'京級')+'地標・獎勵':p.level>0?(bt?bt.name:'建築'):(p.tier?p.tier+'・':'')+'空地'; // 標籤顯示地產等級（京/兆/億/千萬級），不顯示建築等級
  const owner=p.owner?('持有者：'+p.owner):'系統出售';
  /* 已建造：標籤縮成上方小條讓房子完整露出。小格子三行短字（名稱／價格／持有者），
     大格子三行但高度封頂；完整資訊點地塊在下方資訊卡看 */
@@ -373,8 +373,8 @@ function renderPanel(){
    :panelBtn('force','⚔️ 強制收購（地價 5 倍）'+fmt(p.price*5),'gold');
  }
  el.innerHTML=`<button type="button" class="map-panel-x" data-act="close">✕</button>
-  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}・${p.district||(p.id<120?'信義區':'松山・南港')}${p.zone?'・'+esc(p.zone):''}</span>
-  <div class="map-panel-grid"><div><span>價格</span><b>${fmt(price)}</b></div>
+  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}${p.tier?'・'+esc(p.tier):''}・${p.district||(p.id<120?'信義區':'松山・南港')}${p.zone?'・'+esc(p.zone):''}</span>
+  <div class="map-panel-grid"><div><span>價格${p.tier?'（'+esc(p.tier)+'）':''}</span><b>${fmt(price)}</b></div>
   <div><span>持有者</span><b>${p.owner?esc(p.owner)+(p.mine?'（你）':''):'系統出售'}</b></div>
   <div><span>租金/日</span><b>${p.type!=='landmark'&&p.level===0?'蓋房後產生':fmt(rent)}</b></div></div>
   ${picker}</div>
