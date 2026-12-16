@@ -187,35 +187,63 @@ function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract){
 }
 
 /* 房地產地圖目錄（前後端共用同一目錄，後端以此驗證價格，防前端竄改） */
-const LAND_WORLD={w:5312,h:1792,vRoads:[508,1045,1582,2119,2656,3193,3730,4267,4804],hRoads:[448,896,1344],roadW:92, // 道路等距＋邊緣內縮補償，地塊全部同尺寸（131×158）；往東擴大兩倍至 240 地塊（原信義區 120 塊位置/編號不變，東側新增松山・南港方向 120 塊空地）
- vNames:["基隆路","松仁路","市府路","松智路","松勇路","松勤街","松德路","虎林街","永吉路"],hNames:["忠孝東路","信義路","和平東路"]};
+const LAND_WORLD={w:12861,h:3644,vRoads:[508,1045,1582,2119,2656,3193,3730,4267,4804,5372,5909,6446,6983,7520,8057,8594,9131,9668,10205,10742,11279,11816,12353],hRoads:[448,896,1344,1852,2300,2748,3196],roadW:92, // 2026-12-16 擴大至 1000 地塊：原 240 塊（10×4 街廓）位置/編號/價格不變，往東（松山・南港・內湖・汐止）與往南（大安・文山）擴成 24×8 街廓，新區每街廓 5 塊（上排 3＋下排 2 寬塊）共新增 760 塊
+ vNames:["基隆路","松仁路","市府路","松智路","松勇路","松勤街","松德路","虎林街","永吉路","八德路","南京東路","民生東路","民權東路","成功路","康寧路","內湖路","港墘路","瑞光路","堤頂大道","舊宗路","南港路","經貿二路","研究院路"],hNames:["忠孝東路","信義路","和平東路","莊敬路","吳興街","木柵路","指南路"]};
 const LAND_LANDMARKS={62:["台北101",8000000000,"t101"],63:["陶朱隱園",5000000000,"twist"],57:["國父紀念館",3000000000,"hall"],58:["南山廣場",2500000000,"tower"],64:["新光三越A11",1200000000,"mall"],69:["信義威秀",800000000,"mall"],52:["市政府",2000000000,"hall"],70:["微風信義",1000000000,"mall"]};
+/* 新增地標（2026-12-16，照原地標模型風格製圖）：鍵＝"街廓欄,街廓列,塊序"，圖示 key 對應 landmark-data.js */
+const LAND_LANDMARKS_NEW={"11,0,1":["台北小巨蛋",3000000000,"arena"],"14,0,1":["松山機場",5000000000,"airport"],"12,1,4":["饒河夜市",1500000000,"raohe"],"10,1,0":["松山文創園區",2000000000,"songyan"],"16,2,1":["南港展覽館",4000000000,"expo"],"15,2,4":["南港車站",3500000000,"nangangst"],"18,5,1":["中央研究院",2500000000,"sinica"],"13,3,4":["台北流行音樂中心",3000000000,"music"],"1,5,4":["大安森林公園",6000000000,"daanpark"],"0,6,1":["國立臺灣大學",4500000000,"ntu"],"6,4,2":["象山",2000000000,"elephant"],"19,0,1":["美麗華摩天輪",3500000000,"miramar"],"17,1,1":["內湖科學園區",8000000000,"neihu"],"12,2,0":["松山慈祐宮",1800000000,"ciyou"],"20,1,4":["大湖公園",2500000000,"dahu"],"4,4,3":["四四南村",1200000000,"south44"]};
 const LAND_NAMES=["信義首席公館","冠德信義","皇翔御琚","信義富邦","聯合大於","信義之星","松濤苑","信義國寶","帝璽","文心信義","琢白","國泰信義經貿","松高華廈","逸仙名邸","永吉華廈","松德名邸","虎林公館","吳興華廈","莊敬名邸","光復華廈","仁愛名邸","敦化華廈","復興公館","安和名邸","延吉華廈","大安公館","和平名邸","瑞安華廈","新生公館","建國名邸"];
-const LAND_SUFFIX=["","二期","三期","東棟","西棟","A棟","B棟","C棟"];
+const LAND_SUFFIX=["","二期","三期","東棟","西棟","A棟","B棟","C棟","四期","五期","南棟","北棟","D棟","E棟","F棟","G棟","H棟","甲區","乙區"]; // 前 4 個順序與原 240 塊命名相同，勿更動
 /* 東側擴大區建案名（參考台灣新建案案名風格，40 案名 × 空地/二期/三期＝120 塊，全部唯一） */
 const LAND_NAMES_EAST=["德運元鼎","德運安和","敦南詠樂","西華璞園","文心天母","信義聯勤","西華富邦","敦南霖園","台北信義","基泰信義","信義富鼎","昇陽國寶","御之苑","國王與我","維也納廣場","花園城堡","富邦國際館","勤美之森","由鉅大恆","寶輝秋紅谷","聯聚瑞和","謙臻邸","華固名鑄","潤泰敦峰","國泰禾","元利群英","璞真之道","忠泰玉光","富邦藝庭","松裔","敦睦","世界明珠","昆陽","後山埤","永春","象山","玉成","成德","福德","松隆"];
+/* 2026-12-16 新增 760 塊案名（40 案名 × 19 後綴，全部唯一；地標塊改用地標名） */
+const LAND_NAMES_NEW=["敦南樸真","信義嘉品","松山臻邸","南港馥境","內湖映月","大安逸境","文山翠庭","汐止雲邸","象山晴空","永春澄品","後山埤境","昆陽朗邸","玉成豐年","成德安居","福德新境","松隆雅舍","虎林清風","吳興和風","莊敬靜好","光復晨曦","仁愛圓滿","敦化御品","復興首璽","安和樂居","延吉小築","和平清境","瑞安書香","新生綠意","建國宏圖","基隆河畔","成功臻品","康寧養生","港墘水岸","瑞光映照","堤頂雲端","舊宗新城","經貿首府","研究院旁","木柵茶香","指南山居"];
 /* 東側擴大區地段（往松山・南港方向先降後升，南港核心為第二價格中心） */
 const LAND_ZONES_EAST=[["邊陲地段",38000000],["松山外圍",30000000],["南港門戶",45000000],["南港精華",80000000],["南港核心",120000000]];
+/* 新增區地段定價（2026-12-16）：東區南港/內湖、南方大安/文山、東南汐止/深坑 */
+function landZoneNew(c,r){
+ if(r<4)return c<=12?["南港核心",120000000,"南港區"]:c<=16?["內湖科技園區",100000000,"內湖區"]:c<=20?["內湖精華",70000000,"內湖區"]:["汐止門戶",45000000,"汐止區"];
+ if(c<10)return r===4?["信義南段",85000000,"信義區"]:r===5?(c<5?["大安精華",120000000,"大安區"]:["信義外圍",75000000,"信義區"]):r===6?["文山門戶",55000000,"文山區"]:["文山精華",38000000,"文山區"];
+ return c<=13?["南港南段",70000000,"南港區"]:c<=17?["汐止精華",55000000,"汐止區"]:c<=20?["汐止門戶",42000000,"汐止區"]:["深坑門戶",30000000,"深坑區"];
+}
 function landPlots(){
  const xs=[0,...LAND_WORLD.vRoads,LAND_WORLD.w],ys=[0,...LAND_WORLD.hRoads,LAND_WORLD.h],plots=[];
+ let newBlock=0;
  for(let r=0;r<ys.length-1;r++)for(let c=0;c<xs.length-1;c++){
-  const x0=c===0?31:xs[c]+LAND_WORLD.roadW/2+14,x1=c===xs.length-2?LAND_WORLD.w-31:xs[c+1]-LAND_WORLD.roadW/2-14;
-  const y0=r===0?60:ys[r]+LAND_WORLD.roadW/2+14,y1=r===ys.length-2?LAND_WORLD.h-60:ys[r+1]-LAND_WORLD.roadW/2-14;
-  const cols=3,rows=2,gap=12,lw=(x1-x0-gap*(cols-1))/cols,lh=(y1-y0-gap*(rows-1))/rows;
-  // 原信義區（c<5）編號 0~119 與擴大前完全相同；東側新區編號 120~239，已購地塊/地標不受影響
-  const baseId=c<5?(r*5+c)*6:120+(r*5+(c-5))*6;
-  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
-   const id=baseId+j*cols+i;
-   const x=x0+i*(lw+gap),y=y0+j*(lh+gap),cx=x+lw/2,cy=y+lh/2;
-   const dist=Math.hypot(cx-1314,cy-896)/1700,lm=LAND_LANDMARKS[id];
-   // 土地依地段定價（距信義核心 101/市府一帶越近越貴）：核心約 3.1~4.5 億、外圍約 3~4.5 千萬；東側新區依松山・南港地段
-   const zone=c<5?(dist<0.20?["信義核心",380000000]:dist<0.35?["市府商圈",240000000]:dist<0.50?["信義精華",140000000]:dist<0.68?["信義外圍",75000000]:["邊陲地段",38000000]):LAND_ZONES_EAST[c-5];
-   const vary=0.82+(((id*2654435761)>>>0)%1000)/1000*0.36; // 同地段內依地塊 ±18% 差異
-   const price=lm?lm[1]:Math.round(zone[1]*vary/1000000)*1000000;
-   // 初始配置：僅地標為既有建築，其餘全部空地（買地→自選建築→蓋房後才收租）
-   const name=lm?lm[0]:c<5?(LAND_NAMES[id%LAND_NAMES.length].replace(/華廈|公館|名邸|大樓/g,"")+"空地"+LAND_SUFFIX[Math.floor(id/LAND_NAMES.length)%LAND_SUFFIX.length])
-    :(LAND_NAMES_EAST[(id-120)%LAND_NAMES_EAST.length]+"空地"+["","二期","三期"][Math.floor((id-120)/LAND_NAMES_EAST.length)]);
-   plots.push({id,name,x:Math.round(x),y:Math.round(y),w:Math.round(lw),h:Math.round(lh),type:lm?"landmark":"land",shape:lm?lm[2]:null,price,zone:lm?"地標":zone[0],rentRate:lm?0.015:0,seed:(id*2654435761)>>>0});
+  const old=c<10&&r<4; // 原 240 塊範圍：座標/編號/名稱/價格與擴大前完全相同
+  const x0=c===0?31:xs[c]+LAND_WORLD.roadW/2+14;
+  const x1=old?(c===9?5312-31:xs[c+1]-LAND_WORLD.roadW/2-14):(c===9?5312-31:c===xs.length-2?LAND_WORLD.w-31:xs[c+1]-LAND_WORLD.roadW/2-14);
+  const y0=r===0?60:ys[r]+LAND_WORLD.roadW/2+14;
+  const y1=old?(r===3?1792-60:ys[r+1]-LAND_WORLD.roadW/2-14):(r===3?1792-60:r===ys.length-2?LAND_WORLD.h-60:ys[r+1]-LAND_WORLD.roadW/2-14);
+  const gap=12;
+  if(old){
+   const cols=3,rows=2,lw=(x1-x0-gap*(cols-1))/cols,lh=(y1-y0-gap*(rows-1))/rows;
+   const baseId=c<5?(r*5+c)*6:120+(r*5+(c-5))*6;
+   for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+    const id=baseId+j*cols+i;
+    const x=x0+i*(lw+gap),y=y0+j*(lh+gap),cx=x+lw/2,cy=y+lh/2;
+    const dist=Math.hypot(cx-1314,cy-896)/1700,lm=LAND_LANDMARKS[id];
+    const zone=c<5?(dist<0.20?["信義核心",380000000]:dist<0.35?["市府商圈",240000000]:dist<0.50?["信義精華",140000000]:dist<0.68?["信義外圍",75000000]:["邊陲地段",38000000]):LAND_ZONES_EAST[c-5];
+    const vary=0.82+(((id*2654435761)>>>0)%1000)/1000*0.36;
+    const price=lm?lm[1]:Math.round(zone[1]*vary/1000000)*1000000;
+    const name=lm?lm[0]:c<5?(LAND_NAMES[id%LAND_NAMES.length].replace(/華廈|公館|名邸|大樓/g,"")+"空地"+LAND_SUFFIX[Math.floor(id/LAND_NAMES.length)%LAND_SUFFIX.length])
+     :(LAND_NAMES_EAST[(id-120)%LAND_NAMES_EAST.length]+"空地"+["","二期","三期"][Math.floor((id-120)/LAND_NAMES_EAST.length)]);
+    plots.push({id,name,x:Math.round(x),y:Math.round(y),w:Math.round(lw),h:Math.round(lh),type:lm?"landmark":"land",shape:lm?lm[2]:null,price,zone:lm?"地標":zone[0],district:c<5?"信義區":"松山・南港",rentRate:lm?0.015:0,seed:(id*2654435761)>>>0});
+   }
+  }else{
+   // 新區街廓 5 塊：上排 3 塊（131×158）＋下排 2 寬塊（202×158），編號 240~999 連續
+   const lw=(x1-x0-gap*2)/3,lh=(y1-y0-gap)/2,bw=(x1-x0-gap)/2;
+   const cells=[[x0,y0,lw],[x0+lw+gap,y0,lw],[x0+(lw+gap)*2,y0,lw],[x0,y0+lh+gap,bw],[x0+bw+gap,y0+lh+gap,bw]];
+   const zone=landZoneNew(c,r);
+   cells.forEach((cell,k)=>{
+    const id=240+newBlock*5+k,n=id-240;
+    const lm=LAND_LANDMARKS_NEW[c+","+r+","+k];
+    const vary=0.82+(((id*2654435761)>>>0)%1000)/1000*0.36;
+    const price=lm?lm[1]:Math.round(zone[1]*vary/1000000)*1000000;
+    const name=lm?lm[0]:LAND_NAMES_NEW[n%LAND_NAMES_NEW.length]+"空地"+LAND_SUFFIX[Math.floor(n/LAND_NAMES_NEW.length)%LAND_SUFFIX.length];
+    plots.push({id,name,x:Math.round(cell[0]),y:Math.round(cell[1]),w:Math.round(cell[2]),h:Math.round(lh),type:lm?"landmark":"land",shape:lm?lm[2]:null,price,zone:lm?"地標":zone[0],district:zone[2],rentRate:lm?0.015:0,seed:(id*2654435761)>>>0});
+   });
+   newBlock++;
   }
  }
  return plots.sort((a,b)=>a.id-b.id); // 陣列順序＝編號，前端以 plots[id] 對應後端資料

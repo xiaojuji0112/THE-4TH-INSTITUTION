@@ -10,7 +10,7 @@ function loadSpriteData(src,globalKey,prefix){
  document.head.appendChild(sc)}
 function ensureSprites(){if(spritesLoading)return;spritesLoading=true;
  if(!window.T4_BUILDINGS)loadSpriteData('frontend/building-data.js?v=126','T4_BUILDINGS','');
- if(!window.T4_LANDMARKS)loadSpriteData('frontend/landmark-data.js?v=128','T4_LANDMARKS','lm_')}
+ if(!window.T4_LANDMARKS)loadSpriteData('frontend/landmark-data.js?v=161','T4_LANDMARKS','lm_')}
 let cam={x:1314,y:896,scale:.48},sel=null,loaded=false,loading=false,raf=0; // 初始放大顯示，標籤直接可見
 const cv=()=>$('mapCanvas'),ctx=()=>cv().getContext('2d');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -75,9 +75,10 @@ function drawRoadNames(g){
  if(cam.scale<.22)return;
  g.fillStyle='rgba(220,232,255,.72)';g.font='700 24px "Microsoft JhengHei",sans-serif';g.textAlign='center';g.textBaseline='middle';
  // 路名放在每段馬路（兩端路口/邊界之間）的正中間，不壓路口與地塊
- const xs=[0,...W.vRoads,W.w],ys=[0,...W.hRoads,W.h];
- W.hRoads.forEach((y,i)=>{for(let s=0;s<xs.length-1;s++)g.fillText(W.hNames[i],(xs[s]+xs[s+1])/2,y)});
- W.vRoads.forEach((x,i)=>{for(let s=0;s<ys.length-1;s++){g.save();g.translate(x,(ys[s]+ys[s+1])/2);g.rotate(-Math.PI/2);g.fillText(W.vNames[i],0,0);g.restore()}});
+ const xs=[0,...W.vRoads,W.w],ys=[0,...W.hRoads,W.h],v=view();
+ const vx0=cam.x-v.w/cam.scale/2-300,vx1=cam.x+v.w/cam.scale/2+300,vy0=cam.y-v.h/cam.scale/2-300,vy1=cam.y+v.h/cam.scale/2+300;
+ W.hRoads.forEach((y,i)=>{if(y<vy0||y>vy1)return;for(let s=0;s<xs.length-1;s++){const mx=(xs[s]+xs[s+1])/2;if(mx>=vx0&&mx<=vx1)g.fillText(W.hNames[i],mx,y)}});
+ W.vRoads.forEach((x,i)=>{if(x<vx0||x>vx1)return;for(let s=0;s<ys.length-1;s++){const my=(ys[s]+ys[s+1])/2;if(my<vy0||my>vy1)continue;g.save();g.translate(x,my);g.rotate(-Math.PI/2);g.fillText(W.vNames[i],0,0);g.restore()}});
  g.textBaseline='alphabetic';
 }
 function seeded(p,n){let a=(p.seed+n*1013904223)>>>0;a=Math.imul(a^a>>>15,2246822519);return((a^a>>>13)>>>0)/4294967296}
@@ -138,7 +139,7 @@ function spriteSize(p){
  const scale=Math.min(p.w*.96/im.naturalWidth,maxH/im.naturalHeight);
  return{w:im.naturalWidth*scale,h:im.naturalHeight*scale};
 }
-function landmarkKey(p){return p.shape==='t101'?'t101':p.shape==='twist'?'taozhu':p.name.includes('國父')?'memorial':p.name.includes('市政府')?'cityhall':p.shape==='tower'?'nanshan':p.name.includes('威秀')?'vieshow':p.name.includes('微風')?'breeze':'shinkong'}
+function landmarkKey(p){return spriteImgs['lm_'+p.shape]?p.shape:p.shape==='t101'?'t101':p.shape==='twist'?'taozhu':p.name.includes('國父')?'memorial':p.name.includes('市政府')?'cityhall':p.shape==='tower'?'nanshan':p.name.includes('威秀')?'vieshow':p.name.includes('微風')?'breeze':'shinkong'}
 /* 地標微縮圖等比封頂：寬不超出地塊、高不進入上方標籤區，避免黑框壓住建築 */
 function landmarkSize(p){
  const im=spriteImgs['lm_'+landmarkKey(p)];
@@ -148,7 +149,7 @@ function landmarkSize(p){
 }
 function buildingH(p){
  if(p.type==='landmark'){const s=landmarkSize(p);if(s)return s.h;
-  return p.shape==='t101'?185:p.shape==='twist'?190:p.shape==='tower'?182:p.shape==='hall'?118:118}
+  return p.shape==='t101'?185:p.shape==='twist'?190:p.shape==='tower'?182:p.shape==='hall'?118:150}
  if(p.level<=0)return 8;
  const s=spriteSize(p);
  if(s)return s.h;
@@ -267,7 +268,7 @@ function drawLandmark(g,p){
   wins(x+6,top+22,w-12,h-52,Math.max(3,Math.floor(w/22)),5,'rgba(255,224,150,.85)');
   g.fillStyle=cine?'#c0392b':breeze?'#c9a227':'#e8eef7';rr(g,x+4,base-30,w-8,20,5);g.fill();
   g.fillStyle=cine||breeze?'#fff':'#24365c';g.font='900 13px sans-serif';g.textAlign='center';
-  g.fillText(cine?'威秀影城':breeze?'微風信義':'新光三越 A11',cx,base-16);
+  g.fillText(cine?'威秀影城':breeze?'微風信義':p.name,cx,base-16);
   if(cine){g.fillStyle='#ffd968';for(let i=0;i<7;i++)g.beginPath(),g.arc(x+12+i*(w-24)/6,base-34,2.4,0,7),g.fill()}
   g.strokeStyle='rgba(245,197,66,.8)';g.lineWidth=2.4;rr(g,x,top+8,w,h-8,8);g.stroke();
  }
@@ -363,10 +364,11 @@ function renderPanel(){
   }else if(p.type!=='landmark')actions+='<span class="map-max">★ Lv.5 滿級</span>';
   actions+=p.listPrice?panelBtn('unlist','取消掛牌'):panelBtn('list','掛牌出售');
  }else{
-  actions=p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold'):'<span class="map-max">未掛牌，不可購買</span>';
+  actions=p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold')
+   :panelBtn('force','⚔️ 強制收購（地價 5 倍）'+fmt(p.price*5),'gold');
  }
  el.innerHTML=`<button type="button" class="map-panel-x" data-act="close">✕</button>
-  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}・${p.id<120?'信義區':'松山・南港'}${p.zone?'・'+esc(p.zone):''}</span>
+  <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}・${p.district||(p.id<120?'信義區':'松山・南港')}${p.zone?'・'+esc(p.zone):''}</span>
   <div class="map-panel-grid"><div><span>價格</span><b>${fmt(price)}</b></div>
   <div><span>持有者</span><b>${p.owner?esc(p.owner)+(p.mine?'（你）':''):'系統出售'}</b></div>
   <div><span>租金/日</span><b>${p.type!=='landmark'&&p.level===0?'蓋房後產生':fmt(rent)}</b></div></div>
@@ -383,6 +385,10 @@ async function act(kind,btype){
  try{
   let d;
   if(kind==='buy')d=await api('/lands/buy',{plotId:target.id});
+  else if(kind==='force'){
+   const fp=target.price*5;
+   if(!confirm('強制收購「'+target.name+'」？\n當前地價 '+fmt(target.price)+' × 5 倍＝'+fmt(fp)+'\n原持有人將收到 95%（'+fmt(Math.round(fp*.95))+'）＋已累積租金。\n成交後地價變為 '+fmt(fp)+'，下次強制收購再乘 5 倍（'+fmt(fp*5)+'）。'))return;
+   d=await api('/lands/buy',{plotId:target.id,force:true});}
   else if(kind==='build'){
    const bt=T4Engine.LAND_BUILDINGS[btype||target.buildingType];
    const cost=T4Engine.landBuildCost(target,target.level,btype||target.buildingType);
@@ -398,7 +404,7 @@ async function act(kind,btype){
   }
   applyData(d);
   const done=plots[target.id]||target;
-  toast(kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':kind==='list'?'已掛牌出售':'已取消掛牌');
+  toast(kind==='force'?'⚔️ 已強制收購「'+done.name+'」（地價 5 倍 '+fmt(d.paid)+'），下次強制收購需 '+fmt(done.price*5):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':kind==='list'?'已掛牌出售':'已取消掛牌');
  }catch(e){alert(e.message);loadMap()}
  finally{acting=false}
 }
