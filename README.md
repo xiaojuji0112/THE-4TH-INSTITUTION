@@ -26,5 +26,5 @@
 
 - 前端：純 HTML/CSS/JS，GitHub Pages 靜態託管；`index.html` + `frontend/`（app.js 主程式、engine.js 共用引擎、map.js 地圖、style.css，以及 frame/bg/building/landmark/music 資料檔懶載入）。
 - 後端：`backend/worker.js`（部署時由 `backend/deploy.py` 將 frontend/engine.js 拼接進 Worker，前後端同一套行情/交易邏輯）、`backend/schema.sql`。
-- 交易採本機即時運算（不卡頓），結算時整場交易紀錄回傳後端以種子重算驗證，通過才入帳；資產、法人幣、成就、地產皆後端權威並寫帳本。
+- 交易採本機即時運算（不卡頓），結算時整場交易紀錄回傳後端以種子重算驗證，通過才入帳；資產、法人幣、地產後端權威並寫帳本；成就跟第一版一樣本機判定/快取顯示、結算同步時後端確認解鎖發幣。
 - 已知取捨：種子在本機可見，理論上可預知走勢/挑場；後端驗證的是紀錄一致性與資產正確性（見 SECURITY_AUDIT.md）。

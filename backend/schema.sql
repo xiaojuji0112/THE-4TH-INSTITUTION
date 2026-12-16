@@ -25,3 +25,8 @@ CREATE TABLE IF NOT EXISTS lands(plot_id INTEGER PRIMARY KEY,owner_id TEXT,price
 CREATE INDEX IF NOT EXISTS idx_lands_owner ON lands(owner_id);
 CREATE TABLE IF NOT EXISTS land_pending(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,amount INTEGER NOT NULL,ref TEXT,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS daily_login_rewards(user_id TEXT NOT NULL,reward_date TEXT NOT NULL,streak_day INTEGER NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,reward_date));
+CREATE INDEX IF NOT EXISTS idx_trades_user ON trades(user_id,created_at);
+CREATE INDEX IF NOT EXISTS idx_trades_session ON trades(session_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_user_created ON market_sessions(user_id,created_at);
+CREATE INDEX IF NOT EXISTS idx_users_token ON users(token_hash);
+CREATE INDEX IF NOT EXISTS idx_user_assets_cash ON user_assets(cash);
