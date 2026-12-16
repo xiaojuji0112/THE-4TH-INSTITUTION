@@ -476,6 +476,17 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .map-intro-skip{display:flex;align-items:center;gap:8px;color:#9fb3d9;font-size:14px;margin-bottom:14px;cursor:pointer}
 #homePage .map-intro-skip input{width:18px;height:18px;accent-color:#f5c542}
 #homePage .map-intro-ok{width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(180deg,#f5c542,#d99a16);color:#1a1405;font-size:16px;font-weight:900}
+#homePage #landListModal .land-list-card{text-align:center}
+#homePage #landListModal .land-list-name{color:#fff;font-size:17px;font-weight:900;margin:0 0 6px;overflow-wrap:anywhere}
+#homePage #landListModal .land-list-hint{color:#9fb3d9;font-size:13px;line-height:1.6;margin:0 0 14px}
+#homePage #landListModal #landListInput{width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid #2b3f66;background:#0b1428;color:#fff;font-size:17px;text-align:center;outline:none}
+#homePage #landListModal #landListInput:focus{border-color:#f5c542}
+#homePage #landListModal .land-list-err{color:#ff6b6b;font-size:13px;margin:8px 0 0}
+#homePage #landListModal .land-list-btns{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:16px}
+#homePage #landListModal .land-list-btns button{padding:13px;border-radius:12px;font-size:15px;font-weight:800}
+#homePage #landListModal #landListCancel{border:1px solid #35508c;background:#16223f;color:#c7d2ea}
+#homePage #landListModal #landListConfirm{border:0;background:linear-gradient(180deg,#ffd75e,#e8a91c);color:#201600}
+#homePage #landListModal .land-list-btns button:disabled{opacity:.6}
 
 /* 進場載入畫面 v160（#entryLoading 命名空間，全屏覆蓋、進度跑完才進交易） */
 #entryLoading{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:calc(20px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0d1426,#0a0f1c)}

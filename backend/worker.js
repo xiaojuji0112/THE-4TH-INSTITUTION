@@ -148,8 +148,8 @@ async function achStats(env,user){
  for(const t of trades){const m=stockMeta[t.stock_id];t.sector=m?m.sector:null;t.emerging=m?m.emerging:0}
  const settled=sessions.filter(s=>s.result_json);
  const results=settled.map(s=>{try{return{...JSON.parse(s.result_json),sid:s.id}}catch(e){return null}}).filter(Boolean);
- const buys=trades.filter(t=>t.side==="buy"),sells=trades.filter(t=>t.side==="sell");
- const cost=t=>Math.max(1,t.amount-t.fee-t.tax-t.pnl);
+ const buys=trades.filter(t=>t.side==="buy"),opens=trades.filter(t=>t.side==="buy"||t.side==="short"),sells=trades.filter(t=>t.side==="sell"||t.side==="cover"); // 平倉含融券/做空回補，成就指標多空同口徑
+ const cost=t=>Math.max(1,t.side==="cover"?t.amount+t.pnl+t.fee+t.tax:t.amount-t.fee-t.tax-t.pnl); // 回補以開空金額為成本基準，報酬率不因回補價變小而灌水
  const ret=t=>t.pnl/cost(t);
  const streak=(arr,pred)=>{let m=0,c=0;for(const x of arr){c=pred(x)?c+1:0;m=Math.max(m,c)}return m};
  const bySession={};for(const t of trades)(bySession[t.session_id]??=[]).push(t);
@@ -163,12 +163,13 @@ async function achStats(env,user){
   const s=sessMap[sid];if(!s)continue;
    const stock=modeStockOf(s)||stockMeta[s.stock_id]||null;
   const bars=stock?genBars(stock,s.seed,s.mode):[];barsCache[sid]=bars;
-  const lots=[];
+  const lotsL=[],lotsS=[];
   for(const t of ts){
    const nb=t.bar_idx+1<=s.idx?bars[t.bar_idx+1]:null; // 只算已走到的回合，不用未來K線補發
    if(nb){if(t.side==="buy"&&nb.close<t.price)buyDip++;if(t.side==="sell"&&nb.close>t.price)sellFly++}
-   if(t.side==="buy")lots.push({qty:t.qty,idx:t.bar_idx});
-   else{let q=t.qty;while(q>0&&lots.length){const lot=lots[0],take=Math.min(q,lot.qty),hold=t.bar_idx-lot.idx;
+   if(t.side==="buy")lotsL.push({qty:t.qty,idx:t.bar_idx});
+   else if(t.side==="short")lotsS.push({qty:t.qty,idx:t.bar_idx});
+   else{const lots=t.side==="cover"?lotsS:lotsL;let q=t.qty;while(q>0&&lots.length){const lot=lots[0],take=Math.min(q,lot.qty),hold=t.bar_idx-lot.idx;
      if(t.pnl>0)maxHoldWin=Math.max(maxHoldWin,hold);else if(t.pnl<0)maxHoldLoss=Math.max(maxHoldLoss,hold);
      if(hold<=3&&ret(t)<-0.10)knife++;
      lot.qty-=take;q-=take;if(!lot.qty)lots.shift()}}
@@ -180,7 +181,7 @@ async function achStats(env,user){
  const avgWin=winSells.length?winSells.reduce((a,t)=>a+t.pnl,0)/winSells.length:0;
  const avgLoss=lossSells.length?Math.abs(lossSells.reduce((a,t)=>a+t.pnl,0)/lossSells.length):0;
  const winRate=sells.length?winSells.length/sells.length:0;
- const batch=(side,profitSign)=>Math.max(0,...Object.entries(bySession).map(([sid,ts])=>{const n=ts.filter(t=>t.side===side).length;const p=sessProfit[sid];return p!=null&&Math.sign(p)===profitSign?n:0}));
+ const batch=(side,profitSign)=>Math.max(0,...Object.entries(bySession).map(([sid,ts])=>{const n=ts.filter(t=>Array.isArray(side)?side.includes(t.side):t.side===side).length;const p=sessProfit[sid];return p!=null&&Math.sign(p)===profitSign?n:0}));
  const amtOf=t=>(typeof FUTURES!=="undefined"&&FUTURES[t.stock_id])?FUTURES[t.stock_id].margin*t.qty:t.amount; // 期貨以保證金計，不用合約名目價值
  const fullRatio=trades.filter(t=>t.side==="buy").map(t=>{const s=sessMap[t.session_id];return s&&s.start_equity?(amtOf(t)+t.fee)/s.start_equity:0});
 
@@ -246,7 +247,7 @@ async function achStats(env,user){
   zeroDrawSession:Object.entries(bySession).some(([sid,ts])=>{const cs=ts.filter(t=>t.side==="sell"||t.side==="cover");return cs.length>=3&&cs.every(t=>t.pnl>=0)&&sessProfit[sid]>0})?1:0,
  };
  const st={
-  ...newMetrics,guest:results.length>=1?1:0,coinsBal:user.coins||0,sessions:results.length,buys:buys.length,sells:sells.length,buySell:Math.min(buys.length,sells.length),
+  ...newMetrics,guest:results.length>=1?1:0,coinsBal:user.coins||0,sessions:results.length,buys:buys.length,sells:sells.length,buySell:Math.min(opens.length,sells.length),
   trades:trades.length,distinct:new Set(trades.map(t=>t.stock_id)).size,sectors:new Set(trades.map(t=>t.sector).filter(Boolean)).size,
   plays:results.length,winSessions:results.filter(r=>r.profit>0).length,
   maxTradesSession:Math.max(0,...Object.values(bySession).map(ts=>ts.length)),
@@ -257,9 +258,9 @@ async function achStats(env,user){
   rankTop10:(results.length>0&&totalUsers>=100&&user.cash>=5000000&&rank<=10)?1:0,rank1:(results.length>0&&totalUsers>=100&&user.cash>=10000000&&rank===1)?1:0,top1pct:(results.length>0&&totalUsers>=100&&user.cash>=5000000&&rank/totalUsers<=0.01)?1:0,
   maxSellRet:Math.max(0,...sells.map(ret)),ret15Count:sells.filter(t=>ret(t)>=0.15).length,
   tradesProfitSession:Math.max(0,...Object.entries(bySession).map(([sid,ts])=>(sessProfit[sid]>0?ts.length:0))),
-  maxHoldWin,maxHoldLoss,batchBuyWin:batch("buy",1),batchSellWin:batch("sell",1),batchBuyLoss:batch("buy",-1),
-  perfectSession:Object.values(bySession).some(ts=>{const ss=ts.filter(t=>t.side==="sell");return ss.length>=3&&ss.every(t=>t.pnl>0)})?1:0,
-  perfect10:Object.values(bySession).some(ts=>{const ss=ts.filter(t=>t.side==="sell");return ss.length>=10&&ss.every(t=>t.pnl>0)})?1:0,
+  maxHoldWin,maxHoldLoss,batchBuyWin:batch("buy",1),batchSellWin:batch(["sell","cover"],1),batchBuyLoss:batch("buy",-1),
+  perfectSession:Object.values(bySession).some(ts=>{const ss=ts.filter(t=>t.side==="sell"||t.side==="cover");return ss.length>=3&&ss.every(t=>t.pnl>0)})?1:0,
+  perfect10:Object.values(bySession).some(ts=>{const ss=ts.filter(t=>t.side==="sell"||t.side==="cover");return ss.length>=10&&ss.every(t=>t.pnl>0)})?1:0,
   smallLoss:lossSells.some(t=>ret(t)>=-0.05)?1:0,
   riskStreak:streak(sells,t=>ret(t)>-0.05),
   rebound:results.some((r,i)=>r.profit<0&&results.slice(i+1).some(x=>x.profit>0))?1:0,
@@ -277,7 +278,7 @@ async function achStats(env,user){
   firstSessionRet:results.length?Math.max(0,results[0].returnRate):0,
   bestSessionRet:Math.max(0,...results.map(r=>r.returnRate)),
   smallBig:sells.some(t=>cost(t)<100000&&t.pnl>1000000)?1:0,
-  lastHit:Math.max(0,...Object.values(bySession).map(ts=>{const ss=ts.filter(t=>t.side==="sell");return ss.length?ret(ss[ss.length-1]):0})),
+  lastHit:Math.max(0,...Object.values(bySession).map(ts=>{const ss=ts.filter(t=>t.side==="sell"||t.side==="cover");return ss.length?ret(ss[ss.length-1]):0})),
   emergingRet:Math.max(0,...sells.filter(t=>t.emerging).map(ret)),
   emergingDistinct:new Set(trades.filter(t=>t.emerging).map(t=>t.stock_id)).size,
   score199:Math.min(user.cash/100000000,(results.length>0&&totalUsers>=100&&rank<=10)?1:0)*100,

@@ -380,13 +380,33 @@ function renderPanel(){
   ${picker}</div>
   <div class="map-panel-actions">${actions}</div>`;
 }
-let acting=false;
+let acting=false,listTarget=null;
+function openListModal(target){listTarget=target;
+ $('landListName').textContent=target.name;
+ $('landListHint').textContent='購入價 '+fmt(target.price)+'・掛牌上限購入價 10 倍（'+fmt(target.price*10)+'）';
+ $('landListInput').value=String(Math.round(target.price*1.5));
+ $('landListErr').classList.add('hidden');$('landListModal').classList.remove('hidden');
+ setTimeout(()=>{$('landListInput').focus();$('landListInput').select()},50)}
+function closeListModal(){if(acting)return;listTarget=null;$('landListModal').classList.add('hidden')}
+async function confirmList(){if(!listTarget||acting)return;
+ const target=listTarget,err=$('landListErr'),btn=$('landListConfirm');
+ const price=Number(String($('landListInput').value).replace(/[,，\s]/g,''));
+ const fail=m=>{err.textContent=m;err.classList.remove('hidden')};
+ if(!Number.isFinite(price)||price<=0)return fail('請輸入正確金額');
+ if(!Number.isSafeInteger(Math.round(price)))return fail('掛牌價過大，請輸入較小金額');
+ if(Math.round(price)>target.price*10)return fail('掛牌價上限為購入價 10 倍（'+fmt(target.price*10)+'）');
+ acting=true;btn.disabled=true;btn.textContent='處理中…';err.classList.add('hidden');
+ try{const d=await api('/lands/list',{plotId:target.id,price:Math.round(price)});
+  applyData(d);listTarget=null;$('landListModal').classList.add('hidden');
+  toast('已掛牌出售「'+target.name+'」'+fmt(Math.round(price)));
+ }catch(e){fail(e.message||'掛牌失敗，請再試一次');loadMap()}
+ finally{acting=false;btn.disabled=false;btn.textContent='確認掛牌'}}
 async function act(kind,btype){
  if(kind==='close'){sel=null;renderPanel();draw();return}
  if(!sel||acting)return;
  /* 先抓住目標地塊：等待後端期間使用者點掉面板（sel=null）或改點別塊，
     完成訊息仍用原地塊，不讀已變空的 sel.level/name */
- const target=sel;acting=true;
+ const target=sel;if(kind==='list'){openListModal(target);return}acting=true;
  try{
   let d;
   if(kind==='buy')d=await api('/lands/buy',{plotId:target.id});
@@ -401,15 +421,9 @@ async function act(kind,btype){
    if(!confirm(label+'，花費 '+fmt(cost)+'？'))return;
    d=await api('/lands/build',{plotId:target.id,buildingType:btype||target.buildingType||undefined})}
   else if(kind==='unlist')d=await api('/lands/list',{plotId:target.id,price:null});
-  else if(kind==='list'){
-   const v=prompt('掛牌價（上限購入價 10 倍：'+fmt(target.price*10)+'）',String(Math.round(target.price*1.5)));
-   if(v==null)return;const price=Number(String(v).replace(/[,，\s]/g,''));
-   if(!price||price<=0)return alert('請輸入正確金額');
-   d=await api('/lands/list',{plotId:target.id,price});
-  }
   applyData(d);
   const done=plots[target.id]||target;
-  toast(kind==='force'?'⚔️ 已強制收購「'+done.name+'」（地價 5 倍 '+fmt(d.paid)+'），24 小時冷卻後下次強制收購需 '+fmt(done.price*5):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':kind==='list'?'已掛牌出售':'已取消掛牌');
+  toast(kind==='force'?'⚔️ 已強制收購「'+done.name+'」（地價 5 倍 '+fmt(d.paid)+'），24 小時冷卻後下次強制收購需 '+fmt(done.price*5):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':'已取消掛牌');
  }catch(e){alert(e.message);loadMap()}
  finally{acting=false}
 }
@@ -445,6 +459,10 @@ function bind(){
   cam.scale=clamp(cam.scale*Math.exp(-e.deltaY*.0012),.12,1.6);
   const after=toWorld(e.offsetX,e.offsetY);cam.x+=before.x-after.x;cam.y+=before.y-after.y;draw()},{passive:false});
  $('mapPanel').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b.dataset.act,b.dataset.type)});
+ $('landListClose').onclick=closeListModal;$('landListCancel').onclick=closeListModal;
+ $('landListModal').onclick=e=>{if(e.target.id==='landListModal')closeListModal()};
+ $('landListInput').onkeydown=e=>{if(e.key==='Enter')confirmList()};
+ $('landListConfirm').onclick=confirmList;
  const zin=$('mapZoomIn'),zout=$('mapZoomOut'),home=$('mapHome');
  if(zin)zin.onclick=()=>{cam.scale=clamp(cam.scale*1.3,.12,1.6);draw()};
  if(zout)zout.onclick=()=>{cam.scale=clamp(cam.scale/1.3,.12,1.6);draw()};

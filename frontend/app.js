@@ -166,7 +166,7 @@ function achLocalSeed(){try{const a=JSON.parse(localStorage.getItem(achNamesKey(
 function achMarkDirty(){try{localStorage.setItem(achDirtyKey(),'1')}catch(e){}}
 function achPreview(){
  if(!S)return;S.previewSeen=achPreviewMark([]);
- const buys=S.trades.filter(t=>t.side==='buy').length,sells=S.trades.filter(t=>t.side==='sell');
+ const buys=S.trades.filter(t=>t.side==='buy').length,sells=S.trades.filter(t=>t.side==='sell'||t.side==='cover'); // 回補同屬平倉，預覽與後端成就同口徑
  const ms=[['第一筆投資',buys>=1],['落袋為安',sells.length>=1],['第一筆獲利',sells.some(t=>t.pnl>0)],['獨立操盤',S.trades.length>=5],['小試身手',S.trades.length>=10]];
  for(const [name,hit] of ms)if(hit&&!S.previewSeen.includes(name)){achPreviewMark([name]);syncLocal();
   setTimeout(()=>toast('🏅 成就預覽：'+name+'（結算後後端確認解鎖）'),1300);break}
