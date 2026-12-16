@@ -30,7 +30,7 @@ const chalTierOf=(w,level)=>{w=Math.max(0,w|0);const lv=Math.max(0,Math.min(CHAL
 const tierOf=c=>c?chalTierOf(c.wins,c.tierLevel).tier:'銅牌交易員'; // 段位由挑戰賽彈窗點選晉升，不依資產/勝場自動提升
 function renderHome(me){if(!me)return;
  $('homeName').textContent=me.name+'・'+tierOf(me.challenge);
- {const total=me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0);$('homeCash').textContent=fmt(total);$('homeCash2').textContent=fmt(Math.max(me.peakCash||0,total));if($('pCash'))$('pCash').textContent=fmt(total)} // 總資產＝現金＋地產市值；第二格顯示歷史最高
+ {const total=me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0);$('homeCash').textContent=fmt(total);$('homeCash2').textContent=fmt(me.cash||0);if($('pCash'))$('pCash').textContent=fmt(total)} // 總資產＝現金＋地產市值；第二格可用資產只顯示現金（不含房地產）
  if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0)));
  if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();
  if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();
