@@ -22,7 +22,6 @@ async function sessionView(env,s){
  const stock=modeStockOf(s)||await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
  const cfg=modeCfg(s.mode);
  const bars=genBars(stock,s.seed,s.mode).slice(0,s.idx+1);
- const pos=await env.DB.prepare("SELECT * FROM positions WHERE session_id=?").bind(s.id).first();
  const user=await env.DB.prepare("SELECT a.cash FROM user_assets a WHERE a.user_id=?").bind(s.user_id).first();
  const cur=bars[bars.length-1];
  const trades=(await env.DB.prepare("SELECT side,qty,price,amount,fee,tax,pnl,bar_idx,created_at FROM trades WHERE session_id=? ORDER BY created_at").bind(s.id).all()).results;
@@ -30,8 +29,8 @@ async function sessionView(env,s){
   seed:s.seed,local:true,
   stock:{id:stock.id,name:stock.name,sector:stock.sector,emerging:!!stock.emerging,basePrice:stock.base_price},
   bars,price:cur.close,prevClose:cur.prevClose,event:cur.event,
-  cash:s.mode==='challenge'?s.start_equity:user.cash,qty:pos?pos.qty:0,avgCost:pos?pos.avg_cost:0,
-  equity:(s.mode==='challenge'?s.start_equity:user.cash)+(pos?Math.round(pos.qty*cur.close):0),trades};
+  cash:s.mode==='challenge'?s.start_equity:user.cash,qty:0,avgCost:0, // 本機交易持倉存前端，後端 positions 不再維護（恆 0），結算以種子重算為準
+  equity:(s.mode==='challenge'?s.start_equity:user.cash),trades};
 }
 
 let sessColsReady=false;
@@ -436,9 +435,8 @@ export default{async fetch(req,env){
   if(p==="/feedback"&&req.method==="POST"){
    const u=await auth(env,req);if(!u)return err("未登入",401);
    const text=String(body.text||"").trim().slice(0,500);if(!text)return err("請輸入反饋內容");
-   const fbToday=await env.DB.prepare("SELECT COUNT(*) c FROM feedback WHERE user_id=? AND date(created_at,'+8 hours')=date('now','+8 hours')").bind(u.id).first().catch(()=>({c:0}));
+   const fbToday=await env.DB.prepare("SELECT COUNT(*) c FROM feedback WHERE user_id=? AND created_at>=datetime('now','+8 hours','start of day','-8 hours') AND created_at<datetime('now','+8 hours','start of day','+16 hours')").bind(u.id).first().catch(()=>({c:0})); // 台北今日範圍走 idx_feedback_user_created
    if(fbToday.c>=20)return err("今日意見反饋已達上限（20 則）",429);
-   await env.DB.prepare("CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL)").run();
    await env.DB.prepare("INSERT INTO feedback(id,user_id,name,text,created_at) VALUES(?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),u.id,u.name,text).run();
    return J({ok:true});
   }
@@ -469,7 +467,7 @@ export default{async fetch(req,env){
    return J({ok:true,token:await issueToken(env,u.id),name:u.name,cash:u.cash});
   }
   const user=await auth(env,req);if(!user)return err("未登入",401);
-  if(p==="/me"){
+  if(p==="/me"&&req.method==="GET"){
    const recs={};for(const r of (await env.DB.prepare("SELECT * FROM player_records WHERE user_id=?").bind(user.id).all()).results)recs[r.mode]=r; // 一次查全部模式（PK 前綴），不逐模式打 6 次
    const rec=recs.swing,recUs=recs.us,recCrypto=recs.crypto,recDay=recs.day,recFut=recs.futures,recChal=recs.challenge;
    const myLands=(await env.DB.prepare("SELECT plot_id,price,level,building_type FROM lands WHERE owner_id=?").bind(user.id).all()).results;
@@ -722,7 +720,6 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    const id=crypto.randomUUID();
    try{await env.DB.batch([
     env.DB.prepare("INSERT INTO market_sessions(id,user_id,mode,stock_id,seed,idx,start_equity,state,created_at) VALUES(?,?,?,?,?,?,?,'PLAYING',datetime('now'))").bind(id,user.id,mode,stock.id,seed,Math.max(0,modeCfg(mode).warm-1),mode==='challenge'?10000000:user.cash),
-    env.DB.prepare("INSERT INTO positions(session_id,user_id,stock_id,qty,avg_cost) VALUES(?,?,?,0,0)").bind(id,user.id,stock.id),
     ...(seedRow?[env.DB.prepare("UPDATE seed_pool SET used_at=datetime('now'),session_id=? WHERE id=? AND used_at IS NULL").bind(id,seedRow.id)]:[])]);
    }catch(e){const cur2=await env.DB.prepare("SELECT * FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC").bind(user.id).first();
     if(cur2)return J({ok:true,...await sessionView(env,cur2),resumed:true});throw e}
@@ -761,7 +758,6 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
       stmts.push(env.DB.prepare("INSERT INTO trades(id,order_id,user_id,session_id,stock_id,side,qty,price,amount,fee,tax,pnl,bar_idx,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),oid,user.id,s.id,s.stock_id,f.side,f.qty,f.price,f.amount,f.fee,f.tax,f.pnl,f.bar_idx));
     });
     const ret=s.start_equity>0?(rep.finalCash-s.start_equity)/s.start_equity:0;
-    stmts.push(env.DB.prepare("UPDATE positions SET qty=0,avg_cost=0 WHERE session_id=?").bind(s.id));
     stmts.push(env.DB.prepare("UPDATE market_sessions SET idx=?,status='finished',state='SETTLED',finished_at=datetime('now'),settled_at=datetime('now') WHERE id=?").bind(Number(body.finalIdx),s.id));
     const bankruptReset=s.mode!=="challenge"&&rep.finalCash<500000; // 結算現金低於 50 萬重置 100 萬，挑戰賽固定資金不影響總資產
     const storedCash=bankruptReset?1000000:rep.finalCash;
