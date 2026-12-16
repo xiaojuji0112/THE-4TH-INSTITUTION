@@ -31,3 +31,6 @@ CREATE INDEX IF NOT EXISTS idx_trades_session ON trades(session_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_user_created ON market_sessions(user_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_users_token ON users(token_hash);
 CREATE INDEX IF NOT EXISTS idx_user_assets_cash ON user_assets(cash);
+CREATE INDEX IF NOT EXISTS idx_sessions_created ON market_sessions(created_at);
+CREATE INDEX IF NOT EXISTS idx_feedback_user_created ON feedback(user_id,created_at);
+CREATE TABLE IF NOT EXISTS app_meta(k TEXT PRIMARY KEY,v TEXT);

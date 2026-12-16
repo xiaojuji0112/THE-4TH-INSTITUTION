@@ -530,7 +530,7 @@ $('finishBtn').onclick=()=>{if(!S)return;if(S.pendingSync)return toast('行情�
    if(a.newlyUnlocked&&a.newlyUnlocked.length){achPreviewMark(a.newlyUnlocked.map(x=>x.name));sfx.ach();
     setTimeout(()=>toast('🏅 成就解鎖：'+a.newlyUnlocked.map(x=>x.name).join('、')),600)}}
   if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}if(d.result&&d.result.bankruptReset)queueBankrupt();
-  syncAll();return true;
+  syncAll(true);return true;
  })().catch(e=>{alert('結算驗證未通過：'+e.message);show('tradePage');return false});
  pendingFinish=p;p.finally(()=>{if(pendingFinish===p)pendingFinish=null});};
 /* chart gestures: drag pan, pinch/wheel zoom, tap crosshair */
@@ -566,12 +566,12 @@ function showSettle(r){if(!r)return;
 
  const mottos=['我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','兩千元以下的台積電，是老天爺送給我的禮物。'];
  $('stMotto').textContent='「'+mottos[Math.floor(Math.random()*mottos.length)]+'」';
- show('settlePage');sfx.settle(r.profit>=0);syncAll();
+ show('settlePage');sfx.settle(r.profit>=0);syncAll(true);
 }
 $('settleHome').onclick=()=>{if(!S){show('homePage');maybeShowBankrupt();maybeShowDailyReward();return}
  const localS=S,sid=S.session.id;settleReturning=true;
  if(sid&&sid!=='pending')try{localStorage.setItem('t4-pending-close',sid)}catch(e){}
- const wasBankrupt=localS.mode!=='challenge'&&localS.result&&localS.result.bankruptReset;S=null;show('homePage');if(wasBankrupt)queueBankrupt();else maybeShowBankrupt();maybeShowDailyReward();syncAll();
+ const wasBankrupt=localS.mode!=='challenge'&&localS.result&&localS.result.bankruptReset;S=null;show('homePage');if(wasBankrupt)queueBankrupt();else maybeShowBankrupt();maybeShowDailyReward();syncAll(true);
  pendingClose=(async()=>{try{
    if(pendingFinish&&!(await pendingFinish))return;
    const sid2=localS.session.id;if(!sid2||sid2==='pending')return;
@@ -682,12 +682,13 @@ async function loadBoard(){ensureAssets();
  document.querySelectorAll('#bvTabs button').forEach(b=>b.classList.toggle('on',b.dataset.bv===bvType));
  $('bvColVal').textContent=BV_META[bvType].col;
  const mem=boardCache[bvType];
- if(mem){boardRows=mem.rows;$('bvMeta').textContent=mem.meta;renderBoardRows(mem.rows)}
+ if(mem){boardRows=mem.rows;$('bvMeta').textContent=mem.meta;renderBoardRows(mem.rows);
+  if(Date.now()-(mem.t||0)<60000)return} // 60 秒內快取直接顯示，切分頁不重複打後端
  else if(!$('bvList').querySelector('.bv-row'))$('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
- try{const d=await api('/leaderboard?type='+bvType+'&_='+Date.now());
+ try{const d=await api('/leaderboard?type='+bvType);
   if(pendingAvatar)d.rows.forEach(r=>{if(r.me)r.avatar=pendingAvatar});
   const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
-  $('bvMeta').textContent=meta;boardRows=d.rows;boardCache[bvType]={rows:d.rows,meta};
+  $('bvMeta').textContent=meta;boardRows=d.rows;boardCache[bvType]={rows:d.rows,meta,t:Date.now()};
   if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';$('bvList').dataset.hash='';return}
   renderBoardRows(d.rows);
  }catch(e){if(!mem&&!$('bvList').querySelector('.bv-row'))$('bvList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
@@ -806,9 +807,13 @@ $('titleConfirm').onclick=async()=>{const title=$('titleInput').value.trim();con
 applyCardBg(localStorage.getItem('t4-cardbg'));
 applyFrame(curFrame);
 /* 定期同步：每3分鐘/回前景/結算後（心跳計時器觸發），背景更新快取不閃爍；成就不在此同步（本機快取，結算時才同步） */
-let syncing=false;
-async function syncAll(){if(syncing||!localStorage.getItem('t4-token')||document.hidden)return;syncing=true;
- try{await Promise.allSettled([refreshHome(),loadBoard()])}finally{syncing=false}}
+let syncing=false,lastSyncAt=0;
+async function syncAll(force){if(syncing||!localStorage.getItem('t4-token')||document.hidden)return;
+ if(!force&&Date.now()-lastSyncAt<120000)return; // 心跳/回前景同步節流 2 分鐘，切分頁來回不重複打後端；結算/返回主頁 force 立即同步
+ syncing=true;lastSyncAt=Date.now();
+ const jobs=[refreshHome()];
+ if(!$('boardView').classList.contains('hidden'))jobs.push(loadBoard()); // 不在排行榜頁不抓排行榜
+ try{await Promise.allSettled(jobs)}finally{syncing=false}}
 
 /* 音樂/音效（設定開關控制；音樂首次互動後才載入播放） */
 if(!localStorage.getItem('t4-music-default-off')){localStorage.setItem('t4-music','0');localStorage.setItem('t4-music-default-off','1')}
