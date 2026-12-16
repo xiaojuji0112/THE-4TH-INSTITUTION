@@ -513,21 +513,6 @@ $('finishBtn').onclick=()=>{if(!S)return;if(S.pendingSync)return toast('行情�
    if(a.coins!=null)['homeCoins','pCoins','shopCoins'].forEach(id=>{if($(id))$(id).textContent=a.coins.toLocaleString()});
    if(a.newlyUnlocked&&a.newlyUnlocked.length){achPreviewMark(a.newlyUnlocked.map(x=>x.name));sfx.ach();
     setTimeout(()=>toast('🏅 成就解鎖：'+a.newlyUnlocked.map(x=>x.name).join('、')),600)}}
-  achMarkDirty(); // 結算同步完成才更新成就快取，平時同步不掃後端
-  if(d.achievements){const a=d.achievements;try{localStorage.setItem('t4-ach-unlocked',a.unlocked)}catch(e){}
-   if(a.coins!=null)['homeCoins','pCoins','shopCoins'].forEach(id=>{if($(id))$(id).textContent=a.coins.toLocaleString()});
-   if(a.newlyUnlocked&&a.newlyUnlocked.length){achPreviewMark(a.newlyUnlocked.map(x=>x.name));sfx.ach();
-    setTimeout(()=>toast('🏅 成就解鎖：'+a.newlyUnlocked.map(x=>x.name).join('、')),600)}}
-  achMarkDirty(); // 結算同步完成才更新成就快取，平時同步不掃後端
-  if(d.achievements){const a=d.achievements;try{localStorage.setItem('t4-ach-unlocked',a.unlocked)}catch(e){}
-   if(a.coins!=null)['homeCoins','pCoins','shopCoins'].forEach(id=>{if($(id))$(id).textContent=a.coins.toLocaleString()});
-   if(a.newlyUnlocked&&a.newlyUnlocked.length){achPreviewMark(a.newlyUnlocked.map(x=>x.name));sfx.ach();
-    setTimeout(()=>toast('🏅 成就解鎖：'+a.newlyUnlocked.map(x=>x.name).join('、')),600)}}
-  achMarkDirty(); // 結算同步完成才更新成就快取，平時同步不掃後端
-  if(d.achievements){const a=d.achievements;try{localStorage.setItem('t4-ach-unlocked',a.unlocked)}catch(e){}
-   if(a.coins!=null)['homeCoins','pCoins','shopCoins'].forEach(id=>{if($(id))$(id).textContent=a.coins.toLocaleString()});
-   if(a.newlyUnlocked&&a.newlyUnlocked.length){achPreviewMark(a.newlyUnlocked.map(x=>x.name));sfx.ach();
-    setTimeout(()=>toast('🏅 成就解鎖：'+a.newlyUnlocked.map(x=>x.name).join('、')),600)}}
   if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}if(d.result&&d.result.bankruptReset)queueBankrupt();
   syncAll(true);return true;
  })().catch(e=>{alert('結算驗證未通過：'+e.message);show('tradePage');return false});
