@@ -103,11 +103,14 @@ $('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$(
 /* ---- swing trade ---- */
 let S=null,view={count:60,end:null},cross=null,pendingFinish=null,settleReturning=false,pendingClose=null,pendingBankrupt=false;
 const BANKRUPT_MOTTOS=['失敗並不可怕，可怕的是沒有學到經驗。','我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','跌倒不可怕，爬不起來才可怕。','本金可以重來，經驗不能白費。','市場永遠都在，機會永遠都有。','留得青山在，不怕沒柴燒。','兩千元以下的台積電，是老天爺送給我的禮物。'];
-function queueBankrupt(){pendingBankrupt=true;try{localStorage.setItem('t4-bankrupt-pending','1')}catch(e){}maybeShowBankrupt()}
-function maybeShowBankrupt(){if(!pendingBankrupt&&localStorage.getItem('t4-bankrupt-pending')!=='1')return;if($('homePage').classList.contains('hidden'))return;pendingBankrupt=false;try{localStorage.removeItem('t4-bankrupt-pending')}catch(e){}$('bankruptMotto').textContent='「'+BANKRUPT_MOTTOS[Math.floor(Math.random()*BANKRUPT_MOTTOS.length)]+'」';$('bankruptModal').classList.remove('hidden')}
-$('bankruptClose').onclick=()=>{$('bankruptModal').classList.add('hidden');maybeShowDailyReward()};
-$('bankruptOk').onclick=()=>{$('bankruptModal').classList.add('hidden');maybeShowDailyReward()};
-$('bankruptModal').onclick=e=>{if(e.target.id==='bankruptModal')$('bankruptModal').classList.add('hidden')};
+function bankruptShownKeys(){try{const a=JSON.parse(localStorage.getItem('t4-bankrupt-shown')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+function bankruptKey(sid,seedId){return seedId?'seed:'+seedId:(sid&&sid!=='pending'?'session:'+sid:null)} // 同一場結算：本機回主頁與後端驗證完成都會觸發，以場次為鍵只跳一次
+function queueBankrupt(key){if(key&&bankruptShownKeys().includes(key))return;pendingBankrupt=key||true;try{localStorage.setItem('t4-bankrupt-pending',key||'1')}catch(e){}maybeShowBankrupt()}
+function maybeShowBankrupt(){const stored=localStorage.getItem('t4-bankrupt-pending');if(!pendingBankrupt&&!stored)return false;if($('homePage').classList.contains('hidden')||!$('bankruptModal').classList.contains('hidden'))return false;const key=(typeof pendingBankrupt==='string'&&pendingBankrupt)||(stored&&stored!=='1'?stored:null);pendingBankrupt=false;try{localStorage.removeItem('t4-bankrupt-pending')}catch(e){}if(key){const shown=bankruptShownKeys();if(shown.includes(key))return false;shown.push(key);try{localStorage.setItem('t4-bankrupt-shown',JSON.stringify(shown.slice(-20)))}catch(e){}}$('bankruptMotto').textContent='「'+BANKRUPT_MOTTOS[Math.floor(Math.random()*BANKRUPT_MOTTOS.length)]+'」';$('bankruptModal').classList.remove('hidden');return true}
+function closeBankrupt(){$('bankruptModal').classList.add('hidden');if(!maybeShowBankrupt())maybeShowDailyReward()}
+$('bankruptClose').onclick=closeBankrupt;
+$('bankruptOk').onclick=closeBankrupt;
+$('bankruptModal').onclick=e=>{if(e.target.id==='bankruptModal')closeBankrupt()};
 const ENG=T4Engine; // 共用引擎：本機即時行情/交易，結算後端以同引擎重算驗證
 /* 期貨預發種子：主頁背景預取後端種子，進場本機立即開場可交易，背景 claim 同一種子建場，不鎖操作 */
 let futSeed=null,futSeedLoading=false;
@@ -530,7 +533,7 @@ $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)retur
    if(a.coins!=null)['homeCoins','pCoins','shopCoins'].forEach(id=>{if($(id))$(id).textContent=a.coins.toLocaleString()});
    if(a.newlyUnlocked&&a.newlyUnlocked.length){achPreviewMark(a.newlyUnlocked.map(x=>x.name));sfx.ach();
     setTimeout(()=>toast('🏅 成就解鎖：'+a.newlyUnlocked.map(x=>x.name).join('、')),600)}}
-  if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}if(d.result&&d.result.bankruptReset)queueBankrupt();
+  if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}if(d.result&&d.result.bankruptReset)queueBankrupt(bankruptKey(sid,localS.seedId));
   syncAll(true);return true;
  })().catch(e=>{localS.finishStarted=false;restoreHomeSnapshot(homeSnap);alert('結算驗證未通過：'+e.message);show('tradePage');return false});
  pendingFinish=p;p.finally(()=>{if(pendingFinish===p)pendingFinish=null});};
@@ -572,7 +575,7 @@ function showSettle(r,localPending){if(!r)return;
 $('settleHome').onclick=()=>{if(!S){show('homePage');maybeShowBankrupt();maybeShowDailyReward();return}
  const localS=S,sid=S.session.id;settleReturning=true;
  if(sid&&sid!=='pending')try{localStorage.setItem('t4-pending-close',sid)}catch(e){}
- const wasBankrupt=localS.mode!=='challenge'&&localS.result&&localS.result.bankruptReset;S=null;show('homePage');if(wasBankrupt)queueBankrupt();else maybeShowBankrupt();maybeShowDailyReward();if(!pendingFinish)syncAll(true); // 驗證未完成先顯示本機即時總資產，pendingClose 完成後強制校正
+ const wasBankrupt=localS.mode!=='challenge'&&localS.result&&localS.result.bankruptReset;S=null;show('homePage');if(wasBankrupt)queueBankrupt(bankruptKey(sid,localS.seedId));else maybeShowBankrupt();maybeShowDailyReward();if(!pendingFinish)syncAll(true); // 驗證未完成先顯示本機即時總資產，pendingClose 完成後強制校正
  pendingClose=(async()=>{try{
    if(pendingFinish&&!(await pendingFinish))return;
    const sid2=localS.session.id;if(!sid2||sid2==='pending')return;
@@ -646,7 +649,7 @@ $('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBac
 $('setRename').onclick=async()=>{const n=$('setName').value.trim();if(!n)return alert('請先輸入名字');if(n===localStorage.getItem('t4-name'))return alert('這就是你現在的名字');
  try{const d=await api('/rename',{name:n});localStorage.setItem('t4-name',d.name);boardCache={};boardRows=[];refreshHome(true);loadBoard();alert('名字已改為「'+d.name+'」')}catch(e){alert(e.message)}};
 $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
-$('logoutBtn').onclick=()=>{[achHtmlKey(),achFetchKey(),achDirtyKey(),achNamesKey(),'t4-ach-html3','t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-fut-seed','t4-ach-unlocked','t4-bankrupt-pending','t4-daily-reward-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
+$('logoutBtn').onclick=()=>{[achHtmlKey(),achFetchKey(),achDirtyKey(),achNamesKey(),'t4-ach-html3','t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-fut-seed','t4-ach-unlocked','t4-bankrupt-pending','t4-bankrupt-shown','t4-daily-reward-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
 
 // 排行榜 / 成就（僅切換中間內容，頂部標題與底部導覽保留）
 let bvType='cash';
