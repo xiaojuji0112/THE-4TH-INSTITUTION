@@ -476,3 +476,15 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .map-intro-skip{display:flex;align-items:center;gap:8px;color:#9fb3d9;font-size:14px;margin-bottom:14px;cursor:pointer}
 #homePage .map-intro-skip input{width:18px;height:18px;accent-color:#f5c542}
 #homePage .map-intro-ok{width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(180deg,#f5c542,#d99a16);color:#1a1405;font-size:16px;font-weight:900}
+
+/* 進場載入畫面 v160（#entryLoading 命名空間，全屏覆蓋、進度跑完才進交易） */
+#entryLoading{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:calc(20px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0d1426,#0a0f1c)}
+#entryLoading.hidden{display:none!important}
+#entryLoading .entry-card{width:min(360px,100%);text-align:center}
+#entryLoading .entry-brand{color:#f5c542;font-size:15px;font-weight:900;letter-spacing:6px;margin-bottom:10px}
+#entryLoading .entry-mode{font-size:28px;font-weight:900;margin-bottom:6px}
+#entryLoading .entry-title{color:#aebbd6;font-size:15px;margin-bottom:26px}
+#entryLoading .entry-bar{height:12px;background:#0b1428;border:1px solid #2b3d68;border-radius:99px;overflow:hidden}
+#entryLoading .entry-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#d99a16,#f5c542);border-radius:99px;transition:width .18s ease}
+#entryLoading .entry-meta{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:#8fa0c2;font-size:13px}
+#entryLoading .entry-meta b{color:#f5c542;font-size:16px}

@@ -376,8 +376,17 @@ document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{if(!S)ret
 $('levBtn').onclick=()=>{if(!S||S.mode!=='crypto')return;
  if(S.qty!==0)return toast('持倉中不能調整槓桿，先平倉再改');
  const i=ENG.LEVS.indexOf(S.lev||1);S.lev=ENG.LEVS[(i+1)%ENG.LEVS.length];syncLocal();renderTrade()};
+/* 進場載入畫面：點模式先全屏進度條，後端場次就緒才跑滿進交易（進去可直接下單，不再看到行情同步中） */
+const ENTRY_MODE_NAMES={swing:'波段交易場',day:'當沖交易場',futures:'期貨交易場',us:'美股專區',crypto:'虛擬幣交易場',challenge:'段位挑戰賽'};
+let entryLoadTimer=null,entryLoadPct=0,entryLoadStart=0,entryLoadingActive=false;
+function entryLoadingSet(pct,stage){entryLoadPct=Math.max(0,Math.min(100,Math.round(pct)));$('entryBarFill').style.width=entryLoadPct+'%';$('entryPct').textContent=entryLoadPct+'%';if(stage)$('entryStage').textContent=stage}
+function entryLoadingStart(mode){entryLoadingActive=true;entryLoadStart=Date.now();$('entryMode').textContent=ENTRY_MODE_NAMES[mode]||'交易場';$('entryLoading').classList.remove('hidden');entryLoadingSet(8,'連線市場中…');
+ clearInterval(entryLoadTimer);entryLoadTimer=setInterval(()=>{const p=entryLoadPct+Math.max(1,(92-entryLoadPct)*.12);entryLoadingSet(Math.min(92,p),p<35?'連線市場中…':p<65?'載入行情中…':p<88?'同步場次中…':'即將進入交易…')},140)}
+async function entryLoadingDone(){clearInterval(entryLoadTimer);entryLoadingSet(100,'載入完成');const wait=Math.max(180,650-(Date.now()-entryLoadStart));await new Promise(r=>setTimeout(r,wait));$('entryLoading').classList.add('hidden');entryLoadingActive=false}
+function entryLoadingFail(){clearInterval(entryLoadTimer);$('entryLoading').classList.add('hidden');entryLoadingActive=false}
 async function startMode(mode,contract,pickId){
  if(!localStorage.getItem('t4-token'))return alert('請先登入');
+ if(entryLoadingActive)return;entryLoadingStart(mode);
  show('tradePage');view={count:60,end:null};cross=null;
  // 本機預載股票立即顯示（背景同步後端種子，同步前鎖交易確保紀錄一致）
  let pick=null;const sc=loadStockCache();
@@ -390,7 +399,7 @@ async function startMode(mode,contract,pickId){
  if(pick){const cash=mode==='challenge'?10000000:(homeCache.cash||(useSeed&&futSeed.cash)||1000000),seed=useSeed?futSeed.seed:(Math.random()*4294967296)>>>0;
   S=localFromView({seed,local:true,cash,qty:0,avgCost:0,trades:[],stock:pick,
    session:{id:'pending',mode,contract:mode==='futures'?pick.id:null,idx:Math.max(0,ENG.modeCfg(mode).warm-1),day:mode==='day'?0:1,startEquity:cash,state:'PLAYING'}},null);
-  if(useSeed){S.seedId=futSeed.id;S.pendingSync=false;setPctQty(50);renderTrade();syncFuturesStart(S);return} // 本機立即交易，背景同步不鎖操作
+  if(useSeed){S.seedId=futSeed.id;S.pendingSync=false;setPctQty(50);renderTrade();syncFuturesStart(S);await entryLoadingDone();return} // 本機立即交易，背景同步不鎖操作
   S.pendingSync=true;setPctQty(50);renderTrade();$('estimate').textContent='行情同步中…';
  }else{$('tName').textContent='載入行情中…';$('tOhlc').textContent='連線後端中';$('tPrice').textContent='-';$('tChg').textContent='-';$('estimate').textContent='載入中，請稍候…';preloadStocks()}
  try{if(pendingClose)await pendingClose;
@@ -400,13 +409,13 @@ async function startMode(mode,contract,pickId){
   if(d.session.state==="SETTLED"&&localStorage.getItem('t4-pending-close')===d.session.id){
    try{await api("/session/close",{sessionId:d.session.id});localStorage.removeItem('t4-pending-close');
     d=await api("/session/start",{mode,contract,stockId:pick&&mode!=='futures'?pick.id:undefined})}catch(e){}}
-  if(d.session.state==="SETTLED"&&d.result){S=d;return showSettle(d.result)}
+  if(d.session.state==="SETTLED"&&d.result){S=d;await entryLoadingDone();return showSettle(d.result)}
   S=localFromView(d,storedLocal(d.session.id));S.pendingSync=false;
   if(S.mode==='day'&&S.qty!==0)S.tradeMode=S.qty<0?'short':(S.loan>0?'margin':'cash');
   if(S.mode==='us')S.tradeMode=S.qty<0?'short':'cash';
-  show('tradePage');setPctQty(50);renderTrade();
+  show('tradePage');setPctQty(50);renderTrade();await entryLoadingDone();
   if(d.resumed)toast("已回到進行中的場次");
- }catch(e){if(S)S.pendingSync=false;show('homePage');alert(e.message)}
+ }catch(e){entryLoadingFail();if(S)S.pendingSync=false;show('homePage');alert(e.message)}
 }
 $('modeSwing').onclick=()=>startMode('swing');
 $('modeDay').onclick=()=>startMode('day');
