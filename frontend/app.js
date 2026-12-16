@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const API="https://fourth-api.leekgame.workers.dev";
+const MAINT_UNTIL=Date.parse('2026-12-17T08:00:00+08:00'); // 維護公告 v175：明早八點開服，時間到自動解除
 const show=id=>{document.querySelectorAll('main').forEach(m=>m.classList.add('hidden'));$(id).classList.remove('hidden')};
 function fmt(n){n=Math.round(n);const a=Math.abs(n),s=n<0?"-":"";
  if(a>=1e16)return s+(a/1e16).toFixed(2).replace(/\.?0+$/,"")+" 京";
@@ -12,6 +13,7 @@ const fmtUSD=twd=>{const v=twd/33;return '$'+(Math.abs(v)>=1?v.toLocaleString(un
 const isUSDMode=()=>S&&(S.mode==='us'||S.mode==='crypto');
 const fmtQty=q=>{q=Math.abs(Number(q)||0);return S&&S.mode==='crypto'?String(Math.round(q*1e6)/1e6):Math.round(q).toLocaleString()}; // 虛擬幣數量可小數（最小0.000001）
 async function api(path,body){
+ if(Date.now()<MAINT_UNTIL)throw new Error('維護中，明早八點開服'); // 維護期間不打後端，省額度
  const t=localStorage.getItem('t4-token');
  const r=await fetch(API+path,{method:body?"POST":"GET",cache:'no-store',headers:{"Content-Type":"application/json",...(t?{Authorization:"Bearer "+t}:{})},body:body?JSON.stringify(body):undefined});
  const d=await r.json().catch(()=>({ok:false,error:"連線失敗"}));
@@ -610,6 +612,7 @@ function startHeartbeat(){beatPresence();if(hbTimer)return;hbTimer=setInterval((
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){beatPresence();syncAll(Date.now()-lastSyncAt>15000)}}); // 回前景立即校正總資產（租金/被收購/重置等外部異動），15 秒內剛同步過不重打省額度
 startHeartbeat();
 async function autoRestoreLogin(){
+ if(Date.now()<MAINT_UNTIL)return; // 維護中不自動登入，避免誤清 token 把玩家登出
  if(!localStorage.getItem('t4-token'))return;
  show('homePage'); // 先進主頁，不閃登入頁
  try{await api('/me')}catch(e){

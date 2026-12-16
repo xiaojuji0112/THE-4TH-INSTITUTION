@@ -508,3 +508,13 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #entryLoading .entry-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#d99a16,#f5c542);border-radius:99px;transition:width .18s ease}
 #entryLoading .entry-meta{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:#8fa0c2;font-size:13px}
 #entryLoading .entry-meta b{color:#f5c542;font-size:16px}
+
+/* 維護公告 v175（#maintOverlay 命名空間，全屏覆蓋，2026-12-17 08:00 自動解除） */
+#maintOverlay{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:calc(20px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0d1426,#0a0f1c)}
+#maintOverlay .maint-card{width:min(360px,100%);text-align:center;background:#101a30;border:1px solid #35508c;border-radius:20px;padding:32px 24px}
+#maintOverlay .maint-icon{font-size:44px;margin-bottom:10px}
+#maintOverlay .maint-brand{color:#f5c542;font-size:15px;font-weight:900;letter-spacing:6px;margin-bottom:14px}
+#maintOverlay h2{font-size:34px;font-weight:900;margin:0 0 8px;color:#fff}
+#maintOverlay .maint-main{font-size:22px;font-weight:900;color:#f5c542;margin:0 0 14px}
+#maintOverlay .maint-sub{color:#aebbd6;font-size:15px;line-height:1.7;margin:0 0 18px}
+#maintOverlay .maint-count{color:#8fa0c2;font-size:14px;margin:0}
