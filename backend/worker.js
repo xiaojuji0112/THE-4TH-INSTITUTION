@@ -125,6 +125,16 @@ async function ensurePresence(env){
 }
 let onlineCache={t:0,v:0};
 const boardCache={}; // 排行榜 60 秒 isolate 快取（原始列共用，me/myRank 逐請求計算），多人同步不重複掃
+let boardResetAt=0;
+async function resetBankruptForBoard(env){ // 排行榜開榜時補重置離線低資產玩家（本人未回主頁 /me 也不會卡在榜上）；進行中場次不動，結算時再依規則重置。60 秒節流＋cash 索引，只讀低資產列
+ if(Date.now()-boardResetAt<60000)return 0;boardResetAt=Date.now();
+ const pred="cash<500000 AND NOT EXISTS(SELECT 1 FROM market_sessions s WHERE s.user_id=user_assets.user_id AND COALESCE(s.state,'PLAYING') IN ('READY','PLAYING','SETTLING'))";
+ const res=await env.DB.batch([
+  env.DB.prepare(`INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) SELECT lower(hex(randomblob(16))),user_id,'bankrupt_reset',1000000-cash,1000000,'leaderboard',datetime('now') FROM user_assets WHERE ${pred}`),
+  env.DB.prepare(`UPDATE user_assets SET cash=1000000,updated_at=datetime('now') WHERE ${pred}`)]);
+ const n=res[1].meta.changes||0;
+ if(n)for(const k of Object.keys(boardCache))delete boardCache[k]; // 有重置就清全部榜快取，避免其他榜小字現金還是舊值
+ return n}
 let stocksCache={t:0,rows:null}; // 股票清單 1 小時 isolate 快取，新瀏覽器預載不重複讀 2,362 列
 let statusCache={t:0,todaySessions:0};
 let landsRowsCache={t:0,rows:null}; // 地圖全量 15 秒共用快取（買賣/建造/掛牌後失效），多人開地圖不重複讀 1,000 列 // 市場狀態 60 秒 isolate 快取，今日場次計數不隨每位玩家心跳重算
@@ -525,6 +535,7 @@ export default{async fetch(req,env){
    const COLS={swing:"r.best_swing_profit",day:"r.winrate_day",futures:"r.best_futures_profit",us:"r.best_us_profit",land:"r.land_count"};
    const type=["cash","swing","day","futures","us","land"].includes(url.searchParams.get("type"))?url.searchParams.get("type"):"cash";
    let rows,total;
+   if(!boardCache[type]||Date.now()-boardCache[type].t>=60000)await resetBankruptForBoard(env);
    const bc=boardCache[type];
    if(bc&&Date.now()-bc.t<60000){rows=bc.rows;total=bc.total}
    else if(type==="cash"){
