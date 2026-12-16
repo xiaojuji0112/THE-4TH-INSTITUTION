@@ -45,7 +45,8 @@ footer{text-align:center;color:#8fa0c2}
 .pdetail span{color:#8fa0c2;font-size:11px;display:block}
 .pdetail b{font-size:13px;overflow-wrap:anywhere}
 .asset4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;text-align:center}
-.asset4 span{color:#8fa0c2;font-size:11px;display:block}
+.asset4 span{color:#8fa0c2;font-size:11px;display:block;white-space:nowrap}
+.asset4 span small{font-size:8.5px}
 .asset4 b{font-size:clamp(14px,4.4vw,17px);white-space:nowrap;overflow:hidden;text-overflow:clip;display:block;transform-origin:left center}
 .gold{color:#f5c542}
 .modetitle{display:flex;justify-content:space-between;align-items:center}
