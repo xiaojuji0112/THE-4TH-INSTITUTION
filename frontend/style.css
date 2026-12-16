@@ -442,7 +442,8 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .map-head b{font-size:19px;color:#f5c542}
 #homePage .map-head span{color:#8fa0c2;font-size:12px}
 #homePage .map-assets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;flex:none}
-#homePage .map-assets div{background:#16223f;border:1px solid #26365e;border-radius:11px;padding:7px 9px;text-align:center;min-width:0}
+#homePage .map-assets .map-asset{background:#16223f;border:1px solid #26365e;border-radius:11px;padding:7px 9px;text-align:center;min-width:0;width:100%;font:inherit;cursor:pointer}
+#homePage .map-assets .map-asset:active{border-color:#f5c542}
 #homePage .map-assets span{display:block;color:#8fa0c2;font-size:11px}
 #homePage .map-assets b{display:block;color:#f5c542;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #homePage .map-wrap{position:relative;flex:1;min-height:0;border:1px solid #2b3d68;border-radius:16px;overflow:hidden;background:#0b1526;box-shadow:inset 0 0 0 1px rgba(245,197,66,.08)}
@@ -462,7 +463,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .map-btn{width:100%;min-width:0;box-sizing:border-box;padding:11px 12px;border-radius:11px;background:#16223f;border:1px solid #35508c;color:#7aa2ff;font-size:14px}
 #homePage .map-btn.gold{background:linear-gradient(180deg,#f5c542,#d99a16);border:0;color:#1a1405}
 #homePage .map-panel-x{position:absolute;right:8px;top:8px;width:28px;height:28px;padding:0;border-radius:50%;background:#0d1528;border:1px solid #35508c;color:#c7d2ea;font-size:12px}
-@media (max-height:780px){#homePage .map-panel{min-height:76px;padding:9px 10px}#homePage .map-assets div{padding:5px 7px}}
+@media (max-height:780px){#homePage .map-panel{min-height:76px;padding:9px 10px}#homePage .map-assets .map-asset{padding:5px 7px}}
 /* 地圖建築選擇 v123（#homePage #mapView 命名空間） */
 #homePage .map-picker{margin-top:8px}
 #homePage .map-picker-title{color:#f5c542;font-size:12px;font-weight:700;margin-bottom:6px}
@@ -488,6 +489,13 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage #landListModal #landListCancel{border:1px solid #35508c;background:#16223f;color:#c7d2ea}
 #homePage #landListModal #landListConfirm{border:0;background:linear-gradient(180deg,#ffd75e,#e8a91c);color:#201600}
 #homePage #landListModal .land-list-btns button:disabled{opacity:.6}
+#homePage #mapAssetModal .map-asset-row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:10px 2px;border-bottom:1px solid #26365e;text-align:left}
+#homePage #mapAssetModal .map-asset-row span{color:#8fa0c2;font-size:13px;flex:none}
+#homePage #mapAssetModal .map-asset-row b{color:#f5c542;font-size:16px;text-align:right;overflow-wrap:anywhere;line-height:1.45}
+#homePage #mapAssetModal .map-asset-list{max-height:38dvh;overflow-y:auto;margin-top:6px;text-align:left}
+#homePage #mapAssetModal .map-asset-item{color:#dbe6ff;font-size:14px;line-height:1.5;padding:7px 2px;border-bottom:1px solid #1c2a4a;overflow-wrap:anywhere}
+#homePage #mapAssetModal .map-asset-empty{color:#8fa0c2;font-size:14px;text-align:center;padding:12px 0}
+#homePage #mapAssetModal .map-asset-ok{width:100%;margin-top:16px;padding:13px;border:0;border-radius:12px;background:linear-gradient(180deg,#ffd75e,#e8a91c);color:#201600;font-size:15px;font-weight:800}
 
 /* 進場載入畫面 v160（#entryLoading 命名空間，全屏覆蓋、進度跑完才進交易） */
 #entryLoading{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:calc(20px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0d1426,#0a0f1c)}

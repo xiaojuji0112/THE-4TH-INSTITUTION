@@ -11,7 +11,7 @@ function loadSpriteData(src,globalKey,prefix){
 function ensureSprites(){if(spritesLoading)return;spritesLoading=true;
  if(!window.T4_BUILDINGS)loadSpriteData('frontend/building-data.js?v=126','T4_BUILDINGS','');
  if(!window.T4_LANDMARKS)loadSpriteData('frontend/landmark-data.js?v=161','T4_LANDMARKS','lm_')}
-let cam={x:1314,y:896,scale:.48},sel=null,loaded=false,loading=false,raf=0,myCount=0,landCap=50; // 初始放大顯示，標籤直接可見；myCount/landCap 後端回傳（持有上限 50）
+let cam={x:1314,y:896,scale:.48},sel=null,loaded=false,loading=false,raf=0,myCount=0,landCap=50,assetInfo=null; // 初始放大顯示，標籤直接可見；myCount/landCap 後端回傳（持有上限 50）
 const cv=()=>$('mapCanvas'),ctx=()=>cv().getContext('2d');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function resize(){const c=cv(),r=c.parentElement.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
@@ -324,7 +324,7 @@ function applyData(d){
  (d.plots||[]).forEach(r=>{const p=plots[r.id];if(p)Object.assign(p,r)});
  if($('mapCash'))$('mapCash').textContent=fmt(d.cash);
  if($('mapCoins'))$('mapCoins').textContent=(d.coins||0).toLocaleString();
- myCount=d.myCount||0;landCap=d.landCap||50;
+ myCount=d.myCount||0;landCap=d.landCap||50;assetInfo={cash:d.cash,coins:d.coins||0,myValue:d.myValue||0,totalAssets:d.totalAssets};
  if($('mapMine'))$('mapMine').textContent=myCount+' / '+landCap+' 處・'+fmt(d.myValue||0);
  const me=cacheGet('home');if(me){me.cash=d.cash;me.coins=d.coins;me.landCount=d.myCount;if(d.landValue!=null)me.landValue=d.landValue;me.totalAssets=d.totalAssets!=null?d.totalAssets:d.cash+(me.landValue||0);me.cumReturn=(me.totalAssets-1000000)/1000000;me.peakCash=Math.max(me.peakCash||0,me.totalAssets);noteHomeDataUpdated();cacheSet('home',me);renderHome(me)}else refreshHome(true); // 買地/蓋房/領租後主頁總資產（現金＋地產市值）即時同步，舊 /me 回應不得蓋回；無快取則強制重抓
  if(sel)sel=plots[sel.id];
@@ -381,6 +381,21 @@ function renderPanel(){
   <div class="map-panel-actions">${actions}</div>`;
 }
 let acting=false,listTarget=null;
+function openAssetModal(kind){
+ const body=$('mapAssetBody'),title=$('mapAssetTitle');if(!body||!title)return;
+ const full=n=>Math.round(n||0).toLocaleString()+' 元';
+ const row=(k,v)=>'<div class="map-asset-row"><span>'+k+'</span><b>'+v+'</b></div>';
+ if(!assetInfo){title.textContent='載入中';body.innerHTML='<div class="map-asset-empty">地圖資料載入中，請稍候再點</div>'}
+ else if(kind==='cash'){title.textContent='💰 資產';
+  body.innerHTML=row('可用現金',fmt(assetInfo.cash))+row('完整金額',full(assetInfo.cash))+row('地產市值',fmt(assetInfo.myValue))+row('總資產（含房地產）',fmt(assetInfo.totalAssets!=null?assetInfo.totalAssets:assetInfo.cash+assetInfo.myValue))}
+ else if(kind==='coins'){title.textContent='🪙 法人幣';
+  body.innerHTML=row('法人幣',(assetInfo.coins||0).toLocaleString()+' 枚')}
+ else{title.textContent='🏠 我的地產';
+  const mine=plots.filter(p=>p.mine);
+  body.innerHTML=row('持有地產',myCount+' / '+landCap+' 處')+row('地產市值',fmt(assetInfo.myValue))+row('完整金額',full(assetInfo.myValue))
+   +(mine.length?'<div class="map-asset-list">'+mine.map(p=>{const bt=T4Engine.LAND_BUILDINGS[p.buildingType];return '<div class="map-asset-item">'+esc(p.name)+'・'+(p.level>0?((bt?bt.icon+' '+bt.name:'建築')+' Lv.'+p.level):'空地（未開發）')+(p.listPrice?'・掛牌 '+fmt(p.listPrice):'')+'</div>'}).join('')+'</div>':'<div class="map-asset-empty">尚未持有地產，點地圖上的空地即可購買</div>')}
+ $('mapAssetModal').classList.remove('hidden')}
+function closeAssetModal(){$('mapAssetModal').classList.add('hidden')}
 function openListModal(target){listTarget=target;
  $('landListName').textContent=target.name;
  $('landListHint').textContent='購入價 '+fmt(target.price)+'・掛牌上限購入價 10 倍（'+fmt(target.price*10)+'）';
@@ -463,6 +478,9 @@ function bind(){
  $('landListModal').onclick=e=>{if(e.target.id==='landListModal')closeListModal()};
  $('landListInput').onkeydown=e=>{if(e.key==='Enter')confirmList()};
  $('landListConfirm').onclick=confirmList;
+ document.querySelectorAll('.map-asset').forEach(b=>b.onclick=()=>openAssetModal(b.dataset.asset));
+ $('mapAssetClose').onclick=closeAssetModal;$('mapAssetOk').onclick=closeAssetModal;
+ $('mapAssetModal').onclick=e=>{if(e.target.id==='mapAssetModal')closeAssetModal()};
  const zin=$('mapZoomIn'),zout=$('mapZoomOut'),home=$('mapHome');
  if(zin)zin.onclick=()=>{cam.scale=clamp(cam.scale*1.3,.12,1.6);draw()};
  if(zout)zout.onclick=()=>{cam.scale=clamp(cam.scale/1.3,.12,1.6);draw()};
