@@ -58,10 +58,11 @@ async function ensureSessCols(env){
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS lands(plot_id INTEGER PRIMARY KEY,owner_id TEXT,price INTEGER NOT NULL,list_price INTEGER,level INTEGER NOT NULL DEFAULT 0,version INTEGER NOT NULL DEFAULT 0,acquired_at TEXT,last_rent_at TEXT)").run();
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS land_pending(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,amount INTEGER NOT NULL,ref TEXT,created_at TEXT NOT NULL)").run();
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_lands_owner ON lands(owner_id)").run();
+ await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_ledger_kind_ref ON asset_ledger(kind,ref,created_at)").run(); // 帳本依 kind/ref 查詢走索引，禁止逐列相關子查詢全表掃（2026-12-16 冷卻回填掃 264 萬列教訓）
  const lcols=(await env.DB.prepare("PRAGMA table_info(lands)").all()).results.map(c=>c.name);
  if(!lcols.includes("building_type"))await env.DB.prepare("ALTER TABLE lands ADD COLUMN building_type TEXT").run();
  if(!lcols.includes("force_cooldown_until")){await env.DB.prepare("ALTER TABLE lands ADD COLUMN force_cooldown_until TEXT").run();
-  await env.DB.prepare("UPDATE lands SET force_cooldown_until=datetime((SELECT MAX(created_at) FROM asset_ledger WHERE kind='land_force_buy' AND ref='land:'||lands.plot_id),'+24 hours') WHERE EXISTS(SELECT 1 FROM asset_ledger WHERE kind='land_force_buy' AND ref='land:'||lands.plot_id)").run()} // 強制收購冷卻欄位；依帳本回填最近一次強制收購時間+24小時
+  await env.DB.prepare("UPDATE lands SET force_cooldown_until=datetime(src.last_at,'+24 hours') FROM (SELECT CAST(substr(ref,6) AS INTEGER) AS plot_id,MAX(created_at) AS last_at FROM asset_ledger WHERE kind='land_force_buy' AND ref GLOB 'land:[0-9]*' GROUP BY ref) src WHERE src.plot_id=lands.plot_id").run()} // 強制收購冷卻回填：先以索引聚合每塊地最近一次強制收購，再一次 JOIN 更新，不逐塊掃帳本
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
  const rcols=(await env.DB.prepare("PRAGMA table_info(player_records)").all()).results.map(c=>c.name);
  for(const [n,t] of [["best_swing_profit","INTEGER"],["best_futures_profit","INTEGER"],["best_us_profit","INTEGER"],["winrate_day","REAL"],["land_count","INTEGER"],["tier_level","INTEGER NOT NULL DEFAULT 0"]])
