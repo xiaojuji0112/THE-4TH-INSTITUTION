@@ -104,7 +104,8 @@ $('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$(
 
 /* ---- swing trade ---- */
 let S=null,view={count:60,end:null},cross=null,pendingFinish=null,settleReturning=false,pendingClose=null,pendingBankrupt=false;
-const BANKRUPT_MOTTOS=['失敗並不可怕，可怕的是沒有學到經驗。','我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','跌倒不可怕，爬不起來才可怕。','本金可以重來，經驗不能白費。','市場永遠都在，機會永遠都有。','留得青山在，不怕沒柴燒。','兩千元以下的台積電，是老天爺送給我的禮物。'];
+const EXTRA_MOTTOS=['過去的輝煌只能證明你曾經成功，不能保證你未來依然如此。','人可以記得自己曾經站得多高，但不能忘記自己現在站在哪裡。','歸零不是失去一切，而是承認過去的一切都不能替你走下一步。','昨日的成就不值得炫耀，今日的實力才值得信任。','真正的強者不是永遠站在高處，而是在跌落谷底後，依然有能力重新爬起來。','人性最容易犯的錯，就是把曾經擁有的，誤以為永遠屬於自己。','世界不會因為你曾經輝煌，就對你現在的落魄網開一面。','別拿過去的功勞要求現在的尊重，尊重從來不是永久有效的。','當你失去價值時，才會真正看清哪些關係值得留下。','現實從不替過去買單，它只看你現在還剩下多少籌碼。','山頂的風景不代表你的高度，能否再次登頂才代表你的實力。','越是見過世面的人，越懂得保持謙卑；越是擁有實力的人，越不需要證明自己。','真正的底氣不是曾經擁有多少，而是失去之後依然能創造多少。','永遠不要高估自己過去的成就，也不要低估未來可能面臨的風險。','人生最大的陷阱，就是用昨天的標準，衡量今天的自己。','成功時不要把自己看得太高，失敗時也不要把自己看得太低。','你可以為曾經的成就感到驕傲，但不能讓驕傲成為停止前進的理由。','所謂實力，不是你曾經贏過多少次，而是面對下一場競爭時，你仍然有贏的能力。','失敗不可怕，可怕的是失敗之後，還活在曾經成功的幻覺裡。','人生沒有永久的王者，只有不斷重新證明自己的競爭者。'];
+const BANKRUPT_MOTTOS=['失敗並不可怕，可怕的是沒有學到經驗。','我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','跌倒不可怕，爬不起來才可怕。','本金可以重來，經驗不能白費。','市場永遠都在，機會永遠都有。','留得青山在，不怕沒柴燒。','兩千元以下的台積電，是老天爺送給我的禮物。',...EXTRA_MOTTOS];
 function bankruptShownKeys(){try{const a=JSON.parse(localStorage.getItem('t4-bankrupt-shown')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
 function bankruptKey(sid,seedId){return seedId?'seed:'+seedId:(sid&&sid!=='pending'?'session:'+sid:null)} // 同一場結算：本機回主頁與後端驗證完成都會觸發，以場次為鍵只跳一次
 function queueBankrupt(key){if(key&&bankruptShownKeys().includes(key))return;pendingBankrupt=key||true;try{localStorage.setItem('t4-bankrupt-pending',key||'1')}catch(e){}maybeShowBankrupt()}
@@ -570,7 +571,7 @@ function showSettle(r,localPending){if(!r)return;
   cell("最佳單筆",r.bestTrade==null?"-":(r.bestTrade>0?"+":"")+fmt(r.bestTrade),r.bestTrade>=0?"up":"down")+
   cell("最差單筆",r.worstTrade==null?"-":fmt(r.worstTrade),r.worstTrade<=0?"down":"up")+(r.reward?cell("法人幣獎勵","🪙 +"+r.reward.coins+" 幣","gold")+cell("經驗獎勵","⭐ +"+r.reward.xp+" 經驗","gold"):"");
 
- const mottos=['我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','兩千元以下的台積電，是老天爺送給我的禮物。'];
+ const mottos=['我們沒有外資的資金，沒有投信的專業，也沒有自營商的靈活。','但我們有一顆不服輸的心，以及永遠解不開的套牢單。','我們是第四法人，市場最後一道韭菜防線。','盈虧自負，套牢隨緣。','我們不是韭菜，我們是市場的流動性提供者。','兩千元以下的台積電，是老天爺送給我的禮物。',...EXTRA_MOTTOS];
  $('stMotto').textContent='「'+mottos[Math.floor(Math.random()*mottos.length)]+'」';
  show('settlePage');sfx.settle(r.profit>=0);if(!localPending)syncAll(true); // 本機結算驗證中不先抓舊 /me 蓋掉即時總資產，完成後再強制校正
 }
