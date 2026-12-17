@@ -496,6 +496,9 @@ export default{async fetch(req,env){
   }
 
   if(p==="/daily-login/claim"&&req.method==="POST")return J({ok:true,...await claimDailyLogin(env,user)}); // 專用領取接口，避免一般 /me 同步誤觸發
+  if(p==="/event-reward/notice"&&req.method==="POST"){ // 台股大漲獎勵彈窗資格：查帳本確認本人有領到 2026-12-17 全體 +1,500（kind/ref 走 idx_ledger_kind_ref，僅前端未看過時查一次）
+   const row=await env.DB.prepare("SELECT delta FROM asset_ledger WHERE kind='event_coins' AND ref='event:tw_rally_2026-12-17' AND user_id=? LIMIT 1").bind(user.id).first();
+   return J({ok:true,eligible:!!row,coins:row?row.delta:0,balance:user.coins})}
   if(p==="/challenge/promote"&&req.method==="POST"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='challenge'").bind(user.id).first();
    const wins=rec?rec.wins:0,level=rec?(rec.tier_level||0):0,info=chalTierOf(wins,level);
