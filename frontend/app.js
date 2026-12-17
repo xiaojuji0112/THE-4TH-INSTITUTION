@@ -26,6 +26,13 @@ const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:1200})
 function idleWrite(k,v){idle(()=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}})}
 function cacheSet(k,v){try{localStorage.setItem('t4c-'+cacheScope()+'-'+k,JSON.stringify({t:Date.now(),v}))}catch(e){}} // 同步寫入：地圖/結算更新後立刻讀得到，不被 idle 延遲寫入的舊快取蓋回
 function cacheGet(k){try{const c=JSON.parse(localStorage.getItem('t4c-'+cacheScope()+'-'+k)||'null');return c?c.v:null}catch(e){return null}}
+let knownCoins=null;
+function syncCoins(balance){if(balance==null||!isFinite(Number(balance)))return;const coins=Number(balance);knownCoins=coins;
+ ['homeCoins','pCoins','shopCoins','mapCoins'].forEach(id=>{if($(id))$(id).textContent=coins.toLocaleString()});
+ const me=cacheGet('home');if(me&&me.coins!==coins){me.coins=coins;cacheSet('home',me)} // 商店扣幣/每日獎勵/結算發幣同步回主頁快取，成就頁不讀舊值
+ const cm=cacheGet('achmeta');
+ if(cm&&cm.pach){const meta='已解鎖 '+cm.pach+'・🪙 法人幣 '+coins.toLocaleString();if($('avMeta'))$('avMeta').textContent=meta;if(cm.meta!==meta||cm.coins!==coins)cacheSet('achmeta',{...cm,meta,coins})}
+ else if($('avMeta'))$('avMeta').textContent=$('avMeta').textContent.replace(/法人幣 [\d,]+/,'法人幣 '+coins.toLocaleString())} // 法人幣全站單一同步入口：主頁/個人/商店/地圖/成就一起更新
 let homeDataSeq=0;function noteHomeDataUpdated(){homeDataSeq++} // 本機權威更新（地圖異動/結算）作廢進行中的舊 /me 回應，避免總資產被舊值蓋回
 const CHAL_TIERS=[[0,"銅牌交易員"],[3,"銀牌交易員"],[8,"金牌交易員"],[15,"白金交易員"],[25,"鑽石交易員"],[40,"大師交易員"],[60,"宗師交易員"],[90,"菁英交易員"]];
 const chalTierOf=(w,level)=>{w=Math.max(0,w|0);const lv=Math.max(0,Math.min(CHAL_TIERS.length-1,level|0));const t=CHAL_TIERS[lv],next=CHAL_TIERS[lv+1]||null;return{tier:t[1],level:lv,from:t[0],next:next?next[1]:null,nextAt:next?next[0]:null,toNext:next?Math.max(0,next[0]-w):0,canPromote:!!next&&w>=next[0]}};
@@ -34,10 +41,8 @@ function renderHome(me){if(!me)return;
  $('homeName').textContent=me.name+'・'+tierOf(me.challenge);
  {const total=me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0);$('homeCash').textContent=fmt(total);$('homeCash2').textContent=fmt(me.cash||0);if($('pCash'))$('pCash').textContent=fmt(total)} // 總資產＝現金＋地產市值；第二格可用資產只顯示現金（不含房地產）
  if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0)));
- if($('homeCoins'))$('homeCoins').textContent=(me.coins||0).toLocaleString();
- if($('pCoins'))$('pCoins').textContent=(me.coins||0).toLocaleString();
+ syncCoins(me.coins||0);
  if($('pLand')&&me.landCount!=null)$('pLand').textContent=me.landCount+' 處';if($('homeLand')&&me.landCount!=null)$('homeLand').textContent=me.landCount+' 處';
- if($('shopCoins'))$('shopCoins').textContent=(me.coins||0).toLocaleString();
  if($('homeLv')&&me.level)$('homeLv').textContent='LV.'+me.level+' 經驗值 '+(me.xpInLevel||0)+' / '+(me.xpNeed||60);
  if($('homeExpBar')&&me.xpNeed)$('homeExpBar').style.width=Math.min(100,(me.xpInLevel||0)/me.xpNeed*100)+'%';
  {const t=me.selectedTitle||'韭菜之星';if($('pTitle'))$('pTitle').textContent=t;if($('homeTitle'))$('homeTitle').textContent=t} // 換帳號無稱號時不殘留上一位玩家稱號
@@ -68,7 +73,7 @@ function maybeShowDailyReward(){let r=null;try{r=JSON.parse(localStorage.getItem
 function queueDailyReward(r){try{localStorage.setItem('t4-daily-reward-pending',JSON.stringify({day:r.day,coins:r.coins,name:localStorage.getItem('t4-name')}))}catch(e){}setTimeout(maybeShowDailyReward,700)} // 稍等場次恢復判定，避免彈窗蓋到交易頁
 async function claimDailyReward(){const key=taipeiDateKey()+'|'+(localStorage.getItem('t4-name')||'');if(dailyRewardCheckedKey===key)return;dailyRewardCheckedKey=key;
  try{const d=await api('/daily-login/claim',{});
-  if(d.balance!=null)['homeCoins','pCoins','shopCoins'].forEach(id=>{if($(id))$(id).textContent=d.balance.toLocaleString()});
+  syncCoins(d.balance);
   if(d.claimed)queueDailyReward(d);else maybeShowDailyReward();
  }catch(e){dailyRewardCheckedKey=''}} // 失敗允許下次同步重試，後端 PK 防重複發幣
 $('dailyRewardClose').onclick=()=>$('dailyRewardModal').classList.add('hidden');
@@ -533,7 +538,7 @@ $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)retur
   try{localStorage.removeItem('t4-local-session')}catch(e){}
   achMarkDirty(); // 結算同步完成才更新成就快取，平時同步不掃後端
   if(d.achievements){const a=d.achievements;try{localStorage.setItem('t4-ach-unlocked',a.unlocked)}catch(e){}
-   if(a.coins!=null)['homeCoins','pCoins','shopCoins'].forEach(id=>{if($(id))$(id).textContent=a.coins.toLocaleString()});
+   syncCoins(a.coins);
    if(a.newlyUnlocked&&a.newlyUnlocked.length){achPreviewMark(a.newlyUnlocked.map(x=>x.name));sfx.ach();
     setTimeout(()=>toast('🏅 成就解鎖：'+a.newlyUnlocked.map(x=>x.name).join('、')),600)}}
   if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}if(d.result&&d.result.bankruptReset)queueBankrupt(bankruptKey(sid,localS.seedId));
@@ -719,12 +724,11 @@ async function loadAch(force){
  if(cachedA&&$('avList').innerHTML!==cachedA){const s=$('avList').scrollTop;$('avList').innerHTML=cachedA;$('avList').scrollTop=s}else if(!cachedA&&!$('avList').querySelector('.av-row'))$('avList').innerHTML='<div class="bv-empty">載入中…</div>';
  if(cmetaA){$('avMeta').textContent=cmetaA.meta;$('avBarFill').style.width=cmetaA.bar+'%';if($('pAch'))$('pAch').textContent=cmetaA.pach}
  const fetchedAt=Number(localStorage.getItem(achFetchKey())||0);
- if(!force&&cachedA&&!localStorage.getItem(achDirtyKey())&&Date.now()-fetchedAt<86400000)return; // 本機快取顯示，不打後端（結算後 dirty 或逾 24 小時才更新）
+ if(!force&&cachedA&&!localStorage.getItem(achDirtyKey())&&Date.now()-fetchedAt<86400000){const meC=cacheGet('home');syncCoins(knownCoins!=null?knownCoins:(meC?meC.coins:null));return} // 成就清單走快取省讀取，但法人幣用最新餘額校正，不顯示舊快取
  try{const d=await api('/achievements');achPreviewMark(d.list.filter(a=>a.unlocked).map(a=>a.name));
   try{localStorage.setItem(achNamesKey(),JSON.stringify(d.list.filter(a=>a.unlocked).map(a=>a.name)));localStorage.setItem(achFetchKey(),String(Date.now()));localStorage.removeItem(achDirtyKey())}catch(e){}const prevU=Number(localStorage.getItem('t4-ach-unlocked')||-1);if(prevU>=0&&d.unlocked>prevU)sfx.ach();localStorage.setItem('t4-ach-unlocked',d.unlocked);
   if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total+'・🪙 法人幣 '+(d.coins||0).toLocaleString();
-  if($('homeCoins'))$('homeCoins').textContent=(d.coins||0).toLocaleString();if($('pCoins'))$('pCoins').textContent=(d.coins||0).toLocaleString();
-  const bar=d.total?d.unlocked/d.total*100:0;$('avBarFill').style.width=bar+'%';cacheSet('achmeta',{meta:$('avMeta').textContent,bar,pach:d.unlocked+' / '+d.total});
+  const bar=d.total?d.unlocked/d.total*100:0;$('avBarFill').style.width=bar+'%';cacheSet('achmeta',{meta:$('avMeta').textContent,bar,pach:d.unlocked+' / '+d.total,coins:d.coins||0});syncCoins(d.coins||0);
   const num=a=>a.fmtType==='cash'?fmt(a.cur)+' / '+fmt(a.target):a.fmtType==='pct'?('+'+(a.cur*100).toFixed(1)+'% / +'+(a.target*100).toFixed(0)+'%'):(Math.floor(a.cur)+' / '+a.target);
   const sel=d.list.find(a=>a.id===d.selectedTitle);
   if(sel){if($('pTitle'))$('pTitle').textContent=sel.title;if($('homeTitle'))$('homeTitle').textContent=sel.title}
@@ -781,7 +785,7 @@ function shopPreview(kind,id){
  $('shopPvBody').innerHTML=visual+'<h3>'+esc(name)+'</h3><span class="shop-rar rar-'+rar+'">'+rar+'</span><p>'+esc(desc)+'</p><p class="shop-price">🪙 '+(it.price||0)+' 法人幣'+(eq?'・使用中':it.owned?'・已擁有':'')+'</p>';
  $('shopPv').classList.remove('hidden');
 }
-async function loadShop(){ensureAssets();renderShop();try{const d=await api('/shop');shopState=d;if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString();applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);renderShop()}catch(e){}}
+async function loadShop(){ensureAssets();renderShop();try{const d=await api('/shop');shopState=d;syncCoins(d.coins||0);applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);renderShop()}catch(e){}}
 $('shopGrid').onclick=async e=>{
  const b=e.target.closest('[data-shop]');
  if(!b){const row=e.target.closest('[data-preview]');if(row){const [k,id]=row.dataset.preview.split(':');shopPreview(k,id)}return}
@@ -789,7 +793,7 @@ $('shopGrid').onclick=async e=>{
  try{
   if(b.dataset.shop==='title'){b.disabled=false;openTitleModal();return}
   else if(b.dataset.shop==='buy'){const it=shopState.items.find(x=>x.id===b.dataset.id);if(it&&(shopState.coins||0)<it.price){alert('法人幣不足');b.disabled=false;return}
-   const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);if($('shopCoins'))$('shopCoins').textContent=(d.coins||0).toLocaleString()}
+   const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);syncCoins(d.coins)}
   else if(b.dataset.shop==='equip'){const d=await api('/shop/equip',{itemId:b.dataset.id,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
   else{const d=await api('/shop/equip',{itemId:null,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
   await loadShop();
@@ -806,7 +810,7 @@ $('titleConfirm').onclick=async()=>{const title=$('titleInput').value.trim();con
  if(title===shopState.customTitle){err.textContent='已是目前稱號，不需重新購買';err.classList.remove('hidden');return}
  const btn=$('titleConfirm');btn.disabled=true;btn.textContent='處理中…';
  try{const d=await api('/shop/buy',{itemId:'custom_title',title});
-  shopState.customTitle=d.customTitle;
+  shopState.customTitle=d.customTitle;syncCoins(d.coins);
   if($('homeTitle'))$('homeTitle').textContent=d.customTitle;
   if($('pTitle'))$('pTitle').textContent=d.customTitle;
   $('titleModal').classList.add('hidden');syncBoardAvatar();await loadShop();

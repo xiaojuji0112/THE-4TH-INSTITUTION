@@ -323,7 +323,7 @@ function drawLabel(g,p,force){
 function applyData(d){
  (d.plots||[]).forEach(r=>{const p=plots[r.id];if(p)Object.assign(p,r)});
  if($('mapCash'))$('mapCash').textContent=fmt(d.cash);
- if($('mapCoins'))$('mapCoins').textContent=(d.coins||0).toLocaleString();
+ if(typeof syncCoins==='function')syncCoins(d.coins);else if($('mapCoins'))$('mapCoins').textContent=(d.coins||0).toLocaleString();
  myCount=d.myCount||0;landCap=d.landCap||50;assetInfo={cash:d.cash,coins:d.coins||0,myValue:d.myValue||0,totalAssets:d.totalAssets};
  if($('mapMine'))$('mapMine').textContent=myCount+' / '+landCap+' 處・'+fmt(d.myValue||0);
  const me=cacheGet('home');if(me){me.cash=d.cash;me.coins=d.coins;me.landCount=d.myCount;if(d.landValue!=null)me.landValue=d.landValue;me.totalAssets=d.totalAssets!=null?d.totalAssets:d.cash+(me.landValue||0);me.cumReturn=(me.totalAssets-1000000)/1000000;me.peakCash=Math.max(me.peakCash||0,me.totalAssets);noteHomeDataUpdated();cacheSet('home',me);renderHome(me)}else refreshHome(true); // 買地/蓋房/領租後主頁總資產（現金＋地產市值）即時同步，舊 /me 回應不得蓋回；無快取則強制重抓
