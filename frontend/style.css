@@ -287,6 +287,10 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .cardbg-bg_city,#homePage .bv-row.cardbg-bg_city,#pModal .cardbg-bg_city,#playerModal .cardbg-bg_city{background:linear-gradient(rgba(5,10,25,.4),rgba(5,10,25,.4)),var(--t4-bg-city) center/cover;border:1px solid rgba(245,197,66,.7)}
 #homePage .cardbg-bg_bull,#homePage .bv-row.cardbg-bg_bull,#pModal .cardbg-bg_bull,#playerModal .cardbg-bg_bull{background:linear-gradient(rgba(5,10,25,.35),rgba(5,10,25,.35)),var(--t4-bg-bull) center/cover;border:1px solid #f5c542}
 #homePage .cardbg-bg_taipei,#homePage .bv-row.cardbg-bg_taipei,#pModal .cardbg-bg_taipei,#playerModal .cardbg-bg_taipei{background:linear-gradient(rgba(5,10,25,.4),rgba(5,10,25,.4)),var(--t4-bg-taipei) center/cover;border:1px solid #f5c542}
+#homePage .cardbg-bg_leek,#homePage .bv-row.cardbg-bg_leek,#pModal .cardbg-bg_leek,#playerModal .cardbg-bg_leek{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-leek) center/cover;border:1px solid #34d399}
+#homePage .cardbg-bg_crash,#homePage .bv-row.cardbg-bg_crash,#pModal .cardbg-bg_crash,#playerModal .cardbg-bg_crash{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-crash) center/cover;border:1px solid #ef4444}
+#homePage .cardbg-bg_galaxy,#homePage .bv-row.cardbg-bg_galaxy,#pModal .cardbg-bg_galaxy,#playerModal .cardbg-bg_galaxy{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-galaxy) center/cover;border:1px solid #8b5cf6}
+#homePage .cardbg-bg_harbor,#homePage .bv-row.cardbg-bg_harbor,#pModal .cardbg-bg_harbor,#playerModal .cardbg-bg_harbor{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-harbor) center/cover;border:1px solid #f5c542}
 /* 鈴鐺旁在線人數 v76 */
 #homePage .topicons{align-items:center}
 #homePage .online-count{display:inline-block;color:#c7d2ea;font-size:13px;letter-spacing:0;white-space:nowrap}
