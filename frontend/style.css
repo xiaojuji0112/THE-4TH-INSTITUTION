@@ -521,7 +521,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #entryLoading .entry-meta{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:#8fa0c2;font-size:13px}
 #entryLoading .entry-meta b{color:#f5c542;font-size:16px}
 
-/* 維護公告 v175（#maintOverlay 命名空間，全屏覆蓋，2026-12-17 08:00 自動解除） */
+/* 維護公告（#maintOverlay 命名空間，全屏覆蓋，2026-12-18 08:00 自動解除） */
 #maintOverlay{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:calc(20px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0d1426,#0a0f1c)}
 #maintOverlay .maint-card{width:min(360px,100%);text-align:center;background:#101a30;border:1px solid #35508c;border-radius:20px;padding:32px 24px}
 #maintOverlay .maint-icon{font-size:44px;margin-bottom:10px}

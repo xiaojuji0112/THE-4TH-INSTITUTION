@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const API="https://fourth-api.leekgame.workers.dev";
-const MAINT_UNTIL=Date.parse('2026-12-17T08:00:00+08:00'); // 維護公告 v175：明早八點開服，時間到自動解除
+const MAINT_UNTIL=Date.parse('2026-12-18T08:00:00+08:00'); // 維護公告 v180：明早八點開服，時間到自動解除
 const show=id=>{document.querySelectorAll('main').forEach(m=>m.classList.add('hidden'));$(id).classList.remove('hidden')};
 function fmt(n){n=Math.round(n);const a=Math.abs(n),s=n<0?"-":"";
  if(a>=1e16)return s+(a/1e16).toFixed(2).replace(/\.?0+$/,"")+" 京";
