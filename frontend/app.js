@@ -37,8 +37,9 @@ let homeDataSeq=0;function noteHomeDataUpdated(){homeDataSeq++} // 本機權威�
 const CHAL_TIERS=[[0,"銅牌交易員"],[3,"銀牌交易員"],[8,"金牌交易員"],[15,"白金交易員"],[25,"鑽石交易員"],[40,"大師交易員"],[60,"宗師交易員"],[90,"菁英交易員"]];
 const chalTierOf=(w,level)=>{w=Math.max(0,w|0);const lv=Math.max(0,Math.min(CHAL_TIERS.length-1,level|0));const t=CHAL_TIERS[lv],next=CHAL_TIERS[lv+1]||null;return{tier:t[1],level:lv,from:t[0],next:next?next[1]:null,nextAt:next?next[0]:null,toNext:next?Math.max(0,next[0]-w):0,canPromote:!!next&&w>=next[0]}};
 const tierOf=c=>c?chalTierOf(c.wins,c.tierLevel).tier:'銅牌交易員'; // 段位由挑戰賽彈窗點選晉升，不依資產/勝場自動提升
+const tierCls=name=>{const i=CHAL_TIERS.findIndex(t=>t[1]===name);return 'rank-'+(i<0?0:i)}; // 段位色階 class（參考 LoL 排位色，定義在 style.css .rank-0~7）
 function renderHome(me){if(!me)return;
- $('homeName').textContent=me.name+'・'+tierOf(me.challenge);
+ {const _t=tierOf(me.challenge);$('homeName').innerHTML=esc(me.name)+'・<span class="rank '+tierCls(_t)+'">'+esc(_t)+'</span>'}
  {const total=me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0);$('homeCash').textContent=fmt(total);$('homeCash2').textContent=fmt(me.cash||0);if($('pCash'))$('pCash').textContent=fmt(total)} // 總資產＝現金＋地產市值；第二格可用資產只顯示現金（不含房地產）
  if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0)));
  syncCoins(me.coins||0);
@@ -46,7 +47,7 @@ function renderHome(me){if(!me)return;
  if($('homeLv')&&me.level)$('homeLv').textContent='LV.'+me.level+' 經驗值 '+(me.xpInLevel||0)+' / '+(me.xpNeed||60);
  if($('homeExpBar')&&me.xpNeed)$('homeExpBar').style.width=Math.min(100,(me.xpInLevel||0)/me.xpNeed*100)+'%';
  {const t=me.selectedTitle||'韭菜之星';if($('pTitle'))$('pTitle').textContent=t;if($('homeTitle'))$('homeTitle').textContent=t} // 換帳號無稱號時不殘留上一位玩家稱號
- if($('pTier'))$('pTier').textContent=tierOf(me.challenge);
+ if($('pTier')){const _t=tierOf(me.challenge);$('pTier').textContent=_t;$('pTier').className='rank '+tierCls(_t)}
  const tp=me.todayPnl||0,cr=me.cumReturn!=null?me.cumReturn:(me.cash-1000000)/1000000;
  [['homeToday',(tp>=0?'+':'-')+fmt(Math.abs(tp)),tp],['homeCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr],['pCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr]].forEach(([id,t,v])=>{const el=$(id);if(el){el.textContent=t;el.className=v>0?'up':v<0?'down':''}});
  if($('pPlays'))$('pPlays').textContent=(me.plays||0)+' 場'+(me.wins!=null?'・勝 '+me.wins:'');
@@ -476,11 +477,11 @@ function openPick(mode){const list=mode==='us'?ENG.US_STOCKS:ENG.CRYPTO_LIST;
 $('modeUS').onclick=()=>openPick('us');
 $('modeCrypto').onclick=()=>openPick('crypto');
 function renderChallenge(me){const c=(me&&me.challenge)||{wins:0,plays:0};const w=c.wins||0,info=chalTierOf(w,c.tierLevel);
- $('chalTier').innerHTML='<span class="chal-cur">'+info.tier+'</span>'+(info.next?'<span class="chal-arrow" aria-label="晉升">→</span><span class="chal-next-tier">'+info.next+'</span>':'<span class="chal-arrow">★</span><span class="chal-next-tier">最高段位</span>');$('chalWins').textContent=w+' 勝';$('chalTotalWins').textContent=w+' 勝';$('chalPlays').textContent=(c.plays||0)+' 場';
+ $('chalTier').innerHTML='<span class="chal-cur rank '+tierCls(info.tier)+'">'+info.tier+'</span>'+(info.next?'<span class="chal-arrow" aria-label="晉升">→</span><span class="chal-next-tier rank '+tierCls(info.next)+'">'+info.next+'</span>':'<span class="chal-arrow">★</span><span class="chal-next-tier rank '+tierCls(info.tier)+'">最高段位</span>');$('chalWins').textContent=w+' 勝';$('chalTotalWins').textContent=w+' 勝';$('chalPlays').textContent=(c.plays||0)+' 場';
  $('chalNext').textContent=!info.next?'已達最高段位「第四法人」':info.canPromote?('已累積 '+w+' 勝，可晉升「'+info.next+'」'):('再贏 '+info.toNext+' 場可晉升「'+info.next+'」（累積 '+info.nextAt+' 勝）');
  const pb=$('chalPromote');pb.disabled=!info.canPromote;pb.textContent=info.canPromote?('晉升「'+info.next+'」'):'晉升段位';
- const span=info.nextAt!=null?info.nextAt-info.from:1;$('chalBarFill').style.width=Math.min(100,Math.max(0,(w-info.from)/span*100))+'%';
- $('chalLadder').innerHTML=CHAL_TIERS.map(([n,name])=>'<div class="'+(name===info.tier?'on':w>=n?'done':'')+'"><span>'+name+'</span><b>'+n+' 勝</b></div>').join('<span class="chal-ladder-arrow">→</span>')}
+ const span=info.nextAt!=null?info.nextAt-info.from:1;$('chalBarFill').className='rank '+tierCls(info.tier);$('chalBarFill').style.width=Math.min(100,Math.max(0,(w-info.from)/span*100))+'%';
+ $('chalLadder').innerHTML=CHAL_TIERS.map(([n,name],i)=>'<div class="rank-'+i+(name===info.tier?' on':w>=n?' done':'')+'"><span>'+name+'</span><b>'+n+' 勝</b></div>').join('<span class="chal-ladder-arrow">→</span>')}
 async function openChallenge(){renderChallenge(cacheGet('home'));$('chalModal').classList.remove('hidden');
  try{await refreshHome();renderChallenge(cacheGet('home'))}catch(e){}}
 $('modeChallenge').onclick=openChallenge;
@@ -706,7 +707,7 @@ function renderBoardRows(rows){
   else val=r.value==null?'-':((r.value>=0?'+':'-')+fmt(Math.abs(r.value)));
   const sub=bvType==='cash'?'':('資產 '+fmt(r.cash));
   const avInner=r.avatar&&r.avatar.startsWith('data:')?'<span class="av-emoji">👤</span><img class="av-img" alt="" onerror="this.remove()" src="'+esc(r.avatar)+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
-  return '<div class="bv-row'+(r.me?' me':'')+(r.cardBg?' cardbg-'+r.cardBg:'')+'" data-player="'+i+'" title="查看個人資訊與戰績"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
+  return '<div class="bv-row'+(r.me?' me':'')+(r.cardBg?' cardbg-'+r.cardBg:'')+'" data-player="'+i+'" title="查看個人資訊與戰績"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier rank '+tierCls(r.tier)+'">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
  }).join('');
  const bs=$('bvList').scrollTop;
  if($('bvList').dataset.hash!==bh){$('bvList').innerHTML=bh;$('bvList').dataset.hash=bh;$('bvList').scrollTop=bs}
@@ -734,7 +735,7 @@ $('bvList').onclick=e=>{const row=e.target.closest('[data-player]');if(!row)retu
  $('plName').textContent=r.name;
  const wr=r.plays?Math.round((r.wins||0)/r.plays*100)+'%':'-';
  const cell=(k,v)=>'<div><span>'+k+'</span><b>'+v+'</b></div>';
- $('plDetail').innerHTML=cell('段位',esc(r.tier||'-'))+cell('稱號',esc(r.title||'-'))+cell('總資產',fmt(r.cash))+cell('最佳報酬',r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+cell('場次',(r.plays||0)+' 場')+cell('勝率',wr)+cell('名次','第 '+r.rank+' 名')+cell('勝場',(r.wins||0)+' 場');
+ $('plDetail').innerHTML=cell('段位','<span class="rank '+tierCls(r.tier)+'">'+esc(r.tier||'-')+'</span>')+cell('稱號',esc(r.title||'-'))+cell('總資產',fmt(r.cash))+cell('最佳報酬',r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+cell('場次',(r.plays||0)+' 場')+cell('勝率',wr)+cell('名次','第 '+r.rank+' 名')+cell('勝場',(r.wins||0)+' 場');
  $('playerModal').classList.remove('hidden');loadRecords('plRecords',r.name)};
 $('playerClose').onclick=()=>$('playerModal').classList.add('hidden');
 $('playerModal').onclick=e=>{if(e.target.id==='playerModal')$('playerModal').classList.add('hidden')};

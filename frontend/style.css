@@ -194,7 +194,7 @@ h1{font-size:clamp(24px,8vw,34px)}
 button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #homePage button,#tradePage button{transition:transform .08s}
 #tradePage button:disabled{opacity:.55}
-#homePage .bv-tier{color:#7aa2ff;border:1px solid #35508c;border-radius:6px;white-space:nowrap}
+#homePage .bv-tier{color:var(--rank,#7aa2ff);border:1px solid var(--rank,#35508c);background:var(--rank-bg,transparent);border-radius:6px;white-space:nowrap}
 #homePage .bv-title{color:#f5c542;border:1px solid #f5c542;border-radius:6px;white-space:nowrap}
 /* 排行榜欄位縮小完整顯示 */
 #homePage .bv-row{gap:7px;padding:8px 10px}
@@ -403,27 +403,39 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 /* 段位挑戰賽彈窗（#chalModal 命名空間） */
 #chalModal .chal-card{max-height:88dvh;overflow-y:auto}
 #chalModal .chal-sub{color:#f5c542;font-weight:700;margin:-6px 0 10px}
-#chalModal .chal-tier{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:26px;font-weight:800;color:#f5c542;text-align:center;padding:14px 8px;border:1px solid #8a6d1f;border-radius:14px;background:rgba(245,197,66,.08)}
+#chalModal .chal-tier{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:26px;font-weight:800;text-align:center;padding:14px 8px;border:1px solid #8a6d1f;border-radius:14px;background:rgba(245,197,66,.08)}
 #chalModal .chal-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
 #chalModal .chal-stats div{background:#0b1428;border:1px solid #26365e;border-radius:12px;padding:10px 4px;text-align:center}
 #chalModal .chal-stats span{display:block;color:#8fa0c2;font-size:12px}
 #chalModal .chal-stats b{display:block;font-size:18px;margin-top:3px}
 #chalModal .chal-next{text-align:center;font-weight:700}
 #chalModal .chal-bar{height:10px;background:#0b1428;border:1px solid #26365e;border-radius:99px;overflow:hidden;margin:8px 0 12px}
-#chalModal .chal-bar i{display:block;height:100%;background:#f5c542;border-radius:99px}
+#chalModal .chal-bar i{display:block;height:100%;background:var(--rank,#f5c542);border-radius:99px}
 #chalModal .chal-rule{color:#aebbd6;font-size:13px;line-height:1.55}
 #chalModal .chal-ladder{grid-template-columns:1fr 1fr;margin:12px 0}
 #chalModal .chal-ladder div{display:flex;justify-content:space-between;padding:7px 10px;border:1px solid #26365e;border-radius:10px;color:#8fa0c2;font-size:13px}
-#chalModal .chal-ladder div.done{color:#dbe6ff}
-#chalModal .chal-ladder div.on{color:#111;background:#f5c542;border-color:#f5c542;font-weight:800}
+#chalModal .chal-ladder div.done{color:var(--rank,#dbe6ff);border-color:var(--rank,#26365e)}
+#chalModal .chal-ladder div.on{color:#111;background:var(--rank,#f5c542);border-color:var(--rank,#f5c542);font-weight:800}
 #chalModal .chal-start{width:100%}
 #chalModal .chal-promote{width:100%;margin-bottom:8px}
 #chalModal .chal-promote:disabled{opacity:.38}
 
 #chalModal .chal-arrow{color:#f5c542;font-size:28px;font-weight:900}
-#chalModal .chal-next-tier{color:#dbe6ff}
 #chalModal .chal-ladder{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 #chalModal .chal-ladder-arrow{color:#f5c542;font-weight:900}
+/* 段位色階（參考英雄聯盟排位色）：銅/銀/金/白金青綠/鑽石藍/大師紫/宗師紅/菁英青金，全站共用 .rank-0~7 */
+.rank-0{--rank:#d98a4a;--rank-bg:rgba(217,138,74,.14)}
+.rank-1{--rank:#c7d0d9;--rank-bg:rgba(199,208,217,.12)}
+.rank-2{--rank:#f2c94c;--rank-bg:rgba(242,201,76,.13)}
+.rank-3{--rank:#35d0ba;--rank-bg:rgba(53,208,186,.13)}
+.rank-4{--rank:#5aa9ff;--rank-bg:rgba(90,169,255,.14)}
+.rank-5{--rank:#b45cff;--rank-bg:rgba(180,92,255,.15)}
+.rank-6{--rank:#ff4655;--rank-bg:rgba(255,70,85,.14)}
+.rank-7{--rank:#2ee6e6;--rank-bg:rgba(46,230,230,.14)}
+.rank{color:var(--rank);font-weight:800}
+.rank-7{text-shadow:0 0 8px rgba(242,201,76,.55)}
+#chalModal .chal-ladder div span{color:var(--rank)}
+#chalModal .chal-ladder div.on span,#chalModal .chal-ladder div.on b{color:#111}
 
 /* bankrupt reset modal v121 */
 #bankruptModal .bankrupt-card{text-align:center}
