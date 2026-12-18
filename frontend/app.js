@@ -3,15 +3,13 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const API="https://fourth-api.leekgame.workers.dev";
 const MAINT_UNTIL=Date.parse('2026-12-18T08:00:00+08:00'); // 維護公告 v180：明早八點開服，時間到自動解除
 const show=id=>{document.querySelectorAll('main').forEach(m=>m.classList.add('hidden'));$(id).classList.remove('hidden')};
-function fmt(n){n=Math.round(n);const a=Math.abs(n),s=n<0?"-":"";
- if(a>=1e16)return s+(a/1e16).toFixed(2).replace(/\.?0+$/,"")+" 京";
- if(a>=1e12)return s+(a/1e12).toFixed(2).replace(/\.?0+$/,"")+" 兆";
- if(a>=1e8)return s+(a/1e8).toFixed(2).replace(/\.?0+$/,"")+" 億";
- if(a>=1e4)return s+(a/1e4).toFixed(2).replace(/\.?0+$/,"")+" 萬";
- return s+a.toLocaleString()}
-const fmtUSD=twd=>{const v=twd/33;return '$'+(Math.abs(v)>=1?v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):Number(v.toPrecision(4)).toString())}; // 美股/虛擬幣內部台幣計價、顯示美金（匯率33）
+const BIG_UNITS=[[1e48,"極"],[1e44,"載"],[1e40,"正"],[1e36,"澗"],[1e32,"溝"],[1e28,"穰"],[1e24,"秭"],[1e20,"垓"],[1e16,"京"],[1e12,"兆"],[1e8,"億"],[1e4,"萬"]];
+const fmtBig=a=>{if(a>=1e52)return a.toExponential(2);for(const[u,name]of BIG_UNITS)if(a>=u)return (a/u).toFixed(2).replace(/\.?0+$/,"")+" "+name;return null};
+function fmt(n){n=Math.round(n);if(!isFinite(n))return n>0?"1e300":"0";const a=Math.abs(n),s=n<0?"-":"";
+ return s+(fmtBig(a)||a.toLocaleString())}
+const fmtUSD=twd=>{const v=twd/33,b=fmtBig(Math.abs(v));return '$'+(v<0?'-':'')+(b||(Math.abs(v)>=1?Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):Number(Math.abs(v).toPrecision(4)).toString()))}; // 美股/虛擬幣內部台幣計價、顯示美金（匯率33），大金額用萬/億/兆/京縮寫不爆版
 const isUSDMode=()=>S&&(S.mode==='us'||S.mode==='crypto');
-const fmtQty=q=>{q=Math.abs(Number(q)||0);return S&&S.mode==='crypto'?String(Math.round(q*1e6)/1e6):Math.round(q).toLocaleString()}; // 虛擬幣數量可小數（最小0.000001）
+const fmtQty=(q,cr)=>{q=Math.abs(Number(q)||0);const b=q>=1e4?fmtBig(q):null;if(b)return b;return (cr!=null?cr:S&&S.mode==='crypto')?String(Math.round(q*1e6)/1e6):Math.round(q).toLocaleString()}; // 數量大時用萬/億/兆/京縮寫顯示（實際下單數量不變），虛擬幣小數最小0.000001
 async function api(path,body){
  if(Date.now()<MAINT_UNTIL)throw new Error('維護中，明早八點開服'); // 維護期間不打後端，省額度
  const t=localStorage.getItem('t4-token');
@@ -447,7 +445,7 @@ function curPrice(){return S?S.price:0}
 function setQty(q){const cr=S&&S.mode==='crypto';q=cr?Math.max(0,Math.floor((q||0)*1e6)/1e6):Math.max(0,Math.floor(q||0));$('qtyInput').value=q;if($('qtyLabel'))$('qtyLabel').textContent=fmtQty(q)+' '+(cr?S.stock.id:(S&&S.mode==='futures'?'口':'股'));syncEstimate()}
 function baseQty(){if(!S)return 0;return S.qty!==0?Math.abs(S.qty):(S.tradeMode==='short'?maxShortQty():maxBuyQty())}
 function applyPct(){if(!S||!$('pctRange'))return;const pct=Number($('pctRange').value)||0;$('pctLabel').textContent=pct+'%';setQty(S.mode==='crypto'?baseQty()*pct/100:Math.floor(baseQty()*pct/100))}
-function maxQtyByCost(per,cost){if(!S||!(per>0)||!(S.cash>0))return 0;let q=Math.max(0,Math.floor(S.cash/per));while(q>0&&cost(q)>S.cash)q--;while(cost(q+1)<=S.cash)q++;return q}
+function maxQtyByCost(per,cost){if(!S||!(per>0)||!(S.cash>0))return 0;let q=Math.max(0,Math.floor(S.cash/per));if(q>1e15){for(let i=0;i<40&&q>0&&cost(q)>S.cash;i++)q=Math.floor(q*(S.cash/cost(q))*0.999999999);return q}while(q>0&&cost(q)>S.cash)q--;while(cost(q+1)<=S.cash)q++;return q} // 大數字 q--/q++ 小於 float64 間距會無限迴圈，改比例縮放
 function maxFracQty(p,ratio,cost){if(!S||!(p>0)||!(S.cash>0))return 0;let q=S.cash/(p*(ratio+ENG.FEE+ENG.TAX));for(let i=0;i<30&&cost(q)>S.cash;i++)q*=S.cash/cost(q)*0.999999;q=Math.floor(q*1e6)/1e6;return q>=1e-6?q:0} // 虛擬幣小數數量上限（小資金開槓桿可買1 BTC）
 function maxBuyQty(){if(!S||!curPrice())return 0;
  if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];const avail=Math.min(S.equity,S.cash)-c.margin*Math.abs(S.qty);return Math.max(0,Math.floor(avail/(c.margin+c.fee+curPrice()*c.point*0.00002)))} // 可再下＝可用保證金/(保證金+費稅預留)
@@ -462,13 +460,13 @@ function maxShortQty(){if(!S||!curPrice())return 0;
  return maxQtyByCost(p*(ratio+ENG.FEE+ENG.TAX),q=>{const amt=Math.round(p*q);return Math.round(amt*ratio)+Math.max(20,Math.round(amt*ENG.FEE))+Math.round(amt*ENG.TAX)})}
 function syncEstimate(){
  if(!S)return;const q=S.mode==='crypto'?Math.max(0,Number($('qtyInput').value)||0):Math.max(0,Math.floor(Number($('qtyInput').value)||0)),amt=Math.round(q*curPrice());
- if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];$('estimate').textContent=`保證金 ${fmt(c.margin)}/口・每點 ${c.point} 元`+(q?`・本單保證金 ${fmt(c.margin*q)}`:'')+`・${S.qty?'可再下':'可下'} ${maxBuyQty()} 口`+(S.syncing?'・背景同步中':'');return}
+ if(S.mode==='futures'){const c=ENG.FUTURES[S.contract];$('estimate').textContent=`保證金 ${fmt(c.margin)}/口・每點 ${c.point} 元`+(q?`・本單保證金 ${fmt(c.margin*q)}`:'')+`・${S.qty?'可再下':'可下'} ${fmtQty(maxBuyQty(),false)} 口`+(S.syncing?'・背景同步中':'');return}
  if(S.mode==='crypto'){const liq=ENG.liqPrice(S);$('estimate').textContent=(q?`預估 ${fmtUSD(amt)}・保證金 ${fmtUSD(amt/(S.lev||1))}・`:'')+`可做多 ${fmtQty(maxBuyQty())} ${S.stock.id}・可做空 ${fmtQty(maxShortQty())} ${S.stock.id}・匯率 33`+(liq!=null?'・強平 '+fmtUSD(liq):'');return}
  const fee=q?Math.max(20,Math.round(amt*ENG.FEE)):0,tax=Math.round(amt*ENG.modeCfg(S.mode).tax),opening=!S.qty&&q>0; // 開倉顯示實際自備（融券保證金九成＋費稅／融資自備四成＋手續費／現股價款＋手續費，與引擎扣款一致，All in 不超過可用）；有倉位顯示成交金額
  const self=!opening?amt:S.tradeMode==='short'?Math.round(amt*ENG.SHORT_MARGIN)+fee+tax:(S.mode!=='us'&&S.marginOn)?amt-Math.round(amt*ENG.MARGIN_RATIO)+fee:amt+fee;
  const note=opening&&S.tradeMode==='short'?'保證金九成':opening&&S.mode!=='us'&&S.marginOn?'自備四成':'';
- if(S.mode==='us'){$('estimate').textContent=(q?`預估${opening?'自備':''} ${fmtUSD(self)}（約 NT$${fmt(self)}${note?'・'+note:''}）・`:'')+`可買 ${maxBuyQty().toLocaleString()} 股・可放空 ${maxShortQty().toLocaleString()} 股・匯率 33・無漲跌停`;return}
- $('estimate').textContent=(q?`預估${opening?'自備':''} ${fmt(self)}${note?'（'+note+'）':''}・`:'')+`可買 ${maxBuyQty().toLocaleString()} 股・可放空 ${maxShortQty().toLocaleString()} 股`+(S.mode==='day'?'・資買→券賣沖銷／券賣→資買回補':'');
+ if(S.mode==='us'){$('estimate').textContent=(q?`預估${opening?'自備':''} ${fmtUSD(self)}（約 NT$${fmt(self)}${note?'・'+note:''}）・`:'')+`可買 ${fmtQty(maxBuyQty(),false)} 股・可放空 ${fmtQty(maxShortQty(),false)} 股・匯率 33・無漲跌停`;return}
+ $('estimate').textContent=(q?`預估${opening?'自備':''} ${fmt(self)}${note?'（'+note+'）':''}・`:'')+`可買 ${fmtQty(maxBuyQty(),false)} 股・可放空 ${fmtQty(maxShortQty(),false)} 股`+(S.mode==='day'?'・資買→券賣沖銷／券賣→資買回補':'');
 }
 function setPctQty(pct){if($('pctRange'))$('pctRange').value=pct;applyPct()}
 $('pctRange').oninput=applyPct;
@@ -525,7 +523,7 @@ $('modeSwing').onclick=()=>startMode('swing');
 $('modeDay').onclick=()=>startMode('day');
 $('modeFut').onclick=()=>{prefetchFutSeed();const cash=(cacheGet('home')||{}).cash||0;
  $('futList').innerHTML=Object.entries(ENG.FUTURES).map(([k,f])=>{const n=f.margin?Math.floor(cash/f.margin):0;
-  return `<button type="button" class="fut-choice" data-contract="${k}"><strong>${f.name}</strong><span>保證金 ${fmt(f.margin)}/口・每點 ${f.point} 元・手續費 ${f.fee}/口</span><span class="fut-can">${n>0?'目前資產可下 '+n+' 口':'資產不足，無法下單'}</span></button>`}).join('');
+  return `<button type="button" class="fut-choice" data-contract="${k}"><strong>${f.name}</strong><span>保證金 ${fmt(f.margin)}/口・每點 ${f.point} 元・手續費 ${f.fee}/口</span><span class="fut-can">${n>0?'目前資產可下 '+fmtQty(n,false)+' 口':'資產不足，無法下單'}</span></button>`}).join('');
  document.querySelectorAll('#futModal [data-contract]').forEach(b=>b.onclick=()=>{$('futModal').classList.add('hidden');startMode('futures',b.dataset.contract)});
  $('futModal').classList.remove('hidden')};
 $('futClose').onclick=()=>$('futModal').classList.add('hidden');
@@ -555,7 +553,7 @@ $('pickClose').onclick=()=>$('pickModal').classList.add('hidden');
 
 function doTrade(side,qty,btn){
  if(!S)return;if(S.pendingSync)return toast('行情同步中，請稍候');if(side==='cover'&&S.qty>=0)return toast('目前無空單，無法回補');qty=S.mode==='crypto'?Math.round(qty*1e6)/1e6:Math.floor(qty);
- if(!qty||qty<=0)return alert(S.mode==='crypto'?'請輸入數量（最小 0.000001）':'請輸入股數');
+ if(!qty||qty<=0)return toast(S.mode==='crypto'?'請輸入數量（最小 0.000001）':'請輸入股數');
  try{const margin=S.mode!=='us'&&S.mode!=='crypto'&&((side==='buy'&&!!S.marginOn)||(S.mode==='day'&&((side==='sell'&&S.loan>0)||side==='cover')));
   const r=ENG.applyTrade(S,side,qty,S.price,margin,S.mode,S.contract,S.lev||1);
   Object.assign(S,ENG.normSt(r));
@@ -563,12 +561,12 @@ function doTrade(side,qty,btn){
   const label=S.mode==='futures'||S.mode==='crypto'?{buy:'🔴 做多買進',sell:'🟢 平倉賣出',short:'🟢 做空賣出',cover:'🔴 回補'}[side]:S.mode==='us'?{buy:'🔴 買進',sell:'🟢 賣出',short:'🟢 做空賣出',cover:'🔴 回補'}[side]:S.mode==='day'?{buy:margin?'🔴 融資買進':'🔴 買進',sell:r.filled.margin?'🟢 融券賣出沖銷':'🟢 賣出',short:'🟢 融券賣出',cover:'🔴 融資買進回補'}[side]:{buy:margin?'🔴 融資買進':'🔴 買進',sell:S.loan>0||r.filled.margin?'🟢 融資賣出':'🟢 賣出',short:'🟢 融券賣出',cover:'🔴 融券回補'}[side];
   syncLocal();renderTrade();sfx[(side==='buy'||side==='cover')?'buy':'sell']();
   if(S.mode==='futures'){const c=ENG.FUTURES[S.contract],mg=fmt(c.margin*qty);
-   toast((side==='buy'||side==='short')?`${label} ${S.stock.name} ${qty.toLocaleString()} 口 @ ${r.filled.price}・保證金占用 ${mg}`
-    :`${label} ${S.stock.name} ${qty.toLocaleString()} 口 @ ${r.filled.price}・釋放保證金 ${mg}・損益 ${(r.filled.pnl>0?'+':'')+fmt(r.filled.pnl)}`)}
+   toast((side==='buy'||side==='short')?`${label} ${S.stock.name} ${fmtQty(qty,false)} 口 @ ${r.filled.price}・保證金占用 ${mg}`
+    :`${label} ${S.stock.name} ${fmtQty(qty,false)} 口 @ ${r.filled.price}・釋放保證金 ${mg}・損益 ${(r.filled.pnl>0?'+':'')+fmt(r.filled.pnl)}`)}
   else toast(`${label} ${S.stock.name} ${fmtQty(qty)} ${S.mode==='crypto'?S.stock.id:'股'} @ ${isUSDMode()?fmtUSD(r.filled.price):r.filled.price}・${isUSDMode()?fmtUSD(r.filled.amount):fmt(r.filled.amount)}`);
   checkMaint();
   achPreview();
- }catch(e){alert(e.message)}
+ }catch(e){toast(e.message)}
 }
 $('buyBtn').onclick=e=>{if(!S)return;const q=Number($('qtyInput').value);
  if(S.mode!=='futures'&&S.qty===0&&S.tradeMode==='short')

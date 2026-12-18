@@ -170,15 +170,17 @@ function genBarsV2(stock,seed,mode){
 function genBars(stock,seed,mode,ver){return ver===1?genBarsV1(stock,seed,mode):genBarsV2(stock,seed,mode)}
 const MARGIN_RATIO=0.6,SHORT_MARGIN=0.9,MARGIN_RATE=0.065/365,BORROW_RATE=0.0003;
 function normSt(st){return{cash:st.cash,qty:st.qty||0,avgCost:st.avgCost||0,loan:st.loan||0,shortCollateral:st.shortCollateral||0,shortProceeds:st.shortProceeds||0,posLev:st.posLev||1}}
+const MAX_MONEY=1e300; // 金額上限（float64 安全邊界）：數量不再設絕對上限（京級資產下單數量本來就超過舊上限 1e9 股/1e12 幣/10000 口），開倉受現金/保證金約束、平倉受持倉約束，只擋金額溢位成 Infinity/NaN
+const clampMoney=n=>!isFinite(n)?(n>0?MAX_MONEY:0):Math.max(-MAX_MONEY,Math.min(MAX_MONEY,n));
 // 資產權益＝現在全部平倉的淨值（預扣平倉手續費稅），賣出入帳與顯示一致，不會賣出瞬間再掉一截像重複扣費
 function equityOf(st,price,mode,contract){st=normSt(st);
  if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF;if(!st.qty||!(price>0))return Math.round(st.cash);
   const q=Math.abs(st.qty),closeFee=c.fee*q,closeTax=Math.round(price*c.point*q*0.00002);
   return Math.max(0,Math.round(st.cash+Math.round((price-st.avgCost)*st.qty*c.point)-closeFee-closeTax))}
  if(!st.qty||!(price>0))return Math.round(st.cash);
- const amount=Math.round(price*Math.abs(st.qty)),fee=Math.max(20,Math.round(amount*FEE)),tax=Math.round(amount*modeCfg(mode).tax);
- if(st.qty>0)return Math.round(st.cash+(st.loan?Math.max(0,amount-fee-tax-st.loan):amount-fee-tax));
- return Math.round(st.cash+Math.max(0,st.shortCollateral+st.shortProceeds-amount-fee))}
+ const amount=clampMoney(Math.round(price*Math.abs(st.qty))),fee=Math.max(20,Math.round(amount*FEE)),tax=Math.round(amount*modeCfg(mode).tax);
+ if(st.qty>0)return clampMoney(Math.round(st.cash+(st.loan?Math.max(0,amount-fee-tax-st.loan):amount-fee-tax)));
+ return clampMoney(Math.round(st.cash+Math.max(0,st.shortCollateral+st.shortProceeds-amount-fee)))}
 // 未實現損益＝現在全部平倉的淨損益，先扣除手續費與稅：多單買進費已含 avgCost，再扣賣出費稅；空單扣開倉費稅＋回補費；期貨扣開倉＋平倉費稅
 function unrealizedPnl(st,price,mode,contract){st=normSt(st);if(!st.qty||!(price>0))return 0;
  if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF,q=Math.abs(st.qty);
@@ -201,9 +203,9 @@ function accrueDay(st,price){st=normSt(st);let cost=0;
 function applyFuturesTrade(st0,side,qty,price,contract){
  const c=FUTURES[contract];if(!c)throw new Error("期貨合約錯誤");
  if(!["buy","sell","short","cover"].includes(side))throw new Error("交易方向錯誤");
- if(!Number.isSafeInteger(qty)||qty<=0||qty>10000)throw new Error("口數異常，已拒絕");
+ qty=Number(qty);if(!isFinite(qty)||qty<=0||qty!==Math.floor(qty))throw new Error("口數異常，已拒絕");
  if(!(price>0))throw new Error("價格異常");
- const st=normSt(st0),amount=Math.round(price*c.point*qty),fee=c.fee*qty,tax=Math.round(amount*0.00002);let pnl=0;
+ const st=normSt(st0);if(!isFinite(st.cash))st.cash=st.cash>0?MAX_MONEY:0;let amount=Math.round(price*c.point*qty);if(!isFinite(amount)||amount>MAX_MONEY){if(side==="buy"||side==="short")throw new Error("金額過大，已拒絕");amount=MAX_MONEY}const fee=c.fee*qty,tax=Math.round(amount*0.00002);let pnl=0; // 平倉金額封頂不拒絕，避免部位卡死無法結算
  if(side==="buy"||side==="short"){
   const dir=side==="buy"?1:-1;
   if(st.qty!==0&&Math.sign(st.qty)!==dir)throw new Error(dir>0?"有空單，請先回補":"有多單，請先平倉");
@@ -222,10 +224,10 @@ function applyFuturesTrade(st0,side,qty,price,contract){
 function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
  if(mode==="futures")return applyFuturesTrade(st0,side,qty,price,contract);
  if(!["buy","sell","short","cover"].includes(side))throw new Error("交易方向錯誤");
- if(mode==="crypto"){qty=Math.round(qty*1e6)/1e6;if(!(qty>=1e-6)||qty>1e12)throw new Error("數量異常，最小單位 0.000001，已拒絕")}
- else if(!Number.isSafeInteger(qty)||qty<=0||qty>1e9)throw new Error("股數異常，已拒絕");
+ qty=Number(qty);if(mode==="crypto"){if(!isFinite(qty)||qty>1e290)throw new Error("數量異常，最小單位 0.000001，已拒絕");qty=Math.round(qty*1e6)/1e6;if(!(qty>=1e-6))throw new Error("數量異常，最小單位 0.000001，已拒絕")}
+ else if(!isFinite(qty)||qty<=0||qty!==Math.floor(qty))throw new Error("股數異常，已拒絕");
  if(!(price>0))throw new Error("價格異常");
- const st=normSt(st0),amount=Math.round(price*qty),fee=Math.max(20,Math.round(amount*FEE));
+ const st=normSt(st0);if(!isFinite(st.cash))st.cash=st.cash>0?MAX_MONEY:0;let amount=Math.round(price*qty);if(!isFinite(amount)||amount>MAX_MONEY){if(side==="buy"||side==="short")throw new Error("金額過大，已拒絕");amount=MAX_MONEY}const fee=Math.max(20,Math.round(amount*FEE)); // 平倉金額封頂不拒絕，避免部位卡死無法結算
  if(mode==="us"&&margin)throw new Error("美股專區無融資買進，可現股買進與放空");
  const cLev=mode==="crypto"?([...LEVS,100,200].includes(Number(lev))?Number(lev):1):1; // 100/200 僅相容舊場次重算，新場 UI 最高 50 且後端拒絕新場 >50
  if(mode==="crypto"&&st.qty!==0&&(side==="buy"||side==="short")&&cLev!==(st.posLev||1))throw new Error("持倉中不能調整槓桿，先平倉再改");
@@ -309,7 +311,7 @@ function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract,ver)
   const r=applyTrade(st,side,Math.abs(st.qty),bars[finalIdx].close,mode==="day"&&(side==="cover"||st.loan>0),mode,contract,st.posLev);
   st=normSt(r);forced={...r.filled,bar_idx:finalIdx};filled.push(forced);
  }
- return {finalCash:Math.max(0,st.cash),filled,forced};
+ return {finalCash:Math.min(MAX_MONEY,Math.max(0,isFinite(st.cash)?st.cash:MAX_MONEY)),filled,forced}; // 現金封頂 1e300，避免溢位 Infinity 入庫；前後端同引擎同封頂，結算一致
 }
 
 /* 房地產地圖目錄（前後端共用同一目錄，後端以此驗證價格，防前端竄改） */
@@ -412,5 +414,5 @@ const landBuildCost=(plot,level,type)=>{
  if(level<=0)return base;
  return Math.round(base*(LAND_UPGRADE_MULT[level]||5));
 };
-const T4Engine={LAND_WORLD,LAND_PLOTS,LAND_BUILDINGS,LAND_MAX_LEVEL,LAND_RENT_MULT,landBuilding,landPlot,landRentPerDay,landBuildCost,EVENTS,US_EVENTS,CRYPTO_EVENTS,FUTURES_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,genBarsV1,genBarsV2,ENGINE_VER,engVerOf,applyTrade,applyFuturesTrade,replaySession,equityOf,unrealizedPnl,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt};
+const T4Engine={LAND_WORLD,LAND_PLOTS,LAND_BUILDINGS,LAND_MAX_LEVEL,LAND_RENT_MULT,landBuilding,landPlot,landRentPerDay,landBuildCost,EVENTS,US_EVENTS,CRYPTO_EVENTS,FUTURES_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,genBarsV1,genBarsV2,ENGINE_VER,engVerOf,applyTrade,applyFuturesTrade,replaySession,equityOf,unrealizedPnl,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt,MAX_MONEY};
 if(typeof module!=="undefined"&&module.exports)module.exports=T4Engine;
