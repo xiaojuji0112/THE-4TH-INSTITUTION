@@ -152,6 +152,12 @@ h1{font-size:clamp(24px,8vw,34px)}
 #setModal textarea{width:100%;min-height:76px;resize:none;background:#0d1528;border:1px solid #2b3d68;border-radius:10px;color:#fff;padding:10px;font-family:inherit;font-size:14px}
 #setModal .set-send{margin-top:10px;background:#2f6bff;border:0;color:#fff}
 #setModal .set-logout{margin-top:10px;background:transparent;border:1px solid #7a2b3a;color:#ff7a8a}
+#setModal .modalcard{max-height:88dvh;overflow-y:auto}
+#setModal .set-donate{display:flex;align-items:center;gap:10px;margin-top:14px;padding:12px 2px 2px;border-top:1px solid #26365e;text-align:left}
+#setModal .set-donate div{flex:1;min-width:0}
+#setModal .set-donate b{font-size:15px;color:#fff}
+#setModal .set-donate p{font-size:12px;color:#8fa0c2;margin-top:2px}
+#setModal .set-donate a{flex:none;padding:9px 14px;border-radius:8px;background:#16223f;border:1px solid #35508c;color:#7aa2ff;font-size:14px;font-weight:700;text-decoration:none}
 #homePage .brandrow{display:flex;align-items:center;gap:10px}
 #homePage .homemark{width:40px;height:40px;object-fit:contain}
 /* 排行榜 / 成就（頁面命名空間，僅中間內容切換） */
