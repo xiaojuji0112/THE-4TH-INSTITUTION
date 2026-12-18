@@ -459,6 +459,13 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #rallyRewardModal,#tenghuiRewardModal .rally-reward-note{color:#8fa0c2;font-size:14px;margin:0 0 18px}
 #rallyRewardModal,#tenghuiRewardModal .primary{width:100%}
 
+/* 交易走勢系統更新公告彈窗 v184 */
+#engineUpdateModal .engine-update-card{max-height:88dvh;overflow-y:auto}
+#engineUpdateModal h3{text-align:center;margin:4px 0 14px}
+#engineUpdateModal .engine-update-text{color:#c7d2e8;line-height:1.7;margin:0 0 10px}
+#engineUpdateModal .engine-update-when{color:#f5c542;font-weight:700;line-height:1.7;margin:0 0 18px}
+#engineUpdateModal .primary{width:100%}
+
 /* 房地產地圖 v122（#homePage #mapView 命名空間，頂部與底部導覽保留） */
 #homePage #mapView{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
 #homePage #mapView.hidden{display:none!important}
