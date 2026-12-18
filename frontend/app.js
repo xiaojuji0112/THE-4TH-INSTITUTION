@@ -66,7 +66,7 @@ function taipeiDateKey(){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'A
 function maybeShowDailyReward(){let r=null;try{r=JSON.parse(localStorage.getItem('t4-daily-reward-pending')||'null')}catch(e){}
  if(!r)return false;
  if(r.name&&r.name!==localStorage.getItem('t4-name')){try{localStorage.removeItem('t4-daily-reward-pending')}catch(e){}return false} // 換帳號不顯示上一位玩家的獎勵彈窗
- if($('homePage').classList.contains('hidden')||!$('bankruptModal').classList.contains('hidden')||!$('rallyRewardModal').classList.contains('hidden')||!$('tenghuiRewardModal').classList.contains('hidden')||!$('engineUpdateModal').classList.contains('hidden')||!$('shareThreadsModal').classList.contains('hidden'))return false; // 交易/結算中先保留，回主頁再跳
+ if($('homePage').classList.contains('hidden')||!$('bankruptModal').classList.contains('hidden')||!$('rallyRewardModal').classList.contains('hidden')||!$('tenghuiRewardModal').classList.contains('hidden')||!$('engineUpdateModal').classList.contains('hidden')||!$('shareThreadsModal').classList.contains('hidden')||!$('threadsShareRewardModal').classList.contains('hidden'))return false; // 交易/結算中先保留，回主頁再跳
  try{localStorage.removeItem('t4-daily-reward-pending')}catch(e){}
  $('dailyRewardDay').textContent=r.day===1?'第一天':'第'+r.day+'天';
  $('dailyRewardCoins').textContent='🪙 法人幣 +'+r.coins;
@@ -81,7 +81,7 @@ function closeDailyReward(){$('dailyRewardModal').classList.add('hidden');maybeS
 $('dailyRewardClose').onclick=closeDailyReward;
 $('dailyRewardOk').onclick=closeDailyReward;
 $('dailyRewardModal').onclick=e=>{if(e.target.id==='dailyRewardModal')closeDailyReward()};
-/* 活動獎勵彈窗：2026-12-17 台股大漲全體 +1,500、2026-12-18 騰輝電子-KY 全體 +555 法人幣已發放；後端查帳本確認有領到才跳（發放後新註冊玩家不誤跳），本機以玩家名記已看、只跳一次，不做常態輪詢 */
+/* 活動獎勵彈窗：2026-12-17 台股大漲全體 +1,500、2026-12-18 騰輝電子-KY 全體 +555、2026-12-19 Threads 轉發核對後逐個 +2,000 法人幣；後端查帳本確認本人有領到才跳（未領者不誤跳），本機以玩家名記已看、只跳一次，不做常態輪詢 */
 let eventRewardCheckedName='';
 function eventSeen(key){try{const r=JSON.parse(localStorage.getItem(key+'-seen')||'null');return !!(r&&r.name===localStorage.getItem('t4-name'))}catch(e){return false}}
 function markEventSeen(key){try{localStorage.setItem(key+'-seen',JSON.stringify({name:localStorage.getItem('t4-name')}))}catch(e){}if(window.__t4AnnReady)updateBellBadge()} // 已讀標記與鈴鐺公告列表共用：彈窗看過列表同步已讀，列表先看過不再跳彈窗
@@ -89,18 +89,21 @@ function rallySeen(){return eventSeen('t4-rally-20261217')}
 function markRallySeen(){markEventSeen('t4-rally-20261217')}
 function tenghuiSeen(){return eventSeen('t4-tenghui-20261218')}
 function markTenghuiSeen(){markEventSeen('t4-tenghui-20261218')}
+function threadsShareSeen(){return eventSeen('t4-threads-share-reward-20261219')}
+function markThreadsShareSeen(){markEventSeen('t4-threads-share-reward-20261219')}
 function maybeShowEventReward(key,seen,mark,modalId,otherIds){let r=null;try{r=JSON.parse(localStorage.getItem(key+'-pending')||'null')}catch(e){}
  if(!r||seen())return false;
  if(r.name&&r.name!==localStorage.getItem('t4-name')){try{localStorage.removeItem(key+'-pending')}catch(e){}return false}
  if($('homePage').classList.contains('hidden')||otherIds.some(id=>!$(id).classList.contains('hidden')))return false; // 等破產/每日/另一活動彈窗關閉後再跳，不互相覆蓋
  try{localStorage.removeItem(key+'-pending')}catch(e){}mark();
  $(modalId).classList.remove('hidden');return true}
-function maybeShowRallyReward(){return maybeShowEventReward('t4-rally-20261217',rallySeen,markRallySeen,'rallyRewardModal',['bankruptModal','dailyRewardModal','tenghuiRewardModal','engineUpdateModal','shareThreadsModal'])}
-function maybeShowTenghuiReward(){return maybeShowEventReward('t4-tenghui-20261218',tenghuiSeen,markTenghuiSeen,'tenghuiRewardModal',['bankruptModal','dailyRewardModal','rallyRewardModal','engineUpdateModal','shareThreadsModal'])}
-async function checkEventRewards(){const name=localStorage.getItem('t4-name')||'';if(!name||(rallySeen()&&tenghuiSeen())||eventRewardCheckedName===name)return;eventRewardCheckedName=name;
+function maybeShowRallyReward(){return maybeShowEventReward('t4-rally-20261217',rallySeen,markRallySeen,'rallyRewardModal',['bankruptModal','dailyRewardModal','tenghuiRewardModal','threadsShareRewardModal','engineUpdateModal','shareThreadsModal'])}
+function maybeShowTenghuiReward(){return maybeShowEventReward('t4-tenghui-20261218',tenghuiSeen,markTenghuiSeen,'tenghuiRewardModal',['bankruptModal','dailyRewardModal','rallyRewardModal','threadsShareRewardModal','engineUpdateModal','shareThreadsModal'])}
+function maybeShowThreadsShareReward(){return maybeShowEventReward('t4-threads-share-reward-20261219',threadsShareSeen,markThreadsShareSeen,'threadsShareRewardModal',['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','engineUpdateModal','shareThreadsModal'])}
+async function checkEventRewards(){const name=localStorage.getItem('t4-name')||'';if(!name||(rallySeen()&&tenghuiSeen()&&threadsShareSeen())||eventRewardCheckedName===name)return;eventRewardCheckedName=name;
  try{const d=await api('/event-reward/notice',{});syncCoins(d.balance);
   const ev=d.events||{};let queued=false;
-  [['rally','t4-rally-20261217',rallySeen,markRallySeen],['tenghui','t4-tenghui-20261218',tenghuiSeen,markTenghuiSeen]].forEach(([k,key,seen,mark])=>{if(seen())return;const e=ev[k];
+  [['rally','t4-rally-20261217',rallySeen,markRallySeen],['tenghui','t4-tenghui-20261218',tenghuiSeen,markTenghuiSeen],['threadsShare','t4-threads-share-reward-20261219',threadsShareSeen,markThreadsShareSeen]].forEach(([k,key,seen,mark])=>{if(seen())return;const e=ev[k];
    if(e&&e.eligible){try{localStorage.setItem(key+'-pending',JSON.stringify({coins:e.coins,name}))}catch(err){}queued=true}
    else mark()}); // 未領到（獎勵發放後才註冊）直接記已看，不再查
   if(queued)setTimeout(maybeShowNextNotice,700);
@@ -113,10 +116,14 @@ function closeTenghuiReward(){$('tenghuiRewardModal').classList.add('hidden');ma
 $('tenghuiRewardClose').onclick=closeTenghuiReward;
 $('tenghuiRewardOk').onclick=closeTenghuiReward;
 $('tenghuiRewardModal').onclick=e=>{if(e.target.id==='tenghuiRewardModal')closeTenghuiReward()};
+function closeThreadsShareReward(){$('threadsShareRewardModal').classList.add('hidden');maybeShowNextNotice()}
+$('threadsShareRewardClose').onclick=closeThreadsShareReward;
+$('threadsShareRewardOk').onclick=closeThreadsShareReward;
+$('threadsShareRewardModal').onclick=e=>{if(e.target.id==='threadsShareRewardModal')closeThreadsShareReward()};
 /* 交易走勢系統更新公告 v184：純前端公告、本機以玩家名記已看只跳一次，公告期限至 2026-12-25 23:59 台北，不查後端、不增加 D1 讀寫 */
 function maybeShowEngineUpdate(){if(!localStorage.getItem('t4-name')||eventSeen('t4-engine-update-20261218'))return false;
  if(Date.now()>Date.parse('2026-12-25T23:59:59+08:00'))return false; // 公告期限後不再跳
- if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','shareThreadsModal'].some(id=>!$(id).classList.contains('hidden')))return false; // 交易/結算中或排隊中先保留，回主頁/前一彈窗關閉後再跳
+ if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','threadsShareRewardModal','shareThreadsModal'].some(id=>!$(id).classList.contains('hidden')))return false; // 交易/結算中或排隊中先保留，回主頁/前一彈窗關閉後再跳
  markEventSeen('t4-engine-update-20261218');$('engineUpdateModal').classList.remove('hidden');return true}
 function closeEngineUpdate(){$('engineUpdateModal').classList.add('hidden');maybeShowNextNotice()}
 $('engineUpdateClose').onclick=closeEngineUpdate;
@@ -125,7 +132,7 @@ $('engineUpdateModal').onclick=e=>{if(e.target.id==='engineUpdateModal')closeEng
 /* 轉發 Threads 拿法人幣公告 v187：純前端公告、本機以玩家名記已看只跳一次，期限至 2027-01-01 23:59 台北；玩家私訊截圖、Huang 核對後才逐個發 2,000，本公告不自動發幣、不查後端、不增加 D1 讀寫 */
 function maybeShowShareThreads(){if(!localStorage.getItem('t4-name')||eventSeen('t4-share-threads-20261218'))return false;
  if(Date.now()>Date.parse('2027-01-01T23:59:59+08:00'))return false; // 公告期限後不再跳
- if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','engineUpdateModal'].some(id=>!$(id).classList.contains('hidden')))return false; // 交易/結算中或排隊中先保留，回主頁/前一彈窗關閉後再跳
+ if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','threadsShareRewardModal','engineUpdateModal'].some(id=>!$(id).classList.contains('hidden')))return false; // 交易/結算中或排隊中先保留，回主頁/前一彈窗關閉後再跳
  markEventSeen('t4-share-threads-20261218');$('shareThreadsModal').classList.remove('hidden');return true}
 function closeShareThreads(){$('shareThreadsModal').classList.add('hidden');maybeShowNextNotice()}
 $('shareThreadsClose').onclick=closeShareThreads;
@@ -133,6 +140,7 @@ $('shareThreadsOk').onclick=closeShareThreads;
 $('shareThreadsModal').onclick=e=>{if(e.target.id==='shareThreadsModal')closeShareThreads()};
 /* 公告鈴鐺列表 v185：公告內容寫在前端、已讀以玩家名記本機（與彈窗共用同一套 eventSeen 標記），不查後端、不增加 D1 讀寫；新增公告往 ANNOUNCEMENTS 加一筆（key 須與彈窗已看 key 一致）即可，過期自動從列表與未讀數消失 */
 const ANNOUNCEMENTS=[
+ {key:'t4-threads-share-reward-20261219',title:'📣 轉發獎勵',date:'2026/12/19',expires:'2027-01-02T23:59:59+08:00',body:['感謝轉發 Threads 貼文！','轉發後私訊截圖，經核對後發放，不是全體發放。'],highlight:'🪙 法人幣 +2,000（核對後發放）'},
  {key:'t4-share-threads-20261218',title:'📣 轉發拿法人幣',date:'2026/12/18',expires:'2027-01-01T23:59:59+08:00',body:['到設定點「前往 Threads」，轉發貼文後私訊我截圖，就送 2,000 法人幣。','私訊時記得附上你的遊戲名字，方便核對發幣。'],highlight:'🪙 法人幣 +2,000（核對後發放）'},
  {key:'t4-engine-update-20261218',title:'📈 交易走勢系統更新',date:'2026/12/18',expires:'2026-12-25T23:59:59+08:00',body:['走勢計算升級了，不再只是純隨機。','現在市場會出現上漲、下跌、盤整、突破、恐慌殺盤、逼空急拉等狀態；成交量也會和價格互相配合——帶量突破比較容易延續，無量上漲比較容易停滯。','前高、前低和均線附近會形成支撐與壓力，重大事件的影響也會延續幾根 K 線，不再只衝一下就結束。','技術分析會比以前更有參考價值，但市場仍然有不確定性，不保證獲利。'],highlight:'今天 14:30 後開的新場次開始適用，進行中的場次不受影響。'},
  {key:'t4-tenghui-20261218',title:'😭 騰輝電子-KY 我恨你',date:'2026/12/18',expires:'2027-01-01T23:59:59+08:00',body:['嘎了我15786'],highlight:'🪙 法人幣 +555（發放當下已註冊的玩家已發放到帳戶）'},
@@ -187,9 +195,9 @@ const BANKRUPT_MOTTOS=['失敗並不可怕，可怕的是沒有學到經驗。',
 function bankruptShownKeys(){try{const a=JSON.parse(localStorage.getItem('t4-bankrupt-shown')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
 function bankruptKey(sid,seedId){return seedId?'seed:'+seedId:(sid&&sid!=='pending'?'session:'+sid:null)} // 同一場結算：本機回主頁與後端驗證完成都會觸發，以場次為鍵只跳一次
 function queueBankrupt(key){if(key&&bankruptShownKeys().includes(key))return;pendingBankrupt=key||true;try{localStorage.setItem('t4-bankrupt-pending',key||'1')}catch(e){}maybeShowBankrupt()}
-function maybeShowBankrupt(){const stored=localStorage.getItem('t4-bankrupt-pending');if(!pendingBankrupt&&!stored)return false;if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','engineUpdateModal','shareThreadsModal'].some(id=>!$(id).classList.contains('hidden')))return false;const key=(typeof pendingBankrupt==='string'&&pendingBankrupt)||(stored&&stored!=='1'?stored:null);pendingBankrupt=false;try{localStorage.removeItem('t4-bankrupt-pending')}catch(e){}if(key){const shown=bankruptShownKeys();if(shown.includes(key))return false;shown.push(key);try{localStorage.setItem('t4-bankrupt-shown',JSON.stringify(shown.slice(-20)))}catch(e){}}$('bankruptMotto').textContent='「'+BANKRUPT_MOTTOS[Math.floor(Math.random()*BANKRUPT_MOTTOS.length)]+'」';$('bankruptModal').classList.remove('hidden');return true}
+function maybeShowBankrupt(){const stored=localStorage.getItem('t4-bankrupt-pending');if(!pendingBankrupt&&!stored)return false;if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','threadsShareRewardModal','engineUpdateModal','shareThreadsModal'].some(id=>!$(id).classList.contains('hidden')))return false;const key=(typeof pendingBankrupt==='string'&&pendingBankrupt)||(stored&&stored!=='1'?stored:null);pendingBankrupt=false;try{localStorage.removeItem('t4-bankrupt-pending')}catch(e){}if(key){const shown=bankruptShownKeys();if(shown.includes(key))return false;shown.push(key);try{localStorage.setItem('t4-bankrupt-shown',JSON.stringify(shown.slice(-20)))}catch(e){}}$('bankruptMotto').textContent='「'+BANKRUPT_MOTTOS[Math.floor(Math.random()*BANKRUPT_MOTTOS.length)]+'」';$('bankruptModal').classList.remove('hidden');return true}
 function closeBankrupt(){$('bankruptModal').classList.add('hidden');maybeShowNextNotice()}
-function maybeShowNextNotice(){return maybeShowBankrupt()||maybeShowDailyReward()||maybeShowRallyReward()||maybeShowTenghuiReward()||maybeShowEngineUpdate()||maybeShowShareThreads()} // 主頁彈窗統一排隊：破產→每日→大漲→騰輝→走勢更新→轉發公告，不互相覆蓋
+function maybeShowNextNotice(){return maybeShowBankrupt()||maybeShowDailyReward()||maybeShowRallyReward()||maybeShowTenghuiReward()||maybeShowThreadsShareReward()||maybeShowEngineUpdate()||maybeShowShareThreads()} // 主頁彈窗統一排隊：破產→每日→大漲→騰輝→轉發獎勵→走勢更新→轉發公告，不互相覆蓋
 $('bankruptClose').onclick=closeBankrupt;
 $('bankruptOk').onclick=closeBankrupt;
 $('bankruptModal').onclick=e=>{if(e.target.id==='bankruptModal')closeBankrupt()};

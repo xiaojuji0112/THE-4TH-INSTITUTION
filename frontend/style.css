@@ -457,12 +457,12 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #dailyRewardModal .primary{width:100%}
 
 /* 台股大漲獎勵彈窗 v179 */
-#rallyRewardModal,#tenghuiRewardModal .rally-reward-card{text-align:center}
-#rallyRewardModal,#tenghuiRewardModal .rally-reward-icon{font-size:44px;line-height:1;margin:4px 0 10px}
-#rallyRewardModal,#tenghuiRewardModal .rally-reward-text{color:#c7d2e8;line-height:1.7;margin:0 0 10px}
-#rallyRewardModal,#tenghuiRewardModal .rally-reward-coins{color:#f5c542;font-size:26px;font-weight:900;margin:0 0 6px}
-#rallyRewardModal,#tenghuiRewardModal .rally-reward-note{color:#8fa0c2;font-size:14px;margin:0 0 18px}
-#rallyRewardModal,#tenghuiRewardModal .primary{width:100%}
+#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .rally-reward-card{text-align:center}
+#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .rally-reward-icon{font-size:44px;line-height:1;margin:4px 0 10px}
+#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .rally-reward-text{color:#c7d2e8;line-height:1.7;margin:0 0 10px}
+#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .rally-reward-coins{color:#f5c542;font-size:26px;font-weight:900;margin:0 0 6px}
+#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .rally-reward-note{color:#8fa0c2;font-size:14px;margin:0 0 18px}
+#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .primary{width:100%}
 
 /* 交易走勢系統更新公告彈窗 v184 */
 #engineUpdateModal .engine-update-card,#shareThreadsModal .engine-update-card{max-height:88dvh;overflow-y:auto}

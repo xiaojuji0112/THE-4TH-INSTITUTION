@@ -495,11 +495,12 @@ export default{async fetch(req,env){
   }
 
   if(p==="/daily-login/claim"&&req.method==="POST")return J({ok:true,...await claimDailyLogin(env,user)}); // 專用領取接口，避免一般 /me 同步誤觸發
-  if(p==="/event-reward/notice"&&req.method==="POST"){ // 活動獎勵彈窗資格：查帳本確認本人有領到 2026-12-17 台股大漲 +1,500／2026-12-18 騰輝電子-KY +555（kind/ref 走 idx_ledger_kind_ref，僅前端未看過時查一次）
-   const rows=(await env.DB.prepare("SELECT ref,delta FROM asset_ledger WHERE kind='event_coins' AND ref IN ('event:tw_rally_2026-12-17','event:tenghui_2026-12-18') AND user_id=?").bind(user.id).all()).results;
+  if(p==="/event-reward/notice"&&req.method==="POST"){ // 活動獎勵彈窗資格：查帳本確認本人有領到 2026-12-17 台股大漲 +1,500／2026-12-18 騰輝電子-KY +555／2026-12-19 Threads 轉發核對後 +2,000（ref 含本人 id，kind/ref 走 idx_ledger_kind_ref，僅前端未看過時查一次）
+   const threadsRef='event:threads_share_2026-12-19:'+user.id;
+   const rows=(await env.DB.prepare("SELECT ref,delta FROM asset_ledger WHERE kind='event_coins' AND ref IN ('event:tw_rally_2026-12-17','event:tenghui_2026-12-18',?) AND user_id=?").bind(threadsRef,user.id).all()).results;
    const byRef={};for(const r of rows)byRef[r.ref]=r.delta;
-   const rally=byRef['event:tw_rally_2026-12-17']||0,tenghui=byRef['event:tenghui_2026-12-18']||0;
-   return J({ok:true,eligible:!!rally,coins:rally,balance:user.coins,events:{rally:{eligible:!!rally,coins:rally},tenghui:{eligible:!!tenghui,coins:tenghui}}})}
+   const rally=byRef['event:tw_rally_2026-12-17']||0,tenghui=byRef['event:tenghui_2026-12-18']||0,threadsShare=byRef[threadsRef]||0;
+   return J({ok:true,eligible:!!rally,coins:rally,balance:user.coins,events:{rally:{eligible:!!rally,coins:rally},tenghui:{eligible:!!tenghui,coins:tenghui},threadsShare:{eligible:!!threadsShare,coins:threadsShare}}})}
   if(p==="/challenge/promote"&&req.method==="POST"){
    const rec=await env.DB.prepare("SELECT * FROM player_records WHERE user_id=? AND mode='challenge'").bind(user.id).first();
    const wins=rec?rec.wins:0,level=rec?(rec.tier_level||0):0,info=chalTierOf(wins,level);
