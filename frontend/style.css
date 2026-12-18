@@ -465,11 +465,11 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #rallyRewardModal,#tenghuiRewardModal .primary{width:100%}
 
 /* 交易走勢系統更新公告彈窗 v184 */
-#engineUpdateModal .engine-update-card{max-height:88dvh;overflow-y:auto}
-#engineUpdateModal h3{text-align:center;margin:4px 0 14px}
-#engineUpdateModal .engine-update-text{color:#c7d2e8;line-height:1.7;margin:0 0 10px}
-#engineUpdateModal .engine-update-when{color:#f5c542;font-weight:700;line-height:1.7;margin:0 0 18px}
-#engineUpdateModal .primary{width:100%}
+#engineUpdateModal .engine-update-card,#shareThreadsModal .engine-update-card{max-height:88dvh;overflow-y:auto}
+#engineUpdateModal h3,#shareThreadsModal h3{text-align:center;margin:4px 0 14px}
+#engineUpdateModal .engine-update-text,#shareThreadsModal .engine-update-text{color:#c7d2e8;line-height:1.7;margin:0 0 10px}
+#engineUpdateModal .engine-update-when,#shareThreadsModal .engine-update-when{color:#f5c542;font-weight:700;line-height:1.7;margin:0 0 18px}
+#engineUpdateModal .primary,#shareThreadsModal .primary{width:100%}
 
 /* 公告鈴鐺列表 v185（#newsModal 與鈴鐺徽章命名空間） */
 #homePage #bellBtn{position:relative}
