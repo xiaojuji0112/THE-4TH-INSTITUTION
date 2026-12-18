@@ -92,20 +92,17 @@ const chalTierOf=(w,level)=>{w=Math.max(0,Math.floor(w||0));const lv=Math.max(0,
 const modeStockOf=s=>FUTURES[s.stock_id]?{id:s.stock_id,name:FUTURES[s.stock_id].name,sector:"期貨",base_price:FUTURES[s.stock_id].base,emerging:0}:modeStock(s.mode,s.stock_id); // 美股/虛擬幣清單在共用引擎，base_price 已換台幣（匯率33）
 const settleReward=(mode,idx,ret)=>{const bars=Math.max(0,idx-Math.max(0,modeCfg(mode).warm-1));if(bars<10)return{bars,coins:0,xp:0};return{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}}; // 當沖 warm=0 從 0 起算 // 未滿10根不發獎勵，防開場即結算刷經驗/法人幣
 const xpInfo=xp=>{xp=Math.max(0,Math.floor(xp||0));const level=1+Math.floor(Math.sqrt(xp/60));const cur=60*(level-1)*(level-1),next=60*level*level;return{xp,level,xpInLevel:xp-cur,xpNeed:next-cur}};
-async function buildResult(env,s,finalCash,reward,extra){
- const trades=(await env.DB.prepare("SELECT side,pnl FROM trades WHERE session_id=?").bind(s.id).all()).results;
- const sells=trades.filter(t=>t.side==="sell"||t.side==="cover");
+function buildResult(s,user,stock,filled,rank,finalCash,reward,extra){ // 結算瘦身：以種子重算的 filled 本機組結果（與入庫 trades 同一批），result_json 併入結算 batch，不再結算後回查 trades/玩家/股票＋多寫一次場次
+ const sells=filled.filter(t=>t.side==="sell"||t.side==="cover");
  const wins=sells.filter(t=>t.pnl>0).length,losses=sells.filter(t=>t.pnl<0).length;
  const pnls=sells.map(t=>t.pnl);
- const rankRow=await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>?").bind(finalCash).first();
- const u=await env.DB.prepare("SELECT name FROM users WHERE id=?").bind(s.user_id).first();
- return {sessionId:s.id,playerName:u?u.name:"",stockId:s.stock_id,mode:s.mode,stockName:(modeStockOf(s)||(await env.DB.prepare("SELECT name FROM stocks WHERE id=?").bind(s.stock_id).first())||{}).name||null,
+ return {sessionId:s.id,playerName:user.name||"",stockId:s.stock_id,mode:s.mode,stockName:(stock&&stock.name)||null,
   initialCash:s.start_equity,finalCash,profit:finalCash-s.start_equity,
   returnRate:s.start_equity?(finalCash-s.start_equity)/s.start_equity:0,
-  tradeCount:trades.length,sellCount:sells.length,wins,losses,
+  tradeCount:filled.length,sellCount:sells.length,wins,losses,
   winRate:sells.length?wins/sells.length:null,
   bestTrade:pnls.length?Math.max(...pnls):null,worstTrade:pnls.length?Math.min(...pnls):null,
-  rank:rankRow.c+1,reward:reward||null,state:"SETTLED",challengeWin:s.mode==="challenge"?(finalCash>s.start_equity):undefined,...(extra||{})};
+  rank,reward:reward||null,state:"SETTLED",challengeWin:s.mode==="challenge"?(finalCash>s.start_equity):undefined,...(extra||{})};
 }
 let presenceReady=false;
 async function ensurePresence(env){
@@ -120,7 +117,7 @@ async function ensurePresence(env){
    env.DB.prepare("DROP TABLE presence"),
    env.DB.prepare("ALTER TABLE presence_new RENAME TO presence")]);
  }
- await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_presence_seen ON presence(last_seen)").run();
+ // 結算瘦身：presence 列數少（逾時即刪），不再建 last_seen 索引，心跳更新少寫一列索引；正式 DB 既有索引部署後 DROP（見部署步驟）
  presenceReady=true;
 }
 let onlineCache={t:0,v:0};
@@ -305,15 +302,17 @@ async function grantAchievements(env,user){ // 僅結算同步與成就頁必要
      const curRaw=st[metric]||0,unlocked=already.has(id)||(curRaw>=target&&(st.plays||0)>=gate),hidden=cat==='隱藏與傳說'&&!unlocked;
      return{id,cat,icon:hidden?'❓':icon,name:hidden?'???':name,desc:hidden?'隱藏成就，解鎖後揭曉':desc+(gate>1?'（需完成 '+gate+' 場結算）':''),title:hidden?'???':title,rarity,coins,cur:hidden?0:(unlocked?target:Math.min(curRaw,target)),target:hidden?1:target,unlocked,fmtType}});
    list.sort((a,b)=>(RAR_RANK[a.rarity]??0)-(RAR_RANK[b.rarity]??0)||a.id-b.id); // 稀有度低→高（普通→神話，反向排序）
-   // 首次解鎖才發法人幣，帳本留痕，防重複
+   // 首次解鎖才發法人幣，帳本留痕，防重複；結算瘦身：成就紀錄逐個寫（紀錄本身），法人幣更新與帳本合併成一次（ref 列全部成就 id 可追溯，金額=總和），前端清單/每成就幣數不變
    const newlyUnlocked=[];
-   for(const a of list)if(a.unlocked&&!already.has(a.id)){
-     const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_achievements(user_id,ach_id,coins,unlocked_at) VALUES(?,?,?,datetime('now'))").bind(user.id,a.id,a.coins).run();
-     if(ins.meta.changes){
-       await env.DB.prepare("UPDATE user_assets SET coins=coins+?,updated_at=datetime('now') WHERE user_id=?").bind(a.coins,user.id).run();
+   const cand=list.filter(a=>a.unlocked&&!already.has(a.id));
+   if(cand.length){
+     const insRes=await env.DB.batch(cand.map(a=>env.DB.prepare("INSERT OR IGNORE INTO user_achievements(user_id,ach_id,coins,unlocked_at) VALUES(?,?,?,datetime('now'))").bind(user.id,a.id,a.coins)));
+     cand.forEach((a,i)=>{if(insRes[i].meta.changes)newlyUnlocked.push({id:a.id,name:a.name,coins:a.coins})}); // 並發重複解鎖以 INSERT OR IGNORE 實際寫入者為準，不重複發幣
+     const achCoins=newlyUnlocked.reduce((sum,a)=>sum+a.coins,0);
+     if(achCoins){
+       await env.DB.prepare("UPDATE user_assets SET coins=coins+?,updated_at=datetime('now') WHERE user_id=?").bind(achCoins,user.id).run();
        const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
-       await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"achievement_coins",a.coins,bal.coins,"ach:"+a.id).run();
-       newlyUnlocked.push({id:a.id,name:a.name,coins:a.coins});
+       await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"achievement_coins",achCoins,bal.coins,"ach:"+newlyUnlocked.map(a=>a.id).join(",")).run();
      }
    }
    const me2=await env.DB.prepare("SELECT a.coins,u.title_ach FROM user_assets a JOIN users u ON u.id=a.user_id WHERE a.user_id=?").bind(user.id).first();
@@ -767,24 +766,26 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     if(!claim.meta.changes){const s2=await sess();return J({ok:true,duplicate:true,result:s2.result_json?JSON.parse(s2.result_json):null,...await sessionView(env,s2)})}
     const cashRow=await env.DB.prepare("SELECT cash,coins,COALESCE(xp,0) xp FROM user_assets WHERE user_id=?").bind(user.id).first();
     const stmts=[];
-    rep.filled.slice(existing.length).forEach((f,i)=>{
-      const oid=crypto.randomUUID(),isForced=rep.forced&&f===rep.forced;
-      stmts.push(env.DB.prepare("INSERT INTO orders(id,user_id,session_id,idem_key,side,qty,status,created_at) VALUES(?,?,?,?,?,?,'filled',datetime('now'))").bind(oid,user.id,s.id,isForced?"finish-"+s.id:"local-"+s.id+"-"+(existing.length+i),f.side,f.qty));
-      stmts.push(env.DB.prepare("INSERT INTO trades(id,order_id,user_id,session_id,stock_id,side,qty,price,amount,fee,tax,pnl,bar_idx,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),oid,user.id,s.id,s.stock_id,f.side,f.qty,f.price,f.amount,f.fee,f.tax,f.pnl,f.bar_idx));
+    // 結算瘦身：orders 只寫不讀，停寫（表與歷史保留不刪）。冪等不靠 orders：SETTLED/CLOSED 直接回 duplicate、claim 以 state='PLAYING' 原子搶 SETTLING 只有贏家進 batch、batch 原子入帳；trades 保留為成交紀錄，order_id 仍填產生的 id 可追溯
+    rep.filled.slice(existing.length).forEach(f=>{
+      stmts.push(env.DB.prepare("INSERT INTO trades(id,order_id,user_id,session_id,stock_id,side,qty,price,amount,fee,tax,pnl,bar_idx,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),crypto.randomUUID(),user.id,s.id,s.stock_id,f.side,f.qty,f.price,f.amount,f.fee,f.tax,f.pnl,f.bar_idx));
     });
     const ret=s.start_equity>0?(rep.finalCash-s.start_equity)/s.start_equity:0;
-    stmts.push(env.DB.prepare("UPDATE market_sessions SET idx=?,status='finished',state='SETTLED',finished_at=datetime('now'),settled_at=datetime('now') WHERE id=?").bind(Number(body.finalIdx),s.id));
     const bankruptReset=s.mode!=="challenge"&&rep.finalCash<500000; // 結算現金低於 50 萬重置 100 萬，挑戰賽固定資金不影響總資產
     const storedCash=bankruptReset?1000000:rep.finalCash;
-    if(s.mode!=="challenge"){ // 挑戰賽固定資金獨立結算，不影響總資產
-     stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,peak_cash=MAX(COALESCE(peak_cash,0),?),updated_at=datetime('now') WHERE user_id=?").bind(storedCash,storedCash,user.id));
-     stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"settle_verified",rep.finalCash-cashRow.cash,rep.finalCash,s.id));
-     if(bankruptReset)stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-rep.finalCash,1000000,s.id));}
     const profit=rep.finalCash-s.start_equity;
     const reward=settleReward(s.mode,Number(body.finalIdx),ret);
-    stmts.push(env.DB.prepare("UPDATE user_assets SET coins=coins+?,xp=COALESCE(xp,0)+?,updated_at=datetime('now') WHERE user_id=?").bind(reward.coins,reward.xp,user.id));
+    // 排名與舊版等價：舊版入帳後 COUNT(cash>finalCash)+1；此處先數他人（排除自己）再加自己入帳後現金是否高於 finalCash（挑戰賽現金不變、破產重置以 100 萬計，與舊版一致）
+    const rankRow=await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>? AND user_id<>?").bind(rep.finalCash,user.id).first();
+    const result=buildResult(s,user,stock,rep.filled,rankRow.c+((s.mode==="challenge"?cashRow.cash:storedCash)>rep.finalCash?1:0)+1,rep.finalCash,reward,bankruptReset?{bankruptReset:true,resetCash:1000000}:null);
+    stmts.push(env.DB.prepare("UPDATE market_sessions SET idx=?,status='finished',state='SETTLED',finished_at=datetime('now'),settled_at=datetime('now'),result_json=? WHERE id=?").bind(Number(body.finalIdx),JSON.stringify(result),s.id)); // result_json 併入同一次場次更新，結算後不再多寫一次
+    if(s.mode!=="challenge"){ // 挑戰賽固定資金獨立結算，不影響總資產；現金/法人幣/XP 合併一次 user_assets 更新（舊版兩次）
+     stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,peak_cash=MAX(COALESCE(peak_cash,0),?),coins=coins+?,xp=COALESCE(xp,0)+?,updated_at=datetime('now') WHERE user_id=?").bind(storedCash,storedCash,reward.coins,reward.xp,user.id));
+     stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"settle_verified",rep.finalCash-cashRow.cash,rep.finalCash,s.id));
+     if(bankruptReset)stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-rep.finalCash,1000000,s.id));}
+    else stmts.push(env.DB.prepare("UPDATE user_assets SET coins=coins+?,xp=COALESCE(xp,0)+?,updated_at=datetime('now') WHERE user_id=?").bind(reward.coins,reward.xp,user.id));
     if(reward.coins)stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"settle_coins",reward.coins,(cashRow.coins||0)+reward.coins,s.id));
-    stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"settle_xp",reward.xp,(cashRow.xp||0)+reward.xp,s.id));
+    // 結算瘦身：不再寫 settle_xp 帳本（XP 非資產、無任何讀取端靠 kind 查 XP，XP 仍入 user_assets、reward 仍在 result_json）；settle_verified/settle_coins/bankrupt_reset 金額與餘額語意不同，保留分筆可稽核
     if(s.mode==="day")stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,plays,wins,winrate_day) VALUES(?,'day',?,1,?,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),plays=plays+1,wins=wins+excluded.wins,winrate_day=(wins+excluded.wins)*1.0/(plays+1)").bind(user.id,ret,ret>0?1:0,ret>0?1:0));
     else if(s.mode==="futures")stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_futures_profit,plays,wins) VALUES(?,'futures',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_futures_profit=MAX(COALESCE(best_futures_profit,-9223372036854775808),excluded.best_futures_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,profit,ret>0?1:0));
     else if(s.mode==="us")stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_us_profit,plays,wins) VALUES(?,'us',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_us_profit=MAX(COALESCE(best_us_profit,-9223372036854775808),excluded.best_us_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,profit,ret>0?1:0));
@@ -792,10 +793,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     else if(s.mode==="crypto")stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,plays,wins) VALUES(?,'crypto',?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,ret>0?1:0));
     else stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_swing_profit,plays,wins) VALUES(?,'swing',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_swing_profit=MAX(COALESCE(best_swing_profit,-9223372036854775808),excluded.best_swing_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,profit,ret>0?1:0));
     await env.DB.batch(stmts);
-    s.idx=Number(body.finalIdx);s.status="finished";s.state="SETTLED";
-    const result=await buildResult(env,s,rep.finalCash,reward,bankruptReset?{bankruptReset:true,resetCash:1000000}:null);
-    await env.DB.prepare("UPDATE market_sessions SET result_json=? WHERE id=?").bind(JSON.stringify(result),s.id).run();
-    s.result_json=JSON.stringify(result);
+    s.idx=Number(body.finalIdx);s.status="finished";s.state="SETTLED";s.result_json=JSON.stringify(result);
     const ach=await grantAchievements(env,{...user,cash:s.mode==='challenge'?cashRow.cash:storedCash});
     return J({ok:true,verified:true,result,achievements:{unlocked:ach.unlocked,total:ach.total,coins:ach.coins,newlyUnlocked:ach.newlyUnlocked}});
    }
