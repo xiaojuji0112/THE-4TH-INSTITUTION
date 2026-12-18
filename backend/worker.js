@@ -21,11 +21,11 @@ async function sessionView(env,s){
  const fut=FUTURES[s.stock_id];
  const stock=modeStockOf(s)||await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
  const cfg=modeCfg(s.mode);
- const bars=genBars(stock,s.seed,s.mode).slice(0,s.idx+1);
+ const bars=genBars(stock,s.seed,s.mode,engVerOf(s.created_at)).slice(0,s.idx+1); // 引擎版本依場次建立時間：切換前場次續用 v1 走勢，不破壞進行中場次
  const user=await env.DB.prepare("SELECT a.cash FROM user_assets a WHERE a.user_id=?").bind(s.user_id).first();
  const cur=bars[bars.length-1];
  const trades=(await env.DB.prepare("SELECT side,qty,price,amount,fee,tax,pnl,bar_idx,created_at FROM trades WHERE session_id=? ORDER BY created_at").bind(s.id).all()).results;
- return {session:{id:s.id,mode:s.mode,contract:fut?s.stock_id:null,idx:s.idx,day:Math.max(0,s.idx-cfg.warm+1),totalDays:s.mode==='day'?54:s.mode==='futures'?60:120,status:s.status,state:stateOf(s),startEquity:s.start_equity,remainingDays:Math.max(0,(s.mode==='day'?54:s.mode==='futures'?60:120)-Math.max(0,s.idx-cfg.warm+1))},result:s.result_json?JSON.parse(s.result_json):null,
+ return {session:{id:s.id,mode:s.mode,engVer:engVerOf(s.created_at),contract:fut?s.stock_id:null,idx:s.idx,day:Math.max(0,s.idx-cfg.warm+1),totalDays:s.mode==='day'?54:s.mode==='futures'?60:120,status:s.status,state:stateOf(s),startEquity:s.start_equity,remainingDays:Math.max(0,(s.mode==='day'?54:s.mode==='futures'?60:120)-Math.max(0,s.idx-cfg.warm+1))},result:s.result_json?JSON.parse(s.result_json):null,
   seed:s.seed,local:true,
   stock:{id:stock.id,name:stock.name,sector:stock.sector,emerging:!!stock.emerging,basePrice:stock.base_price},
   bars,price:cur.close,prevClose:cur.prevClose,event:cur.event,
@@ -147,7 +147,7 @@ const ACH_DEFS=[[1, "初入股市", "🌱", "初次見面", "首次登入交易�
 
 async function achStats(env,user){
   const trades=(await env.DB.prepare("SELECT session_id,stock_id,side,qty,price,amount,fee,tax,pnl,bar_idx,created_at FROM trades WHERE user_id=? ORDER BY created_at,rowid").bind(user.id).all()).results;
- const sessions=(await env.DB.prepare("SELECT id,mode,stock_id,seed,idx,start_equity,result_json FROM market_sessions WHERE user_id=? ORDER BY created_at").bind(user.id).all()).results;
+ const sessions=(await env.DB.prepare("SELECT id,mode,stock_id,seed,idx,start_equity,result_json,created_at FROM market_sessions WHERE user_id=? ORDER BY created_at").bind(user.id).all()).results;
  const stockMeta={};{const ids=[...new Set([...trades.map(t=>t.stock_id),...sessions.map(s=>s.stock_id)])].filter(id=>id&&!FUTURES[id]&&!modeStock('us',id)&&!modeStock('crypto',id));
   for(let i=0;i<ids.length;i+=80){const chunk=ids.slice(i,i+80);
    const rows=(await env.DB.prepare(`SELECT id,name,sector,base_price,emerging FROM stocks WHERE id IN (${chunk.map(()=>'?').join(',')})`).bind(...chunk).all()).results;
@@ -169,7 +169,7 @@ async function achStats(env,user){
  for(const [sid,ts] of Object.entries(bySession)){
   const s=sessMap[sid];if(!s)continue;
    const stock=modeStockOf(s)||stockMeta[s.stock_id]||null;
-  const bars=stock?genBars(stock,s.seed,s.mode):[];barsCache[sid]=bars;
+  const bars=stock?genBars(stock,s.seed,s.mode,engVerOf(s.created_at)):[];barsCache[sid]=bars;
   const lotsL=[],lotsS=[];
   for(const t of ts){
    const nb=t.bar_idx+1<=s.idx?bars[t.bar_idx+1]:null; // 只算已走到的回合，不用未來K線補發
@@ -707,7 +707,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    if(!row){const seed=crypto.getRandomValues(new Uint32Array(1))[0],sid2=crypto.randomUUID();
     await env.DB.prepare("INSERT INTO seed_pool(id,user_id,mode,seed,created_at) VALUES(?,?,'futures',?,datetime('now'))").bind(sid2,user.id,seed).run();
     row={id:sid2,seed,age_sec:0};}
-   return J({ok:true,seedId:row.id,seed:row.seed,cash:user.cash,ageSec:row.age_sec||0,expiresIn:1800});
+   return J({ok:true,seedId:row.id,seed:row.seed,cash:user.cash,engVer:engVerOf(new Date().toISOString().slice(0,19).replace('T',' ')),ageSec:row.age_sec||0,expiresIn:1800}); // 期貨種子先回目前版本供本機開場，建場時若跨切換時間前端以 engVer 不符重建場次
   }
   if(p==="/session/start"&&req.method==="POST"){
    const mode=["swing","day","futures","us","crypto","challenge"].includes(body.mode)?body.mode:"swing";
@@ -741,7 +741,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     if(cur2)return J({ok:true,...await sessionView(env,cur2),resumed:true});throw e}
    // 新場輕量回應：前端本機生成行情，不必等 sessionView 多次查詢
    return J({ok:true,seed,local:true,cash:mode==='challenge'?10000000:user.cash,qty:0,avgCost:0,trades:[],
-    session:{id,mode,contract:mode==="futures"?stock.id:null,idx:Math.max(0,modeCfg(mode).warm-1),day:mode==="day"?0:1,totalDays:mode==="day"?54:mode==="futures"?60:120,status:"open",state:"PLAYING",startEquity:mode==='challenge'?10000000:user.cash,remainingDays:mode==="day"?54:mode==="futures"?60:120},
+    session:{id,mode,engVer:engVerOf(new Date().toISOString().slice(0,19).replace('T',' ')),contract:mode==="futures"?stock.id:null,idx:Math.max(0,modeCfg(mode).warm-1),day:mode==="day"?0:1,totalDays:mode==="day"?54:mode==="futures"?60:120,status:"open",state:"PLAYING",startEquity:mode==='challenge'?10000000:user.cash,remainingDays:mode==="day"?54:mode==="futures"?60:120},
     stock:{id:stock.id,name:stock.name,sector:stock.sector||"期貨",emerging:!!stock.emerging,basePrice:stock.base_price}});
   }
   const sess=async()=>await env.DB.prepare("SELECT * FROM market_sessions WHERE id=? AND user_id=?").bind(String(body.sessionId||url.searchParams.get("id")||""),user.id).first();
@@ -757,8 +757,14 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     if(s.mode==="crypto"&&String(s.created_at)>="2026-12-15 16:00:00"&&body.trades.some(t=>Number(t&&t.lev)>50))return err("結算驗證未通過：虛擬幣槓桿最高 50 倍",422); // 2026-12-16 台北時間起新場次最高 50 倍，舊場次重算相容
     const stock=modeStockOf(s)||await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
     let rep;
-    try{rep=replaySession(stock,s.seed,s.start_equity,body.trades,Number(body.finalIdx),s.mode,s.stock_id)}
-    catch(e){return err("結算驗證未通過："+e.message,422)}
+    const engVer=engVerOf(s.created_at);
+    try{rep=replaySession(stock,s.seed,s.start_equity,body.trades,Number(body.finalIdx),s.mode,s.stock_id,engVer)}
+    catch(e){rep=null}
+    if((!rep||(body.claimedFinalCash!=null&&Number(body.claimedFinalCash)!==rep.finalCash))&&body.claimedFinalCash!=null){
+     // 引擎切換過渡相容：舊版前端快取在切換後開場會以 v1 走勢交易，claimed 與另一版本重算相符才接受（種子仍由後端發放，兩版皆決定性重算，無法竄改金額）
+     try{const alt=replaySession(stock,s.seed,s.start_equity,body.trades,Number(body.finalIdx),s.mode,s.stock_id,engVer===2?1:2);
+      if(Number(body.claimedFinalCash)===alt.finalCash)rep=alt}catch(e){}}
+    if(!rep)return err("結算驗證未通過：交易紀錄無法重算",422);
     if(body.claimedFinalCash!=null&&Number(body.claimedFinalCash)!==rep.finalCash)
       return err("結算驗證未通過：最終資產與後端重算不符",422);
     const existing=(await env.DB.prepare("SELECT side,qty,bar_idx FROM trades WHERE session_id=? ORDER BY created_at,rowid").bind(s.id).all()).results;

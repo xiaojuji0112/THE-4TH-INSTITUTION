@@ -18,7 +18,7 @@ async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncod
 function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function tick(p){return p<10?.01:p<50?.05:p<100?.1:p<500?.5:p<1000?1:5}
 const roundTick=p=>{const t=tick(p);return Math.max(t,Math.round(p/t)*t)};
-function genBars(stock,seed,mode){
+function genBarsV1(stock,seed,mode){ // 舊版純隨機引擎：2026-12-18 切換前開的場次結算重算相容用，勿改動（改了舊場次會驗證失敗）
  const cfg=modeCfg(mode),isDay=mode==="day",isFut=mode==="futures",isUS=mode==="us",isCrypto=mode==="crypto",noLim=isUS||isCrypto;
  const r=rng(seed),lim=isFut?0.03:noLim?10:(stock.emerging?0.5:0.10); // 美股/虛擬幣無漲跌停
  let price=(stock.base_price??stock.basePrice)*(isDay?1:(0.85+r()*0.3)),trend=(r()-0.48)*(isDay?0.001:0.004),vol=isDay?0.004+r()*0.008:isFut?0.008+r()*0.012:isUS?0.028:isCrypto?0.05:0.012+r()*0.02;const bars=[];
@@ -42,6 +42,132 @@ function genBars(stock,seed,mode){
  }
  return bars;
 }
+/* 走勢引擎 v2（2026-12-18 Huang 拍板中度版）：市場狀態機＋量價配合＋支撐壓力＋事件餘波。
+   狀態：up 上漲趨勢 / down 下跌趨勢 / range 盤整 / breakout 突破 / panic 恐慌殺盤 / squeeze 逼空急拉。
+   狀態維持一段時間後依機率合理轉換（上漲先轉盤整再轉跌、恐慌後反彈、急拉後回檔），
+   成交量參與決定後續漂移（帶量延續、無量停滯、爆量長黑續跌但連續爆量後反彈、量縮回檔趨勢不易結束），
+   前高前低/整數價位/MA20 形成支撐壓力，事件衝擊分攤到後續數根衰減，指標只做小幅機率修正。
+   全部由同一個種子決定性生成，前後端逐根一致；不存狀態、不加 API、不增加 D1 讀寫。 */
+const ENGINE_VER=2;
+const ENGINE_V2_FROM="2026-12-18 06:30:00"; // UTC（台北 14:30，留後端部署＋前端推送＋Pages 上線窗口；切換前新舊前端皆走 v1）：此時間（含）後開的場次用 v2，之前用 v1；場次 created_at 為 UTC 字串可直接比較
+const engVerOf=createdAt=>(createdAt&&String(createdAt)>=ENGINE_V2_FROM)?2:1;
+const MKT_STATES={ // drift/volMult/volMultQ(量能倍率) 以模式基準波動 volBase 為單位；dur=[最短,最長] 根
+ up:{drift:0.045,vol:0.90,qty:1.05,dur:[14,34]},
+ down:{drift:-0.052,vol:1.00,qty:1.10,dur:[14,34]},
+ range:{drift:0,vol:0.75,qty:0.65,dur:[12,30]},
+ breakout:{drift:0.100,vol:1.15,qty:1.90,dur:[4,9]},
+ panic:{drift:-0.175,vol:1.35,qty:2.20,dur:[3,7]},
+ squeeze:{drift:0.135,vol:1.30,qty:2.00,dur:[3,8]}};
+const MKT_NEXT={ // 狀態到期轉換權重（不含原地續命，續命在下方以剩餘時間處理）：上漲不直接崩盤、恐慌後易反彈/盤整、急拉後易回檔
+ up:[["range",46],["up",24],["breakout",10],["squeeze",6],["down",14]],
+ down:[["range",44],["down",24],["panic",10],["up",14],["breakout",8]],
+ range:[["up",30],["down",28],["range",22],["breakout",11],["panic",4],["squeeze",5]],
+ breakout:[["up",48],["range",26],["squeeze",10],["down",16]],
+ panic:[["range",42],["up",26],["down",20],["panic",6],["squeeze",6]],
+ squeeze:[["range",40],["down",26],["up",22],["squeeze",6],["panic",6]]};
+function genBarsV2(stock,seed,mode){
+ const cfg=modeCfg(mode),isDay=mode==="day",isFut=mode==="futures",isUS=mode==="us",isCrypto=mode==="crypto",noLim=isUS||isCrypto;
+ const r=rng(seed),lim=isFut?0.03:noLim?10:(stock.emerging?0.5:0.10);
+ const volRange=isDay?[0.003,0.011]:isFut?[0.006,0.017]:isUS?[0.016,0.028]:isCrypto?[0.028,0.050]:[0.009,0.030];
+ const durScale=isDay?0.45:1; // 當沖全場 54 根，狀態段縮短
+ const pickW=pairs=>{let t=0;for(const p of pairs)t+=p[1];let x=r()*t;for(const p of pairs){x-=p[1];if(x<=0)return p[0]}return pairs[pairs.length-1][0]};
+ let price=(stock.base_price??stock.basePrice)*(isDay?1:(0.85+r()*0.3));
+ let state=pickW([["up",28],["down",28],["range",34],["breakout",4],["panic",2],["squeeze",4]]); // 暖身段以趨勢/盤整為主，玩家進場能判讀
+ let volBase=volRange[0]+r()*(volRange[1]-volRange[0]);
+ let volEff=volBase*MKT_STATES[state].vol;
+ const durOf=st=>{const d=MKT_STATES[st].dur;return Math.max(2,Math.round((d[0]+r()*(d[1]-d[0]))*durScale))};
+ let stateLeft=Math.max(3,Math.round(durOf(state)*(0.4+r()*0.6))); // 開場狀態已走一段，暖身內就可能轉換
+ let after=[]; // 事件餘波佇列：[{left,per}] 每根加入 per，力道衰減
+ let prevCh=0,prevVolRatio=1,volHist=[],closes=[],ema12=null,ema26=null,gainAvg=0,lossAvg=0;
+ const bars=[];
+ const rt=isFut?(p=>Math.max(1,Math.round(p))):noLim?(p=>Math.max(1e-8,Math.round(p*1e8)/1e8)):roundTick;
+ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+ for(let i=0;i<cfg.total;i++){
+  const st=MKT_STATES[state];
+  volEff+=(volBase*st.vol-volEff)*0.25; // 波動聚集：狀態切換時波動漸變，不跳變
+  const vol=volEff,prev=price;
+  // 事件：機率與事件池同舊版；衝擊當根 80%，餘波分攤後 4 根（9/6/3/2%），總量與舊版相同
+  let ev=null,shockNow=0;
+  if(i>=cfg.warm&&r()<(isDay?0.03:0.09)){const pool=isUS?US_EVENTS:isCrypto?CRYPTO_EVENTS:isFut?FUTURES_EVENTS:EVENTS;const e=pool[Math.floor(r()*pool.length)];ev=e[0];const total=e[1]*(0.45+r()*1.2);shockNow=total*0.80;
+   after.push({left:4,parts:[0.09,0.06,0.03,0.02].map(f=>total*f)});
+   // 重大事件可能觸發狀態切換（利多逼空/突破、利空恐慌），小事件只留餘波
+   if(total>0.055&&r()<0.55&&state!=="squeeze"){state=r()<0.6?"squeeze":"breakout";stateLeft=durOf(state)}
+   else if(total<-0.055&&r()<0.55&&state!=="panic"){state="panic";stateLeft=durOf(state)}
+   else if(total>0.03&&state==="down"&&r()<0.35){state="range";stateLeft=durOf(state)}
+   else if(total<-0.03&&state==="up"&&r()<0.35){state="range";stateLeft=durOf(state)}}
+  let shock=shockNow;
+  for(const a of after)if(a.left>0){shock+=a.parts[4-a.left];a.left--}
+  after=after.filter(a=>a.left>0);
+  // 漂移：狀態 + 量價 + 支撐壓力 + 指標小修正 + 盤整均值回歸
+  let drift=st.drift*vol*(isUS||isCrypto?0.55:isFut?0.85:1); // 美股/虛擬幣波動大，狀態漂移縮放避免複利偏多
+  if(i>0){ // 量價配合：前根帶量同向延續、無量上漲停滯、爆量長黑續跌但連續爆量（量比極高）反彈機率上升、量縮回檔不傷趨勢
+   const vr=prevVolRatio;
+   if(prevCh>0)drift+=vol*(vr>1.35?0.030:vr<0.65?-0.022:0.008);
+   else if(prevCh<0)drift+=vol*(vr>2.1?0.020:vr>1.35?-0.030:vr<0.65?0.014:-0.008);
+  }
+  if(closes.length>=15){ // 支撐壓力：近 40 根前高前低（排除最近 2 根避免自我觸發）
+   const win=bars.slice(Math.max(0,i-40),Math.max(0,i-2));
+   if(win.length>=10){let res=-1e18,sup=1e18;for(const b of win){if(b.high>res)res=b.high;if(b.low<sup)sup=b.low}
+    const dR=(res-prev)/prev,dS=(prev-sup)/prev,band=vol*0.9;
+    if(state!=="breakout"&&state!=="squeeze"&&dR>0&&dR<band)drift-=(1-dR/band)*0.045*vol; // 接近壓力漲勢變鈍
+    if(state!=="panic"&&dS>0&&dS<band)drift+=(1-dS/band)*0.045*vol; // 接近支撐跌勢變鈍
+    if(dR<=0&&prevVolRatio>1.3)drift+=0.035*vol; // 已帶量站上前高，壓力轉支撐、延續
+    if(dS<=0&&prevVolRatio>1.3)drift-=0.035*vol; // 已帶量跌破前低，加速
+   }
+   const step=Math.pow(10,Math.floor(Math.log10(prev))); // 整數價位（如 90/100/110）小幅壓力/支撐
+   const above=(Math.floor(prev/step)+1)*step,below=Math.floor(prev/step)*step;
+   if((above-prev)/prev<0.004)drift-=0.012*vol;
+   if(below>0&&(prev-below)/prev<0.004)drift+=0.012*vol;
+  }
+  if(closes.length>=20){const ma20=closes.slice(-20).reduce((a,b)=>a+b,0)/20;
+   const macd=(ema12??prev)-(ema26??prev);
+   if(prev>ma20&&macd>0)drift+=0.014*vol;else if(prev<ma20&&macd<0)drift-=0.014*vol; // 指標只做小幅修正，避免必勝公式
+   if(state==="range")drift+=clamp((ma20-prev)/prev,-0.08,0.08)*0.55*vol; // 盤整向均線回歸
+   const ret5=closes.length>=6?prev/closes[closes.length-6]-1:0;
+   if(ret5>4*vol&&state!=="squeeze")drift-=0.035*vol; // 過熱回檔
+   if(ret5<-4*vol&&state!=="panic")drift+=0.035*vol; // 跌深反彈
+   const rs=gainAvg+lossAvg>0?gainAvg/(gainAvg+lossAvg):0.5;
+   if(rs>0.78)drift-=0.012*vol;else if(rs<0.22)drift+=0.012*vol;
+  }
+  const gap=(r()-0.5)*vol*0.6+drift*0.25+shockNow*0.30; // 跳空帶一點狀態與事件方向
+  let open=rt(prev*(1+gap));
+  open=Math.min(prev*(1+lim),Math.max(prev*(1-lim),open));
+  let ch=drift+(r()+r()+r()-1.5)/1.5*vol+shock;
+  ch=Math.max(-lim,Math.min(lim,ch));
+  let close=rt(prev*(1+ch));
+  close=Math.min(rt(prev*(1+lim)),Math.max(rt(prev*(1-lim)),close));
+  const hi=rt(Math.min(prev*(1+lim),Math.max(open,close)*(1+r()*vol*0.5)));
+  const lo=rt(Math.max(prev*(1-lim),Math.min(open,close)*(1-r()*vol*0.5)));
+  // 成交量：狀態量能（盤整量縮、突破/恐慌/逼空爆量）× 隨機參與度 × 漲跌放大；量比回饋下一根漂移
+  const participation=0.55+r()*0.95;
+  const volume=Math.max(1,Math.round((200+r()*4800)*st.qty*participation*(1+Math.abs(ch)*9+(ev?0.8:0))/1.0));
+  const dp=noLim?8:2;bars.push({i,open:+open.toFixed(dp),high:+hi.toFixed(dp),low:+lo.toFixed(dp),close:+close.toFixed(dp),volume,event:ev,prevClose:+prev.toFixed(dp)});
+  // 更新量比/指標/狀態計時（供下一根）
+  const avgVol=volHist.length?volHist.slice(-20).reduce((a,b)=>a+b,0)/Math.min(20,volHist.length):volume;
+  prevVolRatio=avgVol>0?volume/avgVol:1;volHist.push(volume);
+  prevCh=prev>0?close/prev-1:0;closes.push(close);
+  ema12=ema12==null?close:ema12+(close-ema12)*(2/13);ema26=ema26==null?close:ema26+(close-ema26)*(2/27);
+  const dlt=close-prev;gainAvg=gainAvg*0.93+Math.max(0,dlt)*0.07;lossAvg=lossAvg*0.93+Math.max(0,-dlt)*0.07;
+  price=close;
+  // 帶量突破/跌破即時觸發狀態（不等到期）：站上前高且爆量→突破；跌破前低且爆量→恐慌
+  let triggered=false;
+  if(i>=20&&prevVolRatio>1.45){const win=bars.slice(Math.max(0,i-40),Math.max(0,i-2));
+   if(win.length>=10){let res=-1e18,sup=1e18;for(const b of win){if(b.high>res)res=b.high;if(b.low<sup)sup=b.low}
+    if(close>res&&state!=="breakout"&&state!=="squeeze"&&r()<0.65){state="breakout";stateLeft=durOf(state);triggered=true}
+    else if(close<sup&&state!=="panic"&&r()<0.55){state="panic";stateLeft=durOf(state);triggered=true}}}
+  if(!triggered&&--stateLeft<=0){ // 到期轉換：依轉換表，量價與位置微調（無量上漲易轉盤整、爆量下跌易轉恐慌）
+   let pairs=MKT_NEXT[state].map(p=>[p[0],p[1]]);
+   const adj=(name,f)=>{const p=pairs.find(x=>x[0]===name);if(p)p[1]*=f};
+   if(state==="up"&&prevVolRatio<0.7){adj("range",1.7);adj("breakout",0.4)}
+   if(state==="down"&&prevVolRatio>1.6)adj("panic",1.8);
+   if(state==="range"&&prevVolRatio>1.5){adj("breakout",1.6);adj("panic",1.4)}
+   state=pickW(pairs);stateLeft=durOf(state);
+   if(r()<0.5)volBase=volRange[0]+r()*(volRange[1]-volRange[0]); // 換段時波動基準有機會重抽（聚集感）
+  }
+ }
+ return bars;
+}
+function genBars(stock,seed,mode,ver){return ver===1?genBarsV1(stock,seed,mode):genBarsV2(stock,seed,mode)}
 const MARGIN_RATIO=0.6,SHORT_MARGIN=0.9,MARGIN_RATE=0.065/365,BORROW_RATE=0.0003;
 function normSt(st){return{cash:st.cash,qty:st.qty||0,avgCost:st.avgCost||0,loan:st.loan||0,shortCollateral:st.shortCollateral||0,shortProceeds:st.shortProceeds||0,posLev:st.posLev||1}}
 // 資產權益＝現在全部平倉的淨值（預扣平倉手續費稅），賣出入帳與顯示一致，不會賣出瞬間再掉一截像重複扣費
@@ -159,11 +285,11 @@ function checkLiquidation(st0,price,mode,contract){
  return{...r,liquidated:{...r.filled,forced:true},maintenance:m};
 }
 // 整場重算：種子重生行情，逐日計息/借券費、維持率爆倉，逐筆重算，最後強制平倉
-function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract){
+function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract,ver){
  const cfg=modeCfg(mode),warm=cfg.warm;
  if(!Array.isArray(trades)||trades.length>2000)throw new Error("交易紀錄異常");
  if(!Number.isSafeInteger(finalIdx)||finalIdx<Math.max(0,warm-1)||finalIdx>=cfg.total)throw new Error("結算日異常");
- const bars=genBars(stock,seed,mode);
+ const bars=genBars(stock,seed,mode,ver);
  let st={cash:startEquity,qty:0,avgCost:0,loan:0,shortCollateral:0,shortProceeds:0};
  const filled=[];let ti=0;
  for(let idx=Math.max(0,warm-1);idx<=finalIdx;idx++){
@@ -286,5 +412,5 @@ const landBuildCost=(plot,level,type)=>{
  if(level<=0)return base;
  return Math.round(base*(LAND_UPGRADE_MULT[level]||5));
 };
-const T4Engine={LAND_WORLD,LAND_PLOTS,LAND_BUILDINGS,LAND_MAX_LEVEL,LAND_RENT_MULT,landBuilding,landPlot,landRentPerDay,landBuildCost,EVENTS,US_EVENTS,CRYPTO_EVENTS,FUTURES_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,applyTrade,applyFuturesTrade,replaySession,equityOf,unrealizedPnl,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt};
+const T4Engine={LAND_WORLD,LAND_PLOTS,LAND_BUILDINGS,LAND_MAX_LEVEL,LAND_RENT_MULT,landBuilding,landPlot,landRentPerDay,landBuildCost,EVENTS,US_EVENTS,CRYPTO_EVENTS,FUTURES_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,genBarsV1,genBarsV2,ENGINE_VER,engVerOf,applyTrade,applyFuturesTrade,replaySession,equityOf,unrealizedPnl,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt};
 if(typeof module!=="undefined"&&module.exports)module.exports=T4Engine;

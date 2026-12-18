@@ -159,7 +159,7 @@ let futSeed=null,futSeedLoading=false;
 try{const fs=JSON.parse(localStorage.getItem('t4-fut-seed')||'null');if(fs&&fs.id&&Date.now()-fs.t<25*60e3)futSeed=fs}catch(e){}
 function saveFutSeed(){try{futSeed?localStorage.setItem('t4-fut-seed',JSON.stringify(futSeed)):localStorage.removeItem('t4-fut-seed')}catch(e){}}
 async function prefetchFutSeed(){if(futSeed&&Date.now()-futSeed.t<25*60e3)return futSeed;if(futSeedLoading||!localStorage.getItem('t4-token'))return null;futSeedLoading=true;
- try{const d=await api('/session/seed',{mode:'futures'});futSeed={id:d.seedId,seed:d.seed,cash:d.cash,t:Date.now()-(d.ageSec||0)*1000};saveFutSeed();return futSeed}catch(e){return null}finally{futSeedLoading=false}}
+ try{const d=await api('/session/seed',{mode:'futures'});futSeed={id:d.seedId,seed:d.seed,cash:d.cash,engVer:d.engVer||2,t:Date.now()-(d.ageSec||0)*1000};saveFutSeed();return futSeed}catch(e){return null}finally{futSeedLoading=false}}
 function syncFuturesStart(localS){
  localS.syncing=true;
  const p=(async()=>{
@@ -168,7 +168,7 @@ function syncFuturesStart(localS){
    try{
     if(pendingClose)await pendingClose;
     const d=await api('/session/start',{mode:'futures',contract:localS.contract,seedId:localS.seedId});
-    if(d.seed!==localS.seed||!d.session||d.session.mode!=='futures'||d.session.contract!==localS.contract)throw Object.assign(new Error('已有進行中場次'),{mismatch:d});
+    if(d.seed!==localS.seed||!d.session||d.session.mode!=='futures'||d.session.contract!==localS.contract||(d.session.engVer||2)!==(localS.session.engVer||2))throw Object.assign(new Error('已有進行中場次'),{mismatch:d});
     const delta=(d.session.startEquity!=null?d.session.startEquity:d.cash)-localS.session.startEquity;
     if(delta){localS.cash+=delta;localS.session.startEquity+=delta}
     localS.session.id=d.session.id;localS.syncing=false;localS.pendingSync=false;localS.syncError=null;
@@ -196,7 +196,7 @@ function syncFuturesStart(localS){
 function storedLocal(id){try{const s=JSON.parse(localStorage.getItem('t4-local-session')||'null');return s&&s.sessionId===id?s:null}catch(e){return null}}
 function localFromView(d,stored){
  const mode=d.session.mode||'swing',contract=d.session.contract||null;
- const all=ENG.genBars({base_price:d.stock.basePrice,emerging:d.stock.emerging?1:0},d.seed,mode);
+ const all=ENG.genBars({base_price:d.stock.basePrice,emerging:d.stock.emerging?1:0},d.seed,mode,d.session.engVer||2); // 引擎版本由後端依場次建立時間決定，舊場次續用 v1 走勢
  S={...d,mode,contract,allBars:all,idx:stored?stored.idx:d.session.idx,
   trades:stored?stored.trades:(d.trades||[]).map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,pnl:t.pnl||0})),
   cash:stored?stored.cash:d.cash,qty:stored?stored.qty:d.qty,avgCost:stored?stored.avgCost:d.avgCost,loan:stored?stored.loan||0:0,shortCollateral:stored?stored.shortCollateral||0:0,shortProceeds:stored?stored.shortProceeds||0:0,tradeMode:stored?(stored.tradeMode||(stored.marginOn?'margin':'cash')):'cash',marginOn:stored?!!stored.marginOn:false,
@@ -206,7 +206,7 @@ function localFromView(d,stored){
 function syncLocal(){const cur=S.allBars[S.idx];S.bars=S.allBars.slice(0,S.idx+1);S.price=cur.close;S.prevClose=cur.prevClose;S.event=cur.event;
  S.session.idx=S.idx;S.session.day=Math.max(0,S.idx-ENG.modeCfg(S.mode).warm+1);S.equity=ENG.equityOf(S,cur.close,S.mode,S.contract);
  clearTimeout(syncLocal._t);syncLocal._t=setTimeout(()=>{try{const rec={sessionId:S.session.id,idx:S.idx,cash:S.cash,qty:S.qty,avgCost:S.avgCost,trades:S.trades,previewSeen:S.previewSeen,loan:S.loan||0,shortCollateral:S.shortCollateral||0,shortProceeds:S.shortProceeds||0,marginOn:!!S.marginOn,tradeMode:S.tradeMode||'cash',lev:S.lev||1,posLev:S.posLev||1};
-  if(S.session.id==='pending'&&S.seedId)Object.assign(rec,{seed:S.seed,seedId:S.seedId,mode:S.mode,contract:S.contract,stock:S.stock,startEquity:S.session.startEquity});
+  if(S.session.id==='pending'&&S.seedId)Object.assign(rec,{seed:S.seed,seedId:S.seedId,mode:S.mode,contract:S.contract,stock:S.stock,startEquity:S.session.startEquity,engVer:S.session.engVer||2});
   localStorage.setItem('t4-local-session',JSON.stringify(rec))}catch(e){}},250)}
 /* 成就預覽只跳一次（帳號層級永久紀錄，不隨每場重置；已解鎖成就同步標記不再預覽） */
 function achPreviewKey(){const id=localStorage.getItem('t4-backup')||localStorage.getItem('t4-name')||'guest';let h=2166136261;for(let i=0;i<id.length;i++){h^=id.charCodeAt(i);h=Math.imul(h,16777619)}return 't4-ach-preview-'+(h>>>0).toString(36)}
@@ -454,7 +454,7 @@ async function startMode(mode,contract,pickId){
  if(mode==='futures'&&!useSeed)prefetchFutSeed();
  if(pick){const cash=mode==='challenge'?10000000:(homeCache.cash||(useSeed&&futSeed.cash)||1000000),seed=useSeed?futSeed.seed:(Math.random()*4294967296)>>>0;
   S=localFromView({seed,local:true,cash,qty:0,avgCost:0,trades:[],stock:pick,
-   session:{id:'pending',mode,contract:mode==='futures'?pick.id:null,idx:Math.max(0,ENG.modeCfg(mode).warm-1),day:mode==='day'?0:1,startEquity:cash,state:'PLAYING'}},null);
+   session:{id:'pending',mode,engVer:useSeed?(futSeed.engVer||2):2,contract:mode==='futures'?pick.id:null,idx:Math.max(0,ENG.modeCfg(mode).warm-1),day:mode==='day'?0:1,startEquity:cash,state:'PLAYING'}},null);
   if(useSeed){S.seedId=futSeed.id;S.pendingSync=false;setPctQty(50);renderTrade();syncFuturesStart(S);await entryLoadingDone();return} // 本機立即交易，背景同步不鎖操作
   S.pendingSync=true;setPctQty(50);renderTrade();$('estimate').textContent='行情同步中…';
  }else{$('tName').textContent='載入行情中…';$('tOhlc').textContent='連線後端中';$('tPrice').textContent='-';$('tChg').textContent='-';$('estimate').textContent='載入中，請稍候…';preloadStocks()}
@@ -553,7 +553,7 @@ function applyLocalSettleHome(r,mode){ // 結算當下先本機更新主頁總�
  me.peakCash=Math.max(me.peakCash||0,me.totalAssets);noteHomeDataUpdated();cacheSet('home',me);renderHome(me);return snap}
 function restoreHomeSnapshot(snap){if(!snap)return;noteHomeDataUpdated();cacheSet('home',snap);renderHome(snap)}
 $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)return toast('行情同步中，請稍候');S.finishStarted=true;stopPlay();
- const rep=ENG.replaySession({base_price:S.stock.basePrice,emerging:S.stock.emerging?1:0},S.seed,S.session.startEquity,S.trades,S.idx,S.mode,S.contract);
+ const rep=ENG.replaySession({base_price:S.stock.basePrice,emerging:S.stock.emerging?1:0},S.seed,S.session.startEquity,S.trades,S.idx,S.mode,S.contract,S.session.engVer||2);
  const closes=rep.filled.filter(f=>f.side==='sell'||f.side==='cover');
  const wins=closes.filter(f=>f.pnl>0).length,losses=closes.filter(f=>f.pnl<0).length;
  const localResult={playerName:localStorage.getItem('t4-name')||'',initialCash:S.session.startEquity,finalCash:rep.finalCash,
@@ -566,7 +566,7 @@ $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)retur
   if(localS.syncPromise&&!(await localS.syncPromise)&&localS.seedId)await syncFuturesStart(localS);
   const sid=localS.session.id;
   if(!sid||sid==='pending')throw new Error('場次同步未完成，請稍後再結算');
-  const rep2=ENG.replaySession({base_price:localS.stock.basePrice,emerging:localS.stock.emerging?1:0},localS.seed,localS.session.startEquity,localS.trades,localS.idx,localS.mode,localS.contract);
+  const rep2=ENG.replaySession({base_price:localS.stock.basePrice,emerging:localS.stock.emerging?1:0},localS.seed,localS.session.startEquity,localS.trades,localS.idx,localS.mode,localS.contract,localS.session.engVer||2);
   const d=await api("/session/finish",{sessionId:sid,finalIdx:localS.idx,claimedFinalCash:rep2.finalCash,
    trades:localS.trades.map(t=>({side:t.side,qty:t.qty,bar_idx:t.bar_idx,margin:!!t.margin,lev:t.lev}))});
   try{localStorage.removeItem('t4-local-session')}catch(e){}
@@ -631,7 +631,7 @@ async function restoreSession(){if(!localStorage.getItem('t4-token'))return;
  try{const st=JSON.parse(localStorage.getItem('t4-local-session')||'null');
   if(st&&st.sessionId==='pending'&&st.seedId&&st.mode==='futures'&&st.stock){
    S=localFromView({seed:st.seed,cash:st.cash,qty:st.qty,avgCost:st.avgCost,trades:st.trades,stock:st.stock,
-    session:{id:'pending',mode:'futures',contract:st.contract,idx:st.idx,day:Math.max(1,st.idx-ENG.modeCfg('futures').warm+1),startEquity:st.startEquity,state:'PLAYING'}},st);
+    session:{id:'pending',mode:'futures',engVer:st.engVer||2,contract:st.contract,idx:st.idx,day:Math.max(1,st.idx-ENG.modeCfg('futures').warm+1),startEquity:st.startEquity,state:'PLAYING'}},st);
    S.seedId=st.seedId;S.pendingSync=false;show('tradePage');applyPct();renderTrade();syncFuturesStart(S);return;
   }}catch(e){}
  const pc=localStorage.getItem('t4-pending-close');
