@@ -140,7 +140,6 @@ h1{font-size:clamp(24px,8vw,34px)}
 #avatarModal .upload-avatar{display:block;margin-top:16px;padding:13px;border-radius:12px;background:#2f6bff;color:#fff;text-align:center;font-size:16px;font-weight:700;cursor:pointer}
 #homePage .topicons{display:flex;gap:4px}
 #homePage .topicons button{width:auto;padding:4px 6px;background:none;border:0;font-size:22px}
-#newsModal .news-list{margin:0;padding-left:20px;line-height:1.9;color:#c7d2ea;font-size:14px;text-align:left}
 #setModal .set-row{display:flex;justify-content:space-between;align-items:center;padding:12px 2px;border-bottom:1px solid #26365e;font-size:15px}
 #setModal .set-row input{width:22px;height:22px;accent-color:#f5c542}
 #setModal .set-code{display:flex;align-items:center;gap:10px;padding:14px 2px;font-size:14px;color:#aebbd6}
@@ -465,6 +464,28 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #engineUpdateModal .engine-update-text{color:#c7d2e8;line-height:1.7;margin:0 0 10px}
 #engineUpdateModal .engine-update-when{color:#f5c542;font-weight:700;line-height:1.7;margin:0 0 18px}
 #engineUpdateModal .primary{width:100%}
+
+/* 公告鈴鐺列表 v185（#newsModal 與鈴鐺徽章命名空間） */
+#homePage #bellBtn{position:relative}
+#homePage .bell-badge{position:absolute;top:-2px;right:-4px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#e63946;color:#fff;font-size:11px;font-weight:900;line-height:17px;text-align:center;letter-spacing:0;pointer-events:none}
+#homePage .bell-badge.hidden{display:none}
+#newsModal .news-card{display:flex;flex-direction:column;max-height:88dvh}
+#newsModal .news-list-wrap{overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:8px;min-height:0;padding-right:2px}
+#newsModal .news-item{border:1px solid #26365e;border-radius:12px;background:#16223f;flex:none}
+#newsModal .news-item.unread{border-color:#35508c}
+#newsModal .news-head{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:12px;background:none;border:0;color:#e6edfb;text-align:left;cursor:pointer}
+#newsModal .news-dot{flex:none;width:8px;height:8px;border-radius:50%;background:transparent}
+#newsModal .news-item.unread .news-dot{background:#e63946}
+#newsModal .news-title{flex:1;min-width:0;font-size:15px;font-weight:700;line-height:1.4}
+#newsModal .news-item:not(.unread) .news-title{color:#aebbd6;font-weight:600}
+#newsModal .news-date{flex:none;color:#8fa0c2;font-size:12px}
+#newsModal .news-arrow{flex:none;color:#8fa0c2;font-size:13px;transition:transform .15s}
+#newsModal .news-item.open .news-arrow{transform:rotate(180deg)}
+#newsModal .news-body{padding:0 12px 12px 28px;color:#c7d2ea;font-size:14px;line-height:1.7}
+#newsModal .news-body p{margin:0 0 8px}
+#newsModal .news-body p:last-child{margin-bottom:0}
+#newsModal .news-highlight{color:#f5c542;font-weight:700}
+#newsModal .news-empty{color:#8fa0c2;text-align:center;margin:12px 0}
 
 /* 房地產地圖 v122（#homePage #mapView 命名空間，頂部與底部導覽保留） */
 #homePage #mapView{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}

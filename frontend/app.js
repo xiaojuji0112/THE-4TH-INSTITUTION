@@ -42,7 +42,7 @@ function renderHome(me){if(!me)return;
  {const _t=tierOf(me.challenge);$('homeName').innerHTML=esc(me.name)+'・<span class="rank '+tierCls(_t)+'">'+esc(_t)+'</span>'}
  {const total=me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0);$('homeCash').textContent=fmt(total);$('homeCash2').textContent=fmt(me.cash||0);if($('pCash'))$('pCash').textContent=fmt(total)} // 總資產＝現金＋地產市值；第二格可用資產只顯示現金（不含房地產）
  if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0)));
- syncCoins(me.coins||0);
+ syncCoins(me.coins||0);if(window.__t4AnnReady)updateBellBadge(); // 登入/換帳號後未讀數依玩家名重算
  if($('pLand')&&me.landCount!=null)$('pLand').textContent=me.landCount+' 處';if($('homeLand')&&me.landCount!=null)$('homeLand').textContent=me.landCount+' 處';
  if($('homeLv')&&me.level)$('homeLv').textContent='LV.'+me.level+' 經驗值 '+(me.xpInLevel||0)+' / '+(me.xpNeed||60);
  if($('homeExpBar')&&me.xpNeed)$('homeExpBar').style.width=Math.min(100,(me.xpInLevel||0)/me.xpNeed*100)+'%';
@@ -84,7 +84,7 @@ $('dailyRewardModal').onclick=e=>{if(e.target.id==='dailyRewardModal')closeDaily
 /* 活動獎勵彈窗：2026-12-17 台股大漲全體 +1,500、2026-12-18 騰輝電子-KY 全體 +555 法人幣已發放；後端查帳本確認有領到才跳（發放後新註冊玩家不誤跳），本機以玩家名記已看、只跳一次，不做常態輪詢 */
 let eventRewardCheckedName='';
 function eventSeen(key){try{const r=JSON.parse(localStorage.getItem(key+'-seen')||'null');return !!(r&&r.name===localStorage.getItem('t4-name'))}catch(e){return false}}
-function markEventSeen(key){try{localStorage.setItem(key+'-seen',JSON.stringify({name:localStorage.getItem('t4-name')}))}catch(e){}}
+function markEventSeen(key){try{localStorage.setItem(key+'-seen',JSON.stringify({name:localStorage.getItem('t4-name')}))}catch(e){}if(window.__t4AnnReady)updateBellBadge()} // 已讀標記與鈴鐺公告列表共用：彈窗看過列表同步已讀，列表先看過不再跳彈窗
 function rallySeen(){return eventSeen('t4-rally-20261217')}
 function markRallySeen(){markEventSeen('t4-rally-20261217')}
 function tenghuiSeen(){return eventSeen('t4-tenghui-20261218')}
@@ -122,6 +122,26 @@ function closeEngineUpdate(){$('engineUpdateModal').classList.add('hidden');mayb
 $('engineUpdateClose').onclick=closeEngineUpdate;
 $('engineUpdateOk').onclick=closeEngineUpdate;
 $('engineUpdateModal').onclick=e=>{if(e.target.id==='engineUpdateModal')closeEngineUpdate()};
+/* 公告鈴鐺列表 v185：公告內容寫在前端、已讀以玩家名記本機（與彈窗共用同一套 eventSeen 標記），不查後端、不增加 D1 讀寫；新增公告往 ANNOUNCEMENTS 加一筆（key 須與彈窗已看 key 一致）即可，過期自動從列表與未讀數消失 */
+const ANNOUNCEMENTS=[
+ {key:'t4-engine-update-20261218',title:'📈 交易走勢系統更新',date:'2026/12/18',expires:'2026-12-25T23:59:59+08:00',body:['走勢計算升級了，不再只是純隨機。','現在市場會出現上漲、下跌、盤整、突破、恐慌殺盤、逼空急拉等狀態；成交量也會和價格互相配合——帶量突破比較容易延續，無量上漲比較容易停滯。','前高、前低和均線附近會形成支撐與壓力，重大事件的影響也會延續幾根 K 線，不再只衝一下就結束。','技術分析會比以前更有參考價值，但市場仍然有不確定性，不保證獲利。'],highlight:'今天 14:30 後開的新場次開始適用，進行中的場次不受影響。'},
+ {key:'t4-tenghui-20261218',title:'😭 騰輝電子-KY 我恨你',date:'2026/12/18',expires:'2027-01-01T23:59:59+08:00',body:['嘎了我15786'],highlight:'🪙 法人幣 +555（發放當下已註冊的玩家已發放到帳戶）'},
+ {key:'t4-rally-20261217',title:'📈 台股大漲獎勵',date:'2026/12/17',expires:'2026-12-31T23:59:59+08:00',body:['今天台股大漲，第四法人與大家同樂！'],highlight:'🪙 法人幣 +1,500（發放當下已註冊的玩家已發放到帳戶）'},
+ {key:'t4-news-v1-20261215',title:'📢 更新公告 · v1.0 正式版',date:'2026/12/15',expires:'2026-12-29T23:59:59+08:00',body:['🎉《第四法人》v1.0 正式版登場：《韭菜的逆襲》第二代','六大模式：波段／當沖／期貨／美股／虛擬幣／段位挑戰賽，台股 2,362 檔、融資融券與槓桿全還原','各市場專屬利多空消息：台股／美股／虛擬幣／期貨分開','房地產地圖擴大至 1000 地塊（信義・松山・南港・內湖・大安・文山・汐止），新增 16 地標，買地→蓋房→收租，升級 Lv.1–5，地標為獎勵；未掛牌地產可用當前地價 5 倍強制收購（可連續收購，每次再 5 倍；被強制收購後 24 小時冷卻），每人最多持有 50 地塊；地產分京級／兆級／億級／千萬級四級定價','成就 188 個、法人幣商店（頭像框／個人背景／自訂稱號）、排行榜六榜','結算獲得法人幣與經驗；現金低於 50 萬自動重置 100 萬','虛擬交易教育遊戲，所有公司、價格與事件皆為虛構，不構成任何投資建議']}
+];
+function annVisible(){return ANNOUNCEMENTS.filter(x=>Date.now()<=Date.parse(x.expires))}
+function annUnreadCount(){if(!localStorage.getItem('t4-name'))return 0;return annVisible().filter(x=>!eventSeen(x.key)).length}
+function updateBellBadge(){const b=$('bellBadge');if(!b)return;const n=annUnreadCount();b.textContent=n>9?'9+':String(n);b.classList.toggle('hidden',n===0);$('bellBtn').setAttribute('aria-label',n?('公告，'+n+' 則未讀'):'公告')}
+function renderAnnouncements(){const list=annVisible();
+ $('newsList').innerHTML=list.length?list.map(x=>{const read=eventSeen(x.key);
+  return '<div class="news-item'+(read?'':' unread')+'" data-key="'+esc(x.key)+'"><button type="button" class="news-head"><span class="news-dot"></span><span class="news-title">'+esc(x.title)+'</span><span class="news-date">'+esc(x.date)+'</span><span class="news-arrow">▾</span></button><div class="news-body hidden">'+x.body.map(p=>'<p>'+esc(p)+'</p>').join('')+(x.highlight?'<p class="news-highlight">'+esc(x.highlight)+'</p>':'')+'</div></div>'}).join('')
+ :'<p class="news-empty">目前沒有公告</p>';
+ $('newsList').querySelectorAll('.news-item').forEach(item=>{item.querySelector('.news-head').onclick=()=>{
+   const body=item.querySelector('.news-body'),opening=body.classList.contains('hidden');
+   body.classList.toggle('hidden',!opening);item.classList.toggle('open',opening);
+   if(opening){markEventSeen(item.dataset.key);try{localStorage.removeItem(item.dataset.key+'-pending')}catch(e){}item.classList.remove('unread');updateBellBadge()}}})}
+window.__t4AnnReady=true;updateBellBadge();
+
 let homeRefreshPromise=null,homeRefreshQueued=false;
 async function refreshHome(forceNew){
  preloadStocks();prefetchFutSeed();
@@ -694,7 +714,7 @@ $('avatarUpload').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=
 
 // 公告與設定彈窗
 const bindModal=(openId,modalId,closeId,onOpen)=>{$(openId).onclick=()=>{if(onOpen)onOpen();$(modalId).classList.remove('hidden')};$(closeId).onclick=()=>$(modalId).classList.add('hidden');$(modalId).onclick=e=>{if(e.target.id===modalId)$(modalId).classList.add('hidden')}};
-bindModal('bellBtn','newsModal','newsClose');
+bindModal('bellBtn','newsModal','newsClose',renderAnnouncements); // 鈴鐺公告列表：開啟時重繪未讀/過期狀態
 bindModal('gearBtn','setModal','setClose',()=>{$('setBackup').textContent=localStorage.getItem('t4-backup')||'----';$('setName').value=localStorage.getItem('t4-name')||'';$('setMusic').checked=localStorage.getItem('t4-music')==='1';$('setSound').checked=localStorage.getItem('t4-sound')!=='0'});
 $('setMusic').onchange=e=>{localStorage.setItem('t4-music',e.target.checked?'1':'0');e.target.checked?startMusic():stopMusic()};
 $('setSound').onchange=e=>{localStorage.setItem('t4-sound',e.target.checked?'1':'0');if(e.target.checked)sfx.buy()};
