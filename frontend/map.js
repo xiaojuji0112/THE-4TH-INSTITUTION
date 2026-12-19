@@ -11,7 +11,7 @@ function loadSpriteData(src,globalKey,prefix){
 function ensureSprites(){if(spritesLoading)return;spritesLoading=true;
  if(!window.T4_BUILDINGS)loadSpriteData('frontend/building-data.js?v=126','T4_BUILDINGS','');
  if(!window.T4_LANDMARKS)loadSpriteData('frontend/landmark-data.js?v=161','T4_LANDMARKS','lm_')}
-let cam={x:1314,y:896,scale:.48},sel=null,loaded=false,loading=false,raf=0,myCount=0,landCap=100,assetInfo=null; // 初始放大顯示，標籤直接可見；myCount/landCap 後端回傳（持有上限 100）
+let cam={x:1314,y:896,scale:.48},sel=null,loaded=false,loading=false,raf=0,myCount=0,landCap=100,assetInfo=null,lmInfo={need:8,reward:500,radius:700,claimed:[]}; // 初始放大顯示，標籤直接可見；myCount/landCap 後端回傳（持有上限 100）
 const cv=()=>$('mapCanvas'),ctx=()=>cv().getContext('2d');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function resize(){const c=cv(),r=c.parentElement.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
@@ -301,7 +301,8 @@ function drawInPlotLabel(g,p,lines,force,compact){
  g.fillStyle='rgba(8,15,30,.88)';rr(g,x,y,w,h,9);g.fill();
  g.strokeStyle=p.mine?'#4ade80':'rgba(245,197,66,.7)';g.lineWidth=1.6;g.stroke();
  g.textAlign='center';
- wrapped.forEach((o,i)=>{g.fillStyle=o.li===0?'#fff':o.li===1?'#f5c542':'#aebbd6';
+ const NC_HEX={nc_gold:'#f5c542',nc_ice:'#7dd3fc',nc_rose:'#f9a8d4',nc_violet:'#c084fc',nc_rainbow:'#ff7ad9'};
+ wrapped.forEach((o,i)=>{g.fillStyle=o.li===0?'#fff':o.li===1?'#f5c542':(NC_HEX[p.ownerColor]||'#aebbd6');
   g.font=`${o.li===0?800:600} ${o.li===0?fs:Math.max(8,fs-2)}px "Microsoft JhengHei",sans-serif`;
   g.fillText(o.t,x+w/2,y+fs+(compact?2:3)+i*(compact?fs+1:fs+3))});
 }
@@ -309,7 +310,7 @@ function drawLabel(g,p,force){
  if(!force&&cam.scale<.5&&p.type!=='landmark')return;
  const price=p.listPrice||p.price;
  const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
- const sub=p.type==='landmark'?(p.tier||'京級')+'地標・獎勵':p.level>0?(bt?bt.name:'建築'):(p.tier?p.tier+'・':'')+'空地'; // 標籤顯示地產等級（京/兆/億/千萬級），不顯示建築等級
+ const sub=p.type==='landmark'?((p.lmClaimed?'地標・獎勵已領':'地標・周邊 '+(p.lmMine||0)+'/'+lmInfo.need+' 領獎 🪙'+lmInfo.reward)):p.level>0?(bt?bt.name:'建築'):(p.tier?p.tier+'・':'')+'空地'; // 標籤顯示地產等級（京/兆/億/千萬級），不顯示建築等級
  const owner=p.owner?('持有者：'+p.owner):'系統出售';
  /* 已建造：標籤縮成上方小條讓房子完整露出。小格子三行短字（名稱／價格／持有者），
     大格子三行但高度封頂；完整資訊點地塊在下方資訊卡看 */
@@ -322,6 +323,10 @@ function drawLabel(g,p,force){
 }
 function applyData(d){
  (d.plots||[]).forEach(r=>{const p=plots[r.id];if(p)Object.assign(p,r)});
+ if(d.landmark)lmInfo=d.landmark;
+ plots.forEach(p=>{if(p.type!=='landmark')return;const cx=p.x+p.w/2,cy=p.y+p.h/2;
+  p.lmMine=plots.filter(q=>q.mine&&q.type!=='landmark'&&Math.hypot(q.x+q.w/2-cx,q.y+q.h/2-cy)<=lmInfo.radius).length;
+  p.lmClaimed=(lmInfo.claimed||[]).includes(p.id)}); // 地標周邊進度（資料載入時算一次，不在繪圖迴圈算）
  if($('mapCash'))$('mapCash').textContent=fmt(d.cash);
  if(typeof syncCoins==='function')syncCoins(d.coins);else if($('mapCoins'))$('mapCoins').textContent=(d.coins||0).toLocaleString();
  myCount=d.myCount||0;landCap=d.landCap||100;assetInfo={cash:d.cash,coins:d.coins||0,myValue:d.myValue||0,totalAssets:d.totalAssets};
@@ -350,7 +355,9 @@ function renderPanel(){
  const typeName=p.type==='landmark'?'地標':p.level>0?((bt?bt.icon+' '+bt.name:'建築')+' Lv.'+p.level+(p.level>=5?' ★MAX':'')):(p.mine?'已購空地（未開發）':'空地');
  const rent=p.rentPerDay||T4Engine.landRentPerDay(p,p.level,p.buildingType);
  let actions='',picker='';
- if(p.type==='landmark'&&!p.mine)actions='<span class="map-max">★ 地標暫不開放購買，之後作獎勵</span>';
+ if(p.type==='landmark')actions=p.lmClaimed?'<span class="map-max">★ 地標獎勵已領取 🪙'+lmInfo.reward+'</span>'
+  :(p.lmMine||0)>=lmInfo.need?panelBtn('landmark','領取地標獎勵 🪙'+lmInfo.reward+' 法人幣','gold')
+  :panelBtn('landmark','周邊持有 '+(p.lmMine||0)+' / '+lmInfo.need+' 塊・達標領 🪙'+lmInfo.reward,'','',true);
  else if(!p.owner)actions=myCount>=landCap?panelBtn('buy','已達持有上限 '+landCap+' 地塊','','',true):panelBtn('buy','購買空地 '+fmt(price),'gold');
  else if(p.mine){
   if(p.type!=='landmark'&&p.level===0){
@@ -374,9 +381,9 @@ function renderPanel(){
  }
  el.innerHTML=`<button type="button" class="map-panel-x" data-act="close">✕</button>
   <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}${p.tier?'・'+esc(p.tier):''}・${p.district||(p.id<120?'信義區':'松山・南港')}${p.zone?'・'+esc(p.zone):''}</span>
-  <div class="map-panel-grid"><div><span>價格${p.tier?'（'+esc(p.tier)+'）':''}</span><b>${fmt(price)}</b></div>
-  <div><span>持有者</span><b>${p.owner?esc(p.owner)+(p.mine?'（你）':''):'系統出售'}</b></div>
-  <div><span>租金/日</span><b>${p.type!=='landmark'&&p.level===0?'蓋房後產生':fmt(rent)}</b></div></div>
+  <div class="map-panel-grid">${p.type==='landmark'
+   ?'<div><span>地標獎勵</span><b>🪙'+lmInfo.reward+' 法人幣</b></div><div><span>周邊持有</span><b>'+(p.lmMine||0)+' / '+lmInfo.need+' 塊</b></div><div><span>領取狀態</span><b>'+(p.lmClaimed?'已領取 ✓':'未領取')+'</b></div>'
+   :'<div><span>價格'+(p.tier?'（'+esc(p.tier)+'）':'')+'</span><b>'+fmt(price)+'</b></div><div><span>持有者</span><b class="'+(p.ownerColor||'')+'">'+(p.owner?esc(p.owner)+(p.mine?'（你）':''):'系統出售')+'</b></div><div><span>租金/日</span><b>'+(p.level===0?'蓋房後產生':fmt(rent))+'</b></div>'}</div>
   ${picker}</div>
   <div class="map-panel-actions">${actions}</div>`;
 }
@@ -424,7 +431,8 @@ async function act(kind,btype){
  const target=sel;if(kind==='list'){openListModal(target);return}acting=true;
  try{
   let d;
-  if(kind==='buy')d=await api('/lands/buy',{plotId:target.id});
+  if(kind==='landmark')d=await api('/lands/landmark-claim',{plotId:target.id});
+  else if(kind==='buy')d=await api('/lands/buy',{plotId:target.id});
   else if(kind==='force'){
    const fp=target.price*5;
    if(!confirm('強制收購「'+target.name+'」？\n當前地價 '+fmt(target.price)+' × 5 倍＝'+fmt(fp)+'\n原持有人將收到 95%（'+fmt(Math.round(fp*.95))+'）＋已累積租金。\n成交後地價變為 '+fmt(fp)+'，下次強制收購再乘 5 倍（'+fmt(fp*5)+'），且此地塊 24 小時內不可再被強制收購。'))return;
@@ -438,7 +446,7 @@ async function act(kind,btype){
   else if(kind==='unlist')d=await api('/lands/list',{plotId:target.id,price:null});
   applyData(d);
   const done=plots[target.id]||target;
-  toast(kind==='force'?'⚔️ 已強制收購「'+done.name+'」（地價 5 倍 '+fmt(d.paid)+'），24 小時冷卻後下次強制收購需 '+fmt(done.price*5):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':'已取消掛牌');
+  toast(kind==='landmark'?'★ 地標獎勵入帳 🪙'+(d.reward||lmInfo.reward)+' 法人幣':kind==='force'?'⚔️ 已強制收購「'+done.name+'」（地價 5 倍 '+fmt(d.paid)+'），24 小時冷卻後下次強制收購需 '+fmt(done.price*5):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':'已取消掛牌');
  }catch(e){alert(e.message);loadMap()}
  finally{acting=false}
 }

@@ -192,7 +192,7 @@ h1{font-size:clamp(24px,8vw,34px)}
 #homePage .av-main p{color:#8fa0c2;font-size:12px;margin:2px 0 5px}
 #homePage .av-prog{height:5px;background:#26365e;border-radius:3px;overflow:hidden}
 #homePage .av-prog i{display:block;height:100%;background:#f5c542}
-#homePage .av-num{flex:none;color:#8fa0c2;font-size:12px;text-align:right;min-width:52px}
+#homePage .av-num{flex:none;color:#8fa0c2;font-size:11px;line-height:1.55;text-align:right;min-width:68px} /* 成就進度＋還差多少兩行 */
 #homePage .av-row.unlocked .av-num{color:#f5c542;font-weight:800}
 /* 點擊即時回饋（限定主頁/交易頁） */
 #homePage button:active,#tradePage button:active{transform:scale(.97)}
@@ -209,8 +209,8 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .bv-tier,#homePage .bv-title{font-size:10px;padding:0 5px}
 #homePage .bv-val{font-size:14px}
 #homePage .bv-name small{font-size:10px}
-#homePage .bv-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#homePage .bv-tabs button{padding:7px 2px;font-size:13px;white-space:nowrap}
+#homePage .bv-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px} /* 七榜 4+3 排，手機不爆版 */
+#homePage .bv-tabs button{padding:7px 1px;font-size:12px;white-space:nowrap}
 #homePage .bv-name{white-space:normal;overflow:visible;text-overflow:clip}
 #homePage .bv-nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #homePage .bv-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
@@ -577,3 +577,22 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #maintOverlay .maint-main{font-size:22px;font-weight:900;color:#f5c542;margin:0 0 14px}
 #maintOverlay .maint-sub{color:#aebbd6;font-size:15px;line-height:1.7;margin:0 0 18px}
 #maintOverlay .maint-count{color:#8fa0c2;font-size:14px;margin:0}
+
+/* 名字顏色（商店 v192）：主頁/個人資料/排行榜/玩家卡/地圖持有人共用，class＝商品 id */
+.nc_gold{color:#f5c542!important}
+.nc_ice{color:#7dd3fc!important}
+.nc_rose{color:#f9a8d4!important}
+.nc_violet{color:#c084fc!important}
+.nc_rainbow{background:linear-gradient(90deg,#ff5f6d,#ffc371,#f9f871,#6bffb8,#4cc9f0,#b388ff);-webkit-background-clip:text;background-clip:text;color:transparent!important}
+#homePage .shop-av.nc-sample{font-weight:900;font-size:20px;display:flex;align-items:center;justify-content:center}
+#homePage .shop-pv-name{font-size:30px;font-weight:900;text-align:center;padding:22px 0}
+#homePage .rar-限定{color:#7dd3fc;border-color:#38bdf8}
+/* 冬季限定背景（v192，2027/1/31 下架、已買保留） */
+#homePage .cardbg-bg_winter1,#homePage .bv-row.cardbg-bg_winter1,#pModal .cardbg-bg_winter1,#playerModal .cardbg-bg_winter1{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter1) center/cover;border:1px solid #35508c}
+#homePage .cardbg-bg_winter2,#homePage .bv-row.cardbg-bg_winter2,#pModal .cardbg-bg_winter2,#playerModal .cardbg-bg_winter2{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter2) center/cover;border:1px solid #35508c}
+#homePage .cardbg-bg_winter3,#homePage .bv-row.cardbg-bg_winter3,#pModal .cardbg-bg_winter3,#playerModal .cardbg-bg_winter3{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter3) center/cover;border:1px solid #35508c}
+#homePage .cardbg-bg_winter4,#homePage .bv-row.cardbg-bg_winter4,#pModal .cardbg-bg_winter4,#playerModal .cardbg-bg_winter4{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter4) center/cover;border:1px solid #35508c}
+#homePage .cardbg-bg_winter5,#homePage .bv-row.cardbg-bg_winter5,#pModal .cardbg-bg_winter5,#playerModal .cardbg-bg_winter5{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter5) center/cover;border:1px solid #35508c}
+#homePage .cardbg-bg_winter6,#homePage .bv-row.cardbg-bg_winter6,#pModal .cardbg-bg_winter6,#playerModal .cardbg-bg_winter6{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter6) center/cover;border:1px solid #35508c}
+#homePage .cardbg-bg_winter7,#homePage .bv-row.cardbg-bg_winter7,#pModal .cardbg-bg_winter7,#playerModal .cardbg-bg_winter7{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter7) center/cover;border:1px solid #35508c}
+#homePage .cardbg-bg_winter8,#homePage .bv-row.cardbg-bg_winter8,#pModal .cardbg-bg_winter8,#playerModal .cardbg-bg_winter8{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter8) center/cover;border:1px solid #35508c}

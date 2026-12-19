@@ -3,7 +3,7 @@
 async function auth(env,req){
  const t=(req.headers.get("Authorization")||"").replace("Bearer ","");if(!t)return null;
  const h=await sha(t);
- return await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,u.custom_title,u.avatar_frame,u.card_bg,a.cash,a.coins,a.peak_cash,COALESCE(a.xp,0) xp FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.token_hash=?").bind(h).first();
+ return await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,u.custom_title,u.avatar_frame,u.card_bg,u.name_color,a.cash,a.coins,a.peak_cash,COALESCE(a.xp,0) xp FROM users u JOIN user_assets a ON a.user_id=u.id WHERE u.token_hash=?").bind(h).first();
 }
 async function issueToken(env,userId){
  const token=crypto.randomUUID()+crypto.randomUUID();
@@ -34,7 +34,9 @@ async function sessionView(env,s){
 }
 
 let sessColsReady=false;
-const SCHEMA_VERSION="2026-12-16-diet-2"; // schema/索引變更時遞增；冷啟動只讀 app_meta 一列確認版本，不再每次跑 PRAGMA/CREATE/回填掃表
+const SCHEMA_VERSION="2026-12-20-v192b";
+const weekStartTaipei=(d=new Date())=>{const t=new Date(d.getTime()+8*3600e3);const dow=(t.getUTCDay()+6)%7;const m=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()-dow));return m.toISOString().slice(0,10)}; // 台北週一日期（週榜週期）
+const weekBoundsUtc=ws=>{const a=Date.parse(ws+"T00:00:00+08:00");return[new Date(a).toISOString().slice(0,19).replace("T"," "),new Date(a+7*864e5).toISOString().slice(0,19).replace("T"," ")]}; // schema/索引變更時遞增；冷啟動只讀 app_meta 一列確認版本，不再每次跑 PRAGMA/CREATE/回填掃表
 async function ensureSessCols(env){
  if(sessColsReady)return;
  try{const v=await env.DB.prepare("SELECT v FROM app_meta WHERE k='schema_version'").first();
@@ -49,6 +51,7 @@ async function ensureSessCols(env){
  if(!ucols.includes("avatar_frame"))await env.DB.prepare("ALTER TABLE users ADD COLUMN avatar_frame TEXT").run();
  if(!ucols.includes("card_bg"))await env.DB.prepare("ALTER TABLE users ADD COLUMN card_bg TEXT").run();
  if(!ucols.includes("custom_title"))await env.DB.prepare("ALTER TABLE users ADD COLUMN custom_title TEXT").run();
+ if(!ucols.includes("name_color"))await env.DB.prepare("ALTER TABLE users ADD COLUMN name_color TEXT").run(); // 商店名字顏色裝備欄位
  const acols=(await env.DB.prepare("PRAGMA table_info(user_assets)").all()).results.map(c=>c.name);
  if(!acols.includes("xp"))await env.DB.prepare("ALTER TABLE user_assets ADD COLUMN xp INTEGER NOT NULL DEFAULT 0").run();
  if(!acols.includes("peak_cash")){await env.DB.prepare("ALTER TABLE user_assets ADD COLUMN peak_cash INTEGER").run();
@@ -81,7 +84,16 @@ async function ensureSessCols(env){
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sessions_created ON market_sessions(created_at)").run(); // 今日場次以時間範圍查詢走索引，不用 date() 逐列掃
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL)").run();
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_feedback_user_created ON feedback(user_id,created_at)").run();
- await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sessions_user_settled ON market_sessions(user_id,settled_at)").run(); // /me 今日損益只讀今日結算列
+ const fcols=(await env.DB.prepare("PRAGMA table_info(feedback)").all()).results.map(c=>c.name);
+ if(!fcols.includes("kind"))await env.DB.prepare("ALTER TABLE feedback ADD COLUMN kind TEXT NOT NULL DEFAULT 'user'").run(); // user=玩家反饋、settle_auto=結算失敗系統自動回報
+ if(!fcols.includes("ref"))await env.DB.prepare("ALTER TABLE feedback ADD COLUMN ref TEXT").run();
+ await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_auto_ref ON feedback(ref) WHERE kind='settle_auto' AND ref IS NOT NULL").run(); // 同場次自動回報只記一筆
+ await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_feedback_kind_created ON feedback(kind,created_at)").run();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS weekly_profit(week_start TEXT NOT NULL,user_id TEXT NOT NULL,profit REAL NOT NULL DEFAULT 0,plays INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(week_start,user_id))").run(); // 本週獲利榜：結算時累計，不每次掃場次
+ await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_weekly_profit_rank ON weekly_profit(week_start,profit DESC)").run();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS landmark_rewards(user_id TEXT NOT NULL,plot_id INTEGER NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,plot_id))").run(); // 地標獎勵每人每地標只領一次
+ {const ws=weekStartTaipei(),[wb,we]=weekBoundsUtc(ws);const has=await env.DB.prepare("SELECT COUNT(*) c FROM weekly_profit WHERE week_start=?").bind(ws).first();
+  if(!has.c)await env.DB.prepare("INSERT OR IGNORE INTO weekly_profit(week_start,user_id,profit,plays) SELECT ?,user_id,SUM(CAST(json_extract(result_json,'$.profit') AS REAL)),COUNT(*) FROM market_sessions WHERE mode<>'challenge' AND result_json IS NOT NULL AND COALESCE(settled_at,finished_at)>=? AND COALESCE(settled_at,finished_at)<? GROUP BY user_id").bind(ws,wb,we).run();} // 本週歷史結算一次性回填（挑戰賽不計）
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS app_meta(k TEXT PRIMARY KEY,v TEXT)").run();
  await env.DB.prepare("INSERT OR REPLACE INTO app_meta(k,v) VALUES('schema_version',?)").bind(SCHEMA_VERSION).run();
  sessColsReady=true;
@@ -300,7 +312,8 @@ async function grantAchievements(env,user){ // 僅結算同步與成就頁必要
    const list=ACH_DEFS.map(([id,cat,icon,name,desc,title,rarity,coins,metric,target,fmtType])=>{
      const gate=PLAY_GATE[rarity]||1;
      const curRaw=st[metric]||0,unlocked=already.has(id)||(curRaw>=target&&(st.plays||0)>=gate),hidden=cat==='隱藏與傳說'&&!unlocked;
-     return{id,cat,icon:hidden?'❓':icon,name:hidden?'???':name,desc:hidden?'隱藏成就，解鎖後揭曉':desc+(gate>1?'（需完成 '+gate+' 場結算）':''),title:hidden?'???':title,rarity,coins,cur:hidden?0:(unlocked?target:Math.min(curRaw,target)),target:hidden?1:target,unlocked,fmtType}});
+     const plays=st.plays||0,progress=hidden?0:unlocked?100:Math.max(0,Math.min(100,Math.min(target?curRaw/target:1,gate?plays/gate:1)*100));
+     return{id,cat,icon:hidden?'❓':icon,name:hidden?'???':name,desc:hidden?'隱藏成就，解鎖後揭曉':desc+(gate>1?'（需完成 '+gate+' 場結算）':''),title:hidden?'???':title,rarity,coins,cur:hidden?0:(unlocked?target:Math.min(curRaw,target)),target:hidden?1:target,unlocked,fmtType,hidden,gate,plays,progress,remain:hidden?0:Math.max(0,target-curRaw),gateRemain:Math.max(0,gate-plays)}});
    list.sort((a,b)=>(RAR_RANK[a.rarity]??0)-(RAR_RANK[b.rarity]??0)||a.id-b.id); // 稀有度低→高（普通→神話，反向排序）
    // 首次解鎖才發法人幣，帳本留痕，防重複；結算瘦身：成就紀錄逐個寫（紀錄本身），法人幣更新與帳本合併成一次（ref 列全部成就 id 可追溯，金額=總和），前端清單/每成就幣數不變
    const newlyUnlocked=[];
@@ -320,7 +333,9 @@ async function grantAchievements(env,user){ // 僅結算同步與成就頁必要
 }
 
 /* 房地產：後端權威目錄/價格/扣款/租金（前端僅顯示與送意圖） */
-const LAND_CAP=100; // 每人持有地塊上限（2026-12-20 Huang 指示 50→100；已超額者不沒收，降到上限以下前不可再買入）
+const LAND_CAP=100;
+const LANDMARK_NEED=8,LANDMARK_REWARD=500,LANDMARK_RADIUS=700; // 地標獎勵：持有地標中心700單位內任8塊非地標地，領500法人幣，每人每地標一次
+const landmarkNearbyIds=lm=>{const cx=lm.x+lm.w/2,cy=lm.y+lm.h/2;return LAND_PLOTS.filter(q=>q.type!=="landmark"&&Math.hypot(q.x+q.w/2-cx,q.y+q.h/2-cy)<=LANDMARK_RADIUS).map(q=>q.id)}; // 每人持有地塊上限（2026-12-20 Huang 指示 50→100；已超額者不沒收，降到上限以下前不可再買入）
 let landsEnsuredAt=0;
 const LAND_CATALOG_V=LAND_PLOTS.length+":"+LAND_PLOTS.reduce((h,p)=>((h*31+(p.price/1000000))%1000000007),7); // 目錄指紋：逐塊雜湊（京級總和會超出 JS 安全整數、加總指紋對小改價不敏感，改雜湊確保任一地價變更即改變）
 async function ensureLands(env){
@@ -385,16 +400,17 @@ async function landsView(env,user,extra={},onlyId=null){
  let rows;
  if(onlyId==null){
   if(!landsRowsCache.rows||Date.now()-landsRowsCache.t>=15000)
-   landsRowsCache={t:Date.now(),rows:(await env.DB.prepare("SELECT l.*,u.name owner_name FROM lands l LEFT JOIN users u ON u.id=l.owner_id ORDER BY l.plot_id").all()).results};
+   landsRowsCache={t:Date.now(),rows:(await env.DB.prepare("SELECT l.*,u.name owner_name,u.name_color owner_color FROM lands l LEFT JOIN users u ON u.id=l.owner_id ORDER BY l.plot_id").all()).results};
   rows=landsRowsCache.rows;
  }else{landsRowsCache.t=0; // 地塊異動後全量快取失效，下次開地圖重抓
-  rows=(await env.DB.prepare("SELECT l.*,u.name owner_name FROM lands l LEFT JOIN users u ON u.id=l.owner_id WHERE l.plot_id=?").bind(onlyId).all()).results}
+  rows=(await env.DB.prepare("SELECT l.*,u.name owner_name,u.name_color owner_color FROM lands l LEFT JOIN users u ON u.id=l.owner_id WHERE l.plot_id=?").bind(onlyId).all()).results}
  const a=await env.DB.prepare("SELECT cash,coins FROM user_assets WHERE user_id=?").bind(user.id).first();
  const mine=onlyId==null?rows.filter(r=>r.owner_id===user.id)
   :(await env.DB.prepare("SELECT plot_id,price,level,building_type FROM lands WHERE owner_id=?").bind(user.id).all()).results;
  const landValue=mine.reduce((sum,r)=>{const pl=landPlot(r.plot_id);let v=r.price;if(pl&&pl.type!=="landmark"&&r.level>0){const bt=r.building_type||"apartment";for(let lv=0;lv<r.level;lv++)v+=landBuildCost(pl,lv,bt)}return sum+v},0); // 地產市值＝購入價＋建造/升級投入，與 /me 同口徑，買房後主頁總資產即時同步
- return{ok:true,...extra,cash:a.cash,coins:a.coins,myCount:mine.length,landCap:LAND_CAP,myValue:landValue,landValue,totalAssets:a.cash+landValue,
-  plots:rows.map(r=>{const pl=landPlot(r.plot_id);const bt=r.building_type||(r.level>0&&pl.type!=="landmark"?"apartment":null);const cd=r.force_cooldown_until?Date.parse(r.force_cooldown_until.replace(" ","T")+"Z"):null;return{id:r.plot_id,owner:r.owner_name||null,mine:r.owner_id===user.id,price:r.price,listPrice:r.list_price,level:r.level,buildingType:bt,rentPerDay:landRentPerDay(pl,r.level,bt),forceCooldownUntil:cd&&cd>Date.now()?cd:null}})};
+ const lmClaimed=(await env.DB.prepare("SELECT plot_id FROM landmark_rewards WHERE user_id=?").bind(user.id).all()).results.map(r=>r.plot_id); // 本人已領地標（最多24列，PK前綴查詢）
+ return{ok:true,...extra,cash:a.cash,coins:a.coins,myCount:mine.length,landCap:LAND_CAP,myValue:landValue,landValue,totalAssets:a.cash+landValue,landmark:{need:LANDMARK_NEED,reward:LANDMARK_REWARD,radius:LANDMARK_RADIUS,claimed:lmClaimed},
+  plots:rows.map(r=>{const pl=landPlot(r.plot_id);const bt=r.building_type||(r.level>0&&pl.type!=="landmark"?"apartment":null);const cd=r.force_cooldown_until?Date.parse(r.force_cooldown_until.replace(" ","T")+"Z"):null;return{id:r.plot_id,owner:r.owner_name||null,ownerColor:r.owner_color||null,mine:r.owner_id===user.id,price:r.price,listPrice:r.list_price,level:r.level,buildingType:bt,rentPerDay:landRentPerDay(pl,r.level,bt),forceCooldownUntil:cd&&cd>Date.now()?cd:null}})};
 }
 async function debitCash(env,uid,amount,kind,ref){
  const up=await env.DB.prepare("UPDATE user_assets SET cash=cash-?,updated_at=datetime('now') WHERE user_id=? AND cash>=?").bind(amount,uid,amount).run();
@@ -444,11 +460,25 @@ export default{async fetch(req,env){
   }
   if(p==="/feedback"&&req.method==="POST"){
    const u=await auth(env,req);if(!u)return err("未登入",401);
-   const text=String(body.text||"").trim().slice(0,2000); // 上限 2000 字（原 500 會截斷詳細 bug 回報）if(!text)return err("請輸入反饋內容");
+   const text=String(body.text||"").trim().slice(0,2000); // 上限 2000 字（原 500 會截斷詳細 bug 回報）
+   if(!text)return err("請輸入反饋內容");
    const fbToday=await env.DB.prepare("SELECT COUNT(*) c FROM feedback WHERE user_id=? AND created_at>=datetime('now','+8 hours','start of day','-8 hours') AND created_at<datetime('now','+8 hours','start of day','+16 hours')").bind(u.id).first().catch(()=>({c:0})); // 台北今日範圍走 idx_feedback_user_created
    if(fbToday.c>=20)return err("今日意見反饋已達上限（20 則）",429);
-   await env.DB.prepare("INSERT INTO feedback(id,user_id,name,text,created_at) VALUES(?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),u.id,u.name,text).run();
+   await env.DB.prepare("INSERT INTO feedback(id,user_id,name,text,created_at,kind) VALUES(?,?,?,?,datetime('now'),'user')").bind(crypto.randomUUID(),u.id,u.name,text).run();
    return J({ok:true});
+  }
+  if(p==="/feedback/settle-auto"&&req.method==="POST"){ // 結算失敗系統自動回報：前端送診斷、後端驗證場次屬本人，同場次只記一筆、每日上限5筆
+   const u=await auth(env,req);if(!u)return err("未登入",401);
+   const sid=String(body.sessionId||"").slice(0,64);if(!sid)return err("缺少場次",400);
+   const sessRow=await env.DB.prepare("SELECT id,mode,stock_id,state FROM market_sessions WHERE id=? AND user_id=?").bind(sid,u.id).first();
+   if(!sessRow)return err("場次不存在",404);
+   const today=await env.DB.prepare("SELECT COUNT(*) c FROM feedback WHERE user_id=? AND kind='settle_auto' AND created_at>=datetime('now','+8 hours','start of day','-8 hours') AND created_at<datetime('now','+8 hours','start of day','+16 hours')").bind(u.id).first();
+   if(today.c>=5)return J({ok:true,recorded:false,reason:"daily_limit"});
+   const errMsg=String(body.error||"").slice(0,500).replace(/[\u0000-\u001f]/g," ");
+   const tc=Math.max(0,Math.min(10000,Math.floor(Number(body.tradeCount)||0))),fi=Math.max(0,Math.min(1000,Math.floor(Number(body.finalIdx)||0)));
+   const text="[系統自動回報] 結算失敗\n場次："+sid+"\n模式："+sessRow.mode+"\n標的："+sessRow.stock_id+"\n場次狀態："+(sessRow.state||"")+"\n交易筆數："+tc+"\nK棒位置："+fi+"\n錯誤："+errMsg;
+   const ins=await env.DB.prepare("INSERT OR IGNORE INTO feedback(id,user_id,name,text,created_at,kind,ref) VALUES(?,?,?,?,datetime('now'),'settle_auto',?)").bind(crypto.randomUUID(),u.id,u.name,text,"settle:"+sid).run();
+   return J({ok:true,recorded:!!ins.meta.changes});
   }
   if(p==="/auth/register"&&req.method==="POST"){
    if(await authRateLimited(env,req,"register",30))return err("嘗試次數過多，請 10 分鐘後再試",429);
@@ -491,7 +521,7 @@ export default{async fetch(req,env){
     if(up.meta.changes){bankruptReset=true;await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-user.cash,1000000,"me").run();user.cash=1000000}}
    const todayRows=(await env.DB.prepare("SELECT result_json FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL AND mode<>'challenge' AND settled_at>=datetime('now','+8 hours','start of day','-8 hours') AND settled_at<datetime('now','+8 hours','start of day','+16 hours')").bind(user.id).all()).results; // 台北今日結算範圍走 idx_sessions_user_settled，不掃本人全部場次
    let todayPnl=0;for(const r of todayRows){try{const j=JSON.parse(r.result_json);if(typeof j.profit==="number")todayPnl+=j.profit}catch(e){}}
-   return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash+landValue-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,bestDay:recDay?recDay.best_return:null,bestFutures:recFut?recFut.best_return:null,landValue,totalAssets:user.cash+landValue,challenge,tier:challenge.tier,landCount,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
+   return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash+landValue-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,nameColor:user.name_color||null,cash:user.cash,coins:user.coins,selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,bestDay:recDay?recDay.best_return:null,bestFutures:recFut?recFut.best_return:null,landValue,totalAssets:user.cash+landValue,challenge,tier:challenge.tier,landCount,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
   if(p==="/daily-login/claim"&&req.method==="POST")return J({ok:true,...await claimDailyLogin(env,user)}); // 專用領取接口，避免一般 /me 同步誤觸發
@@ -538,30 +568,43 @@ export default{async fetch(req,env){
   }
   if(p==="/leaderboard"&&req.method==="GET"){
    const COLS={swing:"r.best_swing_profit",day:"r.winrate_day",futures:"r.best_futures_profit",us:"r.best_us_profit",land:"r.land_count"};
-   const type=["cash","swing","day","futures","us","land"].includes(url.searchParams.get("type"))?url.searchParams.get("type"):"cash";
-   let rows,total;
+   const type=["cash","weekly","swing","day","futures","us","land"].includes(url.searchParams.get("type"))?url.searchParams.get("type"):"cash";
+   const ws=weekStartTaipei();
+   let rows,total,metaNote=null,myInfo=null;
    if(!boardCache[type]||Date.now()-boardCache[type].t>=60000)await resetBankruptForBoard(env);
    const bc=boardCache[type];
-   if(bc&&Date.now()-bc.t<60000){rows=bc.rows;total=bc.total}
+   if(bc&&Date.now()-bc.t<60000&&(type!=="weekly"||bc.week===ws)){rows=bc.rows;total=bc.total}
    else if(type==="cash"){
-    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,u.custom_title,u.avatar_frame,u.card_bg,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,a.cash value,COALESCE(cr.wins,0) chal_wins,COALESCE(cr.tier_level,0) chal_level FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' LEFT JOIN player_records cr ON cr.user_id=u.id AND cr.mode='challenge' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
+    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,u.custom_title,u.avatar_frame,u.card_bg,u.name_color,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,a.cash value,COALESCE(cr.wins,0) chal_wins,COALESCE(cr.tier_level,0) chal_level FROM users u JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' LEFT JOIN player_records cr ON cr.user_id=u.id AND cr.mode='challenge' ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100").all()).results;
+   }else if(type==="weekly"){ // 本週獲利：台北週一00:00起、非挑戰賽結算損益加總（地產/重置/admin/法人幣不計），結算時累計表+索引+60秒快取
+    rows=(await env.DB.prepare("SELECT u.id,u.name,u.avatar,u.title_ach,u.custom_title,u.avatar_frame,u.card_bg,u.name_color,a.cash,r.best_return best,w.plays plays,COALESCE(r.wins,0) wins,w.profit value,COALESCE(cr.wins,0) chal_wins,COALESCE(cr.tier_level,0) chal_level FROM weekly_profit w JOIN users u ON u.id=w.user_id JOIN user_assets a ON a.user_id=u.id LEFT JOIN player_records r ON r.user_id=u.id AND r.mode='swing' LEFT JOIN player_records cr ON cr.user_id=u.id AND cr.mode='challenge' WHERE w.week_start=? ORDER BY w.profit DESC,w.plays DESC,u.created_at ASC,u.id ASC LIMIT 100").bind(ws).all()).results;
    }else{
     const col=COLS[type];
     const rmode=type==="day"?"day":type==="futures"?"futures":type==="us"?"us":"swing";
-    rows=(await env.DB.prepare(`SELECT u.id,u.name,u.avatar,u.title_ach,u.custom_title,u.avatar_frame,u.card_bg,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,${col} value,COALESCE(cr.wins,0) chal_wins,COALESCE(cr.tier_level,0) chal_level FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='${rmode}' LEFT JOIN player_records cr ON cr.user_id=u.id AND cr.mode='challenge' WHERE ${col} IS NOT NULL ORDER BY ${col} DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100`).all()).results;
+    const dayCond=type==="day"?" AND r.plays>=10":""; // 當沖勝率榜至少10場才上榜，同勝率場次多者優先
+    const dayOrder=type==="day"?"r.winrate_day DESC,r.plays DESC,r.wins DESC,":"";
+    rows=(await env.DB.prepare(`SELECT u.id,u.name,u.avatar,u.title_ach,u.custom_title,u.avatar_frame,u.card_bg,u.name_color,a.cash,r.best_return best,COALESCE(r.plays,0) plays,COALESCE(r.wins,0) wins,${col} value,COALESCE(cr.wins,0) chal_wins,COALESCE(cr.tier_level,0) chal_level FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='${rmode}' LEFT JOIN player_records cr ON cr.user_id=u.id AND cr.mode='challenge' WHERE ${col} IS NOT NULL${dayCond} ORDER BY ${dayOrder}${col} DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 100`).all()).results;
    }
-   if(total==null){total=(await env.DB.prepare("SELECT COUNT(*) c FROM users").first()).c;boardCache[type]={t:Date.now(),rows,total}}
+   if(total==null){total=(await env.DB.prepare("SELECT COUNT(*) c FROM users").first()).c;boardCache[type]={t:Date.now(),rows,total,week:ws}}
    const meRow=rows.findIndex(r=>r.id===user.id);
    let myRank=meRow>=0?meRow+1:null;
    if(myRank==null&&type==="cash")myRank=(await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>?").bind(user.cash).first()).c+1;
+   if(type==="day"){const mine=await env.DB.prepare("SELECT plays,wins,winrate_day FROM player_records WHERE user_id=? AND mode='day'").bind(user.id).first();
+    const mp=mine?mine.plays:0,mw=mine?mine.wins:0;myInfo={plays:mp,wins:mw,minPlays:10};
+    metaNote=mp>=10?"至少 10 場才上榜":"你已打 "+mp+" 場，還差 "+(10-mp)+" 場上榜";
+    if(myRank==null&&mp>=10&&mine.winrate_day!=null)myRank=(await env.DB.prepare("SELECT COUNT(*) c FROM player_records WHERE mode='day' AND plays>=10 AND (winrate_day>? OR (winrate_day=? AND plays>?))").bind(mine.winrate_day,mine.winrate_day,mp).first()).c+1;}
+   if(type==="weekly"){const mine=await env.DB.prepare("SELECT profit,plays FROM weekly_profit WHERE week_start=? AND user_id=?").bind(ws,user.id).first();
+    myInfo={weekStart:ws,profit:mine?mine.profit:0,plays:mine?mine.plays:0};
+    metaNote=ws.slice(5).replace("-","/")+"（週一）起・只算交易結算損益";
+    if(myRank==null&&mine)myRank=(await env.DB.prepare("SELECT COUNT(*) c FROM weekly_profit WHERE week_start=? AND profit>?").bind(ws,mine.profit).first()).c+1;}
    const tierOf=r=>chalTierOf(r.chal_wins||0,r.chal_level||0).tier; // 段位由挑戰賽彈窗點選晉升
    const titleOf=r=>r.best>=1?"第四法人之神":r.best>=0.5?"傳奇操盤手":r.best>=0.3?"主升段狙擊手":r.best>=0.1?"波段獵手":r.wins>=10?"常勝法人":r.plays>=25?"市場倖存者":r.plays>=10?"股海老司機":r.cash>=1e8?"億級法人":r.cash>=1e7?"千萬法人":"韭菜之星";
-   return J({ok:true,type,total,myRank,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,avatarFrame:r.avatar_frame||null,cardBg:r.card_bg||null,title:r.custom_title||(ACH_DEFS.find(a=>a[0]===r.title_ach)||[])[5]||titleOf(r),tier:tierOf(r),challengeWins:r.chal_wins||0,cash:r.cash,best:r.best,value:r.value,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
+   return J({ok:true,type,total,myRank,metaNote,myInfo,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,avatarFrame:r.avatar_frame||null,cardBg:r.card_bg||null,nameColor:r.name_color||null,title:r.custom_title||(ACH_DEFS.find(a=>a[0]===r.title_ach)||[])[5]||titleOf(r),tier:tierOf(r),challengeWins:r.chal_wins||0,cash:r.cash,best:r.best,value:r.value,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
   }
-const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name:"鑽石頭像框",price:600,type:"frame"},titanium:{name:"鈦金頭像框",price:900,type:"frame"},king:{name:"王者頭像框",price:1200,type:"frame"},bg_navy:{name:"深海金流",price:1000,type:"bg"},bg_city:{name:"夜幕都會",price:1000,type:"bg"},bg_bull:{name:"金牛狂潮",price:1000,type:"bg"},bg_taipei:{name:"信義之巔",price:1000,type:"bg"},emerald:{name:"翡翠韭菜框",price:1500,type:"frame"},flame:{name:"熾焰紅寶框",price:1500,type:"frame"},frost:{name:"冰霜水晶框",price:1500,type:"frame"},shadow:{name:"暗影紫晶框",price:1500,type:"frame"},bg_leek:{name:"韭菜逆襲",price:1500,type:"bg"},bg_crash:{name:"崩盤警報",price:1500,type:"bg"},bg_galaxy:{name:"星河盤勢",price:1500,type:"bg"},bg_harbor:{name:"港都金潮",price:1500,type:"bg"},custom_title:{name:"自訂稱號",price:2000,type:"title"}};
+const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name:"鑽石頭像框",price:600,type:"frame"},titanium:{name:"鈦金頭像框",price:900,type:"frame"},king:{name:"王者頭像框",price:1200,type:"frame"},bg_navy:{name:"深海金流",price:1000,type:"bg"},bg_city:{name:"夜幕都會",price:1000,type:"bg"},bg_bull:{name:"金牛狂潮",price:1000,type:"bg"},bg_taipei:{name:"信義之巔",price:1000,type:"bg"},emerald:{name:"翡翠韭菜框",price:1500,type:"frame"},flame:{name:"熾焰紅寶框",price:1500,type:"frame"},frost:{name:"冰霜水晶框",price:1500,type:"frame"},shadow:{name:"暗影紫晶框",price:1500,type:"frame"},bg_leek:{name:"韭菜逆襲",price:1500,type:"bg"},bg_crash:{name:"崩盤警報",price:1500,type:"bg"},bg_galaxy:{name:"星河盤勢",price:1500,type:"bg"},bg_harbor:{name:"港都金潮",price:1500,type:"bg"},bg_winter1:{name:"雪夜星燈小鎮",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter2:{name:"藍色教堂彩窗",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter3:{name:"冰湖暮色",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter4:{name:"窗邊黑貓",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter5:{name:"藍調城市窗景",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter6:{name:"湖畔煙火",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter7:{name:"霧淞晨光",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter8:{name:"燭光書房",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},nc_gold:{name:"金色名字",price:800,type:"namecolor"},nc_ice:{name:"冰藍名字",price:1000,type:"namecolor"},nc_rose:{name:"玫瑰粉名字",price:1000,type:"namecolor"},nc_violet:{name:"紫色名字",price:1200,type:"namecolor"},nc_rainbow:{name:"彩虹漸層名字",price:2000,type:"namecolor"},custom_title:{name:"自訂稱號",price:2000,type:"title"}};
   if(p==="/shop"&&req.method==="GET"){
    const owned=(await env.DB.prepare("SELECT item_id FROM user_items WHERE user_id=?").bind(user.id).all()).results.map(r=>r.item_id);
-   return J({ok:true,coins:user.coins,customTitle:user.custom_title||null,equipped:user.avatar_frame||null,equippedBg:user.card_bg||null,items:Object.entries(FRAMES).map(([id,f])=>({id,...f,owned:owned.includes(id)}))});
+   return J({ok:true,coins:user.coins,customTitle:user.custom_title||null,equipped:user.avatar_frame||null,equippedBg:user.card_bg||null,equippedNameColor:user.name_color||null,items:Object.entries(FRAMES).map(([id,f])=>({id,...f,owned:owned.includes(id)}))});
   }
   if(p==="/shop/buy"&&req.method==="POST"){
    const id=String(body.itemId||""),f=FRAMES[id];if(!f)return err("商品不存在",404);
@@ -577,10 +620,11 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     await env.DB.prepare("INSERT OR IGNORE INTO user_items(user_id,item_id,price,acquired_at) VALUES(?,?,?,datetime('now'))").bind(user.id,id,f.price).run();
     const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
     await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"shop_coins",-f.price,bal.coins,"shop:"+id).run();
-    return J({ok:true,coins:bal.coins,customTitle:title,equipped:user.avatar_frame,equippedBg:user.card_bg,owned:true});
+    return J({ok:true,coins:bal.coins,customTitle:title,equipped:user.avatar_frame,equippedBg:user.card_bg,equippedNameColor:user.name_color||null,owned:true});
    }
    const ownedRow=await env.DB.prepare("SELECT item_id FROM user_items WHERE user_id=? AND item_id=?").bind(user.id,id).first();
-   if(!ownedRow&&user.coins<f.price)return err("法人幣不足",400); // 已擁有商品（頭像框/背景）不重複收費
+   if(f.until&&!ownedRow&&Date.now()>Date.parse(f.until))return err("冬季限定已下架（2027/1/31 截止）",410); // 季節限定後端擋過期購買，已買保留可用
+   if(!ownedRow&&user.coins<f.price)return err("法人幣不足",400); // 已擁有商品（頭像框/背景/名字顏色）不重複收費
    const ins=await env.DB.prepare("INSERT OR IGNORE INTO user_items(user_id,item_id,price,acquired_at) VALUES(?,?,?,datetime('now'))").bind(user.id,id,f.price).run();
    if(ins.meta.changes){
     if(f.price){const dec=await env.DB.prepare("UPDATE user_assets SET coins=coins-?,updated_at=datetime('now') WHERE user_id=? AND coins>=?").bind(f.price,user.id,f.price).run();
@@ -588,35 +632,48 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
     await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"shop_coins",-f.price,bal.coins,"shop:"+id).run();
    }
-   await env.DB.prepare(f.type==="bg"?"UPDATE users SET card_bg=? WHERE id=?":"UPDATE users SET avatar_frame=? WHERE id=?").bind(id,user.id).run();
+   await env.DB.prepare(f.type==="bg"?"UPDATE users SET card_bg=? WHERE id=?":f.type==="namecolor"?"UPDATE users SET name_color=? WHERE id=?":"UPDATE users SET avatar_frame=? WHERE id=?").bind(id,user.id).run();
    const bal2=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
-   return J({ok:true,coins:bal2.coins,equipped:f.type==="bg"?user.avatar_frame:id,equippedBg:f.type==="bg"?id:user.card_bg,owned:true});
+   return J({ok:true,coins:bal2.coins,equipped:f.type==="frame"?id:user.avatar_frame,equippedBg:f.type==="bg"?id:user.card_bg,equippedNameColor:f.type==="namecolor"?id:(user.name_color||null),owned:true});
   }
   if(p==="/shop/equip"&&req.method==="POST"){
    const id=body.itemId?String(body.itemId):null;
-   const type=["bg","title"].includes(body.type)?body.type:"frame";
+   const type=["bg","title","namecolor"].includes(body.type)?body.type:"frame";
    if(id){if(!FRAMES[id]||FRAMES[id].type!==type)return err("商品不存在",404);
     const has=await env.DB.prepare("SELECT item_id FROM user_items WHERE user_id=? AND item_id=?").bind(user.id,id).first();
     if(!has)return err("尚未購買此商品",403);}
    if(type==="title"){
     if(id&&!user.custom_title)return err("尚未購買自訂稱號",403);
     if(!id)await env.DB.prepare("UPDATE users SET custom_title=NULL WHERE id=?").bind(user.id).run();
-    return J({ok:true,customTitle:id?user.custom_title:null,equipped:user.avatar_frame,equippedBg:user.card_bg});
+    return J({ok:true,customTitle:id?user.custom_title:null,equipped:user.avatar_frame,equippedBg:user.card_bg,equippedNameColor:user.name_color||null});
    }
-   await env.DB.prepare(type==="bg"?"UPDATE users SET card_bg=? WHERE id=?":"UPDATE users SET avatar_frame=? WHERE id=?").bind(id,user.id).run();
-   return J({ok:true,equipped:type==="frame"?id:user.avatar_frame,equippedBg:type==="bg"?id:user.card_bg});
+   await env.DB.prepare(type==="bg"?"UPDATE users SET card_bg=? WHERE id=?":type==="namecolor"?"UPDATE users SET name_color=? WHERE id=?":"UPDATE users SET avatar_frame=? WHERE id=?").bind(id,user.id).run();
+   return J({ok:true,equipped:type==="frame"?id:user.avatar_frame,equippedBg:type==="bg"?id:user.card_bg,equippedNameColor:type==="namecolor"?id:(user.name_color||null)});
   }
 
   if(p==="/lands"&&req.method==="GET"){
    const got=await claimLandMoney(env,user);
    return J(await landsView(env,user,{claimedRent:got.rent,claimedPending:got.pending}));
   }
+  if(p==="/lands/landmark-claim"&&req.method==="POST"){ // 地標獎勵：周邊持有達標才可領，PK防重複、帳本留痕，法人幣不可轉讓無滾錢迴圈
+   await ensureLands(env);
+   const plot=landPlot(body.plotId);if(!plot||plot.type!=="landmark")return err("地標不存在",404);
+   const ids=landmarkNearbyIds(plot);
+   const cnt=(await env.DB.prepare(`SELECT COUNT(*) c FROM lands WHERE owner_id=? AND plot_id IN (${ids.map(()=>'?').join(',')})`).bind(user.id,...ids).first()).c;
+   if(cnt<LANDMARK_NEED)return err("周邊持有 "+cnt+" / "+LANDMARK_NEED+" 塊，還差 "+(LANDMARK_NEED-cnt)+" 塊才能領取",409);
+   const ins=await env.DB.prepare("INSERT OR IGNORE INTO landmark_rewards(user_id,plot_id,coins,claimed_at) VALUES(?,?,?,datetime('now'))").bind(user.id,plot.id,LANDMARK_REWARD).run();
+   if(!ins.meta.changes)return err("這個地標獎勵已領取過",409);
+   await env.DB.prepare("UPDATE user_assets SET coins=coins+?,updated_at=datetime('now') WHERE user_id=?").bind(LANDMARK_REWARD,user.id).run();
+   const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
+   await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"landmark_coins",LANDMARK_REWARD,bal.coins,"landmark:"+plot.id).run();
+   return J(await landsView(env,user,{landmarkClaimed:plot.id,reward:LANDMARK_REWARD},plot.id));
+  }
   if(p==="/lands/buy"&&req.method==="POST"){
    if(await activeCashSession(env,user.id))return err("交易場進行中，結算後再買地",409);
    await ensureLands(env);
    const plot=landPlot(body.plotId);if(!plot)return err("地塊不存在",404);
    const row=await env.DB.prepare("SELECT * FROM lands WHERE plot_id=?").bind(plot.id).first();
-   if(plot.type==="landmark")return err("地標暫不開放購買，之後作獎勵",403);
+   if(plot.type==="landmark")return err("地標不開放購買，周邊持有達標可領獎勵",403);
    if(row.owner_id===user.id)return err("這已經是你的地產");
    let price,seller=row.owner_id,forced=false;
    if(!seller)price=row.price;
@@ -805,7 +862,9 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     else if(s.mode==="challenge")stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,plays,wins) VALUES(?,'challenge',?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,ret>0?1:0)); // 報酬率為正算一勝，計入自己戰績
     else if(s.mode==="crypto")stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,plays,wins) VALUES(?,'crypto',?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,ret>0?1:0));
     else stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_swing_profit,plays,wins) VALUES(?,'swing',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_swing_profit=MAX(COALESCE(best_swing_profit,-9223372036854775808),excluded.best_swing_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,profit,ret>0?1:0));
+    if(s.mode!=="challenge")stmts.push(env.DB.prepare("INSERT INTO weekly_profit(week_start,user_id,profit,plays) VALUES(?,?,?,1) ON CONFLICT(week_start,user_id) DO UPDATE SET profit=profit+excluded.profit,plays=plays+1").bind(weekStartTaipei(),user.id,profit)); // 本週獲利榜累計（挑戰賽固定資金不計）
     await env.DB.batch(stmts);
+    for(const k of Object.keys(boardCache))delete boardCache[k]; // 結算後清榜快取，週榜/勝率榜即時反映（快取僅60秒、清掉成本低）
     s.idx=Number(body.finalIdx);s.status="finished";s.state="SETTLED";s.result_json=JSON.stringify(result);
     const ach=await grantAchievements(env,{...user,cash:s.mode==='challenge'?cashRow.cash:storedCash});
     return J({ok:true,verified:true,result,achievements:{unlocked:ach.unlocked,total:ach.total,coins:ach.coins,newlyUnlocked:ach.newlyUnlocked}});

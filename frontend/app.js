@@ -37,7 +37,8 @@ const chalTierOf=(w,level)=>{w=Math.max(0,w|0);const lv=Math.max(0,Math.min(CHAL
 const tierOf=c=>c?chalTierOf(c.wins,c.tierLevel).tier:'銅牌交易員'; // 段位由挑戰賽彈窗點選晉升，不依資產/勝場自動提升
 const tierCls=name=>{const i=CHAL_TIERS.findIndex(t=>t[1]===name);return 'rank-'+(i<0?0:i)}; // 段位色階 class（參考 LoL 排位色，定義在 style.css .rank-0~7）
 function renderHome(me){if(!me)return;
- {const _t=tierOf(me.challenge);$('homeName').innerHTML=esc(me.name)+'・<span class="rank '+tierCls(_t)+'">'+esc(_t)+'</span>'}
+ {const _t=tierOf(me.challenge);const _nc=me.nameColor||localStorage.getItem('t4-namecolor');$('homeName').innerHTML='<span class="'+(_nc||'')+'">'+esc(me.name)+'</span>・<span class="rank '+tierCls(_t)+'">'+esc(_t)+'</span>';
+  if($('pName')){$('pName').textContent=me.name;$('pName').className=_nc||''}}
  {const total=me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0);$('homeCash').textContent=fmt(total);$('homeCash2').textContent=fmt(me.cash||0);if($('pCash'))$('pCash').textContent=fmt(total)} // 總資產＝現金＋地產市值；第二格可用資產只顯示現金（不含房地產）
  if($('pPeak'))$('pPeak').textContent=fmt(Math.max(me.peakCash||0,me.totalAssets!=null?me.totalAssets:me.cash+(me.landValue||0)));
  syncCoins(me.coins||0);if(window.__t4AnnReady)updateBellBadge(); // 登入/換帳號後未讀數依玩家名重算
@@ -49,7 +50,7 @@ function renderHome(me){if(!me)return;
  const tp=me.todayPnl||0,cr=me.cumReturn!=null?me.cumReturn:(me.cash-1000000)/1000000;
  [['homeToday',(tp>=0?'+':'-')+fmt(Math.abs(tp)),tp],['homeCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr],['pCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr]].forEach(([id,t,v])=>{const el=$(id);if(el){el.textContent=t;el.className=v>0?'up':v<0?'down':''}});
  if($('pPlays'))$('pPlays').textContent=(me.plays||0)+' 場'+(me.wins!=null?'・勝 '+me.wins:'');
- if(typeof applyFrame==='function')applyFrame(me.avatarFrame||null);if(typeof applyCardBg==='function')applyCardBg(me.cardBg||null);
+ if(typeof applyFrame==='function')applyFrame(me.avatarFrame||null);if(typeof applyCardBg==='function')applyCardBg(me.cardBg||null);if(typeof applyNameColor==='function'&&me.nameColor!==undefined)applyNameColor(me.nameColor||null,true);
  [['bestSwing',me.bestSwing],['bestDay',me.bestDay],['bestFut',me.bestFutures],['bestUs',me.bestUs],['bestCrypto',me.bestCrypto]].forEach(([id,v])=>{if($(id))$(id).textContent=v==null?'最佳 -':'最佳 '+(v>=0?'+':'')+(v*100).toFixed(1)+'%'}); // 模式卡說明只放最佳（段位挑戰賽不變）
  fitAssetText();
 }
@@ -138,6 +139,7 @@ $('shareThreadsOk').onclick=closeShareThreads;
 $('shareThreadsModal').onclick=e=>{if(e.target.id==='shareThreadsModal')closeShareThreads()};
 /* 公告鈴鐺列表 v185：公告內容寫在前端、已讀以玩家名記本機（與彈窗共用同一套 eventSeen 標記），不查後端、不增加 D1 讀寫；新增公告往 ANNOUNCEMENTS 加一筆（key 須與彈窗已看 key 一致）即可，過期自動從列表與未讀數消失 */
 const ANNOUNCEMENTS=[
+ {key:'t4-v192-20261220',title:'📢 更新公告 · 週榜與地標獎勵',date:'2026/12/20',expires:'2027-01-06T23:59:59+08:00',body:['排行榜新增「本週獲利榜」：每週一 00:00（台北時間）起算，只比本週交易結算損益加總，挑戰賽、地產租金、資產重置都不計入，新玩家也有機會上榜。','當沖勝率榜改為至少打滿 10 場才上榜，並顯示勝場／場次，同勝率以場次多者優先。','成就頁未解鎖成就顯示進度與還差多少；地圖 24 個地標開放獎勵：持有地標周邊 8 塊地，即可領 500 法人幣，每個地標每人限領一次，點地標看進度。','商店新增名字顏色：金色 800、冰藍／玫瑰粉 1,000、紫色 1,200、彩虹漸層 2,000 法人幣，主頁、排行榜、個人資料同步顯示。','冬季限定背景 8 張上架（雪夜星燈小鎮、藍色教堂彩窗、冰湖暮色、窗邊黑貓、藍調城市窗景、湖畔煙火、霧淞晨光、燭光書房），各 1,500 法人幣，2027/1/31 23:59 下架，已買保留可用。','結算若失敗，系統會自動回報診斷資料給我們，不用自己寫反饋，按結算重試即可。'],highlight:'🏆 本週獲利榜開榜・地標獎勵 🪙500・❄️ 冬季限定背景到 1/31'},
  {key:'t4-v190-20261220',title:'📢 更新公告 · 地產上限 100 塊',date:'2026/12/20',expires:'2027-01-05T23:59:59+08:00',body:['房地產持有上限由 50 塊提高到 100 塊，買地、掛牌買入、強制收購都適用；原本超過上限的地主不沒收，降到 100 塊以下前不能再買。','修復槓桿部位強制平倉後反手下單、結算可能失敗的問題，結算失敗也可直接重試。','當沖開場 K 線大小修正；數量列新增「−1張／+1張」按鈕，可精確調整張數。','意見反饋上限提高到 2000 字，詳細 bug 回報不會再被截斷。'],highlight:'🏠 每人最多持有 100 地塊'},
  {key:'t4-threads-share-reward-20261219',title:'📣 轉發獎勵',date:'2026/12/19',expires:'2027-01-02T23:59:59+08:00',body:['感謝轉發 Threads 貼文！','轉發後私訊截圖，經核對後發放，不是全體發放。'],highlight:'🪙 法人幣 +2,000（核對後發放）'},
  {key:'t4-share-threads-20261218',title:'📣 轉發拿法人幣',date:'2026/12/18',expires:'2027-01-01T23:59:59+08:00',body:['到設定點「前往 Threads」，轉發貼文後私訊我截圖，就送 2,000 法人幣。','私訊時記得附上你的遊戲名字，方便核對發幣。'],highlight:'🪙 法人幣 +2,000（核對後發放）'},
@@ -261,7 +263,7 @@ function achPreviewStored(){try{const a=JSON.parse(localStorage.getItem(achPrevi
 function achPreviewMark(names){const seen=[...new Set([...achPreviewStored(),...(names||[])])];try{localStorage.setItem(achPreviewKey(),JSON.stringify(seen))}catch(e){}
  if(S)S.previewSeen=[...new Set([...(S.previewSeen||[]),...seen])];return seen}
 /* 成就改跟第一版一樣：本機判定/快取顯示，平時不打後端；結算同步時後端確認解鎖發幣，成就頁僅在無快取/結算後/快取逾 24 小時才抓一次 */
-const achHtmlKey=()=>'t4-ach-html4-'+cacheScope();
+const achHtmlKey=()=>'t4-ach-html5-'+cacheScope(); // v192 成就進度顯示，舊快取 HTML 作廢
 const achFetchKey=()=>'t4-ach-fetched-'+cacheScope();
 const achDirtyKey=()=>'t4-ach-dirty-'+cacheScope();
 const achNamesKey=()=>'t4-ach-names-'+cacheScope();
@@ -605,8 +607,12 @@ function applyLocalSettleHome(r,mode){ // 結算當下先本機更新主頁總�
  me.todayPnl=(me.todayPnl||0)+r.profit;me.cumReturn=(me.totalAssets-1000000)/1000000;
  me.peakCash=Math.max(me.peakCash||0,me.totalAssets);noteHomeDataUpdated();cacheSet('home',me);renderHome(me);return snap}
 function restoreHomeSnapshot(snap){if(!snap)return;noteHomeDataUpdated();cacheSet('home',snap);renderHome(snap)}
+const settleReported=new Set();
+function reportSettleFailure(sid,mode,err,tradeCount,finalIdx){ // 結算失敗自動回報診斷（同場次本機只送一次、後端再防重複），不卡結算重試、不含備用碼
+ if(!sid||sid==='pending'||settleReported.has(sid))return;settleReported.add(sid);
+ api('/feedback/settle-auto',{sessionId:sid,mode,error:String(err&&err.message||err||'').slice(0,500),tradeCount,finalIdx}).catch(()=>{})}
 $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)return toast('行情同步中，請稍候');S.finishStarted=true;stopPlay();
- let rep;try{rep=ENG.replaySession({base_price:S.stock.basePrice,emerging:S.stock.emerging?1:0},S.seed,S.session.startEquity,S.trades,S.idx,S.mode,S.contract,S.session.engVer||2)}catch(e){S.finishStarted=false;return toast('⚠️ 結算失敗：'+e.message+'，請再按一次結算重試')}
+ let rep;try{rep=ENG.replaySession({base_price:S.stock.basePrice,emerging:S.stock.emerging?1:0},S.seed,S.session.startEquity,S.trades,S.idx,S.mode,S.contract,S.session.engVer||2)}catch(e){S.finishStarted=false;reportSettleFailure(S.session&&S.session.id,S.mode,e,S.trades.length,S.idx);return toast('⚠️ 結算失敗：'+e.message+'，請再按一次結算重試（已自動回報）')}
  const closes=rep.filled.filter(f=>f.side==='sell'||f.side==='cover');
  const wins=closes.filter(f=>f.pnl>0).length,losses=closes.filter(f=>f.pnl<0).length;
  const localResult={playerName:localStorage.getItem('t4-name')||'',initialCash:S.session.startEquity,finalCash:rep.finalCash,
@@ -630,7 +636,7 @@ $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)retur
     setTimeout(()=>toast('🏅 成就解鎖：'+a.newlyUnlocked.map(x=>x.name).join('、')),600)}}
   if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}if(d.result&&d.result.bankruptReset)queueBankrupt(bankruptKey(sid,localS.seedId));
   syncAll(true);return true;
- })().catch(e=>{localS.finishStarted=false;restoreHomeSnapshot(homeSnap);show('tradePage');toast('⚠️ 結算驗證未通過：'+e.message+'，請再按一次結算重試');return false});
+ })().catch(e=>{localS.finishStarted=false;reportSettleFailure(localS.session&&localS.session.id,localS.mode,e,localS.trades.length,localS.idx);restoreHomeSnapshot(homeSnap);show('tradePage');toast('⚠️ 結算驗證未通過：'+e.message+'，請再按一次結算重試（已自動回報）');return false});
  pendingFinish=p;p.finally(()=>{if(pendingFinish===p)pendingFinish=null});};
 /* chart gestures: drag pan, pinch/wheel zoom, tap crosshair */
 (()=>{const cv=$('chart');let drag=null,pinch=0;
@@ -745,7 +751,7 @@ $('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBac
 $('setRename').onclick=async()=>{const n=$('setName').value.trim();if(!n)return alert('請先輸入名字');if(n===localStorage.getItem('t4-name'))return alert('這就是你現在的名字');
  try{const d=await api('/rename',{name:n});localStorage.setItem('t4-name',d.name);boardCache={};boardRows=[];refreshHome(true);loadBoard();alert('名字已改為「'+d.name+'」')}catch(e){alert(e.message)}};
 $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');if(text.length>2000)return alert('反饋最多 2000 字，請縮短後再送出');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
-$('logoutBtn').onclick=()=>{[achHtmlKey(),achFetchKey(),achDirtyKey(),achNamesKey(),'t4-ach-html3','t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-fut-seed','t4-ach-unlocked','t4-bankrupt-pending','t4-bankrupt-shown','t4-daily-reward-pending','t4-rally-20261217-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
+$('logoutBtn').onclick=()=>{[achHtmlKey(),achFetchKey(),achDirtyKey(),achNamesKey(),'t4-ach-html3','t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-namecolor','t4-fut-seed','t4-ach-unlocked','t4-bankrupt-pending','t4-bankrupt-shown','t4-daily-reward-pending','t4-rally-20261217-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
 
 // 排行榜 / 成就（僅切換中間內容，頂部標題與底部導覽保留）
 let bvType='cash';
@@ -763,7 +769,7 @@ function switchHomeView(view){
  if(view==='home')refreshHome();
 }
 document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHomeView(b.dataset.view));
-const BV_META={cash:{col:'總資產',empty:'尚無紀錄'},swing:{col:'最佳單場獲利',empty:'還沒有人完成波段結算<br>去打一場，搶下第一名！'},day:{col:'當沖勝率',empty:'當沖場尚未開放<br>尚無紀錄'},futures:{col:'最佳單場獲利',empty:'期貨場尚未開放<br>尚無紀錄'},us:{col:'最佳單場獲利',empty:'還沒有人完成美股結算<br>去打一場，搶下第一名！'},land:{col:'持有地點',empty:'還沒有人持有地產<br>去地圖買下第一塊地！'}};
+const BV_META={cash:{col:'總資產',empty:'尚無紀錄'},weekly:{col:'本週獲利',empty:'本週還沒有人完成結算<br>去打一場，搶下第一名！'},swing:{col:'最佳單場獲利',empty:'還沒有人完成波段結算<br>去打一場，搶下第一名！'},day:{col:'當沖勝率',empty:'還沒有人打滿 10 場當沖<br>打滿 10 場才上榜，搶下第一名！'},futures:{col:'最佳單場獲利',empty:'期貨場尚未開放<br>尚無紀錄'},us:{col:'最佳單場獲利',empty:'還沒有人完成美股結算<br>去打一場，搶下第一名！'},land:{col:'持有地點',empty:'還沒有人持有地產<br>去地圖買下第一塊地！'}};
 function renderBoardRows(rows){
  const bh=rows.map((r,i)=>{
   let val;
@@ -771,9 +777,9 @@ function renderBoardRows(rows){
   else if(bvType==='day')val=r.value==null?'-':(r.value*100).toFixed(1)+'%';
   else if(bvType==='land')val=r.value==null?'-':r.value+' 處';
   else val=r.value==null?'-':((r.value>=0?'+':'-')+fmt(Math.abs(r.value)));
-  const sub=bvType==='cash'?'':('資產 '+fmt(r.cash));
+  const sub=bvType==='cash'?'':bvType==='day'?((r.wins||0)+'勝/'+(r.plays||0)+'場・資產 '+fmt(r.cash)):bvType==='weekly'?('本週 '+(r.plays||0)+' 場・資產 '+fmt(r.cash)):('資產 '+fmt(r.cash));
   const avInner=r.avatar&&r.avatar.startsWith('data:')?'<span class="av-emoji">👤</span><img class="av-img" alt="" onerror="this.remove()" src="'+esc(r.avatar)+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
-  return '<div class="bv-row'+(r.me?' me':'')+(r.cardBg?' cardbg-'+r.cardBg:'')+'" data-player="'+i+'" title="查看個人資訊與戰績"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier rank '+tierCls(r.tier)+'">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
+  return '<div class="bv-row'+(r.me?' me':'')+(r.cardBg?' cardbg-'+r.cardBg:'')+'" data-player="'+i+'" title="查看個人資訊與戰績"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm '+(r.nameColor||'')+'">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier rank '+tierCls(r.tier)+'">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span></span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
  }).join('');
  const bs=$('bvList').scrollTop;
  if($('bvList').dataset.hash!==bh){$('bvList').innerHTML=bh;$('bvList').dataset.hash=bh;$('bvList').scrollTop=bs}
@@ -787,7 +793,7 @@ async function loadBoard(){ensureAssets();
  else if(!$('bvList').querySelector('.bv-row'))$('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/leaderboard?type='+bvType);
   if(pendingAvatar)d.rows.forEach(r=>{if(r.me)r.avatar=pendingAvatar});
-  const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'');
+  const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'')+(d.metaNote?'・'+d.metaNote:'');
   $('bvMeta').textContent=meta;boardRows=d.rows;boardCache[bvType]={rows:d.rows,meta,t:Date.now()};
   if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';$('bvList').dataset.hash='';return}
   renderBoardRows(d.rows);
@@ -798,7 +804,7 @@ $('bvList').onclick=e=>{const row=e.target.closest('[data-player]');if(!row)retu
  const box=$('playerCardBox');box.className='modalcard'+(r.cardBg?' cardbg-'+r.cardBg:'');
  const av=$('plAvatar');av.className='pavatar'+(r.avatarFrame?' frame-'+r.avatarFrame:'');
  av.innerHTML=(r.avatar&&r.avatar.startsWith('data:')?'<span class="av-emoji">👤</span><img class="av-img" alt="" onerror="this.remove()" src="'+esc(r.avatar)+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>')+frameImg(r.avatarFrame);
- $('plName').textContent=r.name;
+ $('plName').textContent=r.name;$('plName').className=r.nameColor||'';
  const wr=r.plays?Math.round((r.wins||0)/r.plays*100)+'%':'-';
  const cell=(k,v)=>'<div><span>'+k+'</span><b>'+v+'</b></div>';
  $('plDetail').innerHTML=cell('段位','<span class="rank '+tierCls(r.tier)+'">'+esc(r.tier||'-')+'</span>')+cell('稱號',esc(r.title||'-'))+cell('總資產',fmt(r.cash))+cell('最佳報酬',r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+cell('場次',(r.plays||0)+' 場')+cell('勝率',wr)+cell('名次','第 '+r.rank+' 名')+cell('勝場',(r.wins||0)+' 場');
@@ -817,11 +823,12 @@ async function loadAch(force){
   if($('pAch'))$('pAch').textContent=d.unlocked+' / '+d.total;$('avMeta').textContent='已解鎖 '+d.unlocked+' / '+d.total+'・🪙 法人幣 '+(d.coins||0).toLocaleString();
   const bar=d.total?d.unlocked/d.total*100:0;$('avBarFill').style.width=bar+'%';cacheSet('achmeta',{meta:$('avMeta').textContent,bar,pach:d.unlocked+' / '+d.total,coins:d.coins||0});syncCoins(d.coins||0);
   const num=a=>a.fmtType==='cash'?fmt(a.cur)+' / '+fmt(a.target):a.fmtType==='pct'?('+'+(a.cur*100).toFixed(1)+'% / +'+(a.target*100).toFixed(0)+'%'):(Math.floor(a.cur)+' / '+a.target);
+  const remainTxt=a=>a.hidden?'隱藏成就':a.remain>0?('還差 '+(a.fmtType==='cash'?fmt(a.remain):a.fmtType==='pct'?('+'+(a.remain*100).toFixed(1)+'%'):Math.ceil(a.remain))):(a.gateRemain>0?('已達標・還差 '+a.gateRemain+' 場結算'):'即將解鎖');
   const sel=d.list.find(a=>a.id===d.selectedTitle);
   if(sel){if($('pTitle'))$('pTitle').textContent=sel.title;if($('homeTitle'))$('homeTitle').textContent=sel.title}
   const ah=d.list.map(a=>{
-   const pct=a.target?Math.min(100,a.cur/a.target*100):0;
-   return '<div class="av-row rar-'+a.rarity+(a.unlocked?' unlocked':'')+'"'+(a.unlocked?' data-ach="'+a.id+'" title="點擊展示稱號"':'')+'><div class="av-icon">'+a.icon+'</div><div class="av-main"><b>'+esc(a.name)+'</b><span class="av-rar">'+a.rarity+'</span><span class="av-title">'+esc(a.title)+'</span><p>'+esc(a.cat)+'・'+esc(a.desc)+'・🪙'+a.coins.toLocaleString()+'</p><div class="av-prog"><i style="width:'+pct+'%"></i></div></div><div class="av-num">'+(a.unlocked?(a.id===d.selectedTitle?'展示中 ✓':'已解鎖 ✓<br>點選稱號'):num(a))+'</div></div>';
+   const pct=a.progress!=null?a.progress:(a.target?Math.min(100,a.cur/a.target*100):0);
+   return '<div class="av-row rar-'+a.rarity+(a.unlocked?' unlocked':'')+'"'+(a.unlocked?' data-ach="'+a.id+'" title="點擊展示稱號"':'')+'><div class="av-icon">'+a.icon+'</div><div class="av-main"><b>'+esc(a.name)+'</b><span class="av-rar">'+a.rarity+'</span><span class="av-title">'+esc(a.title)+'</span><p>'+esc(a.cat)+'・'+esc(a.desc)+'・🪙'+a.coins.toLocaleString()+'</p><div class="av-prog"><i style="width:'+pct+'%"></i></div></div><div class="av-num">'+(a.unlocked?(a.id===d.selectedTitle?'展示中 ✓':'已解鎖 ✓<br>點選稱號'):(a.hidden?'???':num(a)+'<br>'+remainTxt(a)))+'</div></div>';
   }).join('');const as=$('avList').scrollTop;if($('avList').innerHTML!==ah){$('avList').innerHTML=ah;$('avList').scrollTop=as}
   idleWrite(achHtmlKey(),ah)
  }catch(e){if(!cachedA&&!$('avList').children.length)$('avList').innerHTML='<div class="bv-empty">載入失敗：'+esc(e.message)+'</div>'}
@@ -837,11 +844,21 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
 
 /* 商店：個人頭像框/個人背景（法人幣，價格0正式上線再定；後端保存） */
 const FRAME_DEFS=[['gold','黃金頭像框','👑','稀有','華麗金框・紅寶石鳳凰盾'],['diamond','鑽石頭像框','💎','史詩','冰藍鑽石框・鳳凰盾'],['titanium','鈦金頭像框','⬛','史詩','鈦金銀灰框・鳳凰盾'],['king','王者頭像框','🔥','傳說','紫金王者框・鳳凰盾'],['emerald','翡翠韭菜框','🌿','傳說','翡翠寶石與韭菜葉・金邊頭像框'],['flame','熾焰紅寶框','❤️‍🔥','傳說','熾焰紅寶・金焰頭像框'],['frost','冰霜水晶框','❄️','傳說','冰霜雪花與水晶・銀藍頭像框'],['shadow','暗影紫晶框','🔮','傳說','暗影紫晶・黑金頭像框']];
-const BG_DEFS=[['bg_navy','深海金流','稀有','深海藍金流紋名片背景'],['bg_city','夜幕都會','史詩','都會夜景與 K 線名片背景'],['bg_bull','金牛狂潮','傳說','金牛奔騰・牛市狂潮名片背景'],['bg_taipei','信義之巔','傳說','台北101 夜景名片背景'],['bg_leek','韭菜逆襲','傳說','金綠 K 線衝天・韭菜逆襲名片背景'],['bg_crash','崩盤警報','傳說','紅色閃電崩盤・警報名片背景'],['bg_galaxy','星河盤勢','傳說','星河盤勢・紫藍 K 線名片背景'],['bg_harbor','港都金潮','傳說','港都夜景與金色浪潮名片背景']];
+const BG_DEFS=[['bg_navy','深海金流','稀有','深海藍金流紋名片背景'],['bg_city','夜幕都會','史詩','都會夜景與 K 線名片背景'],['bg_bull','金牛狂潮','傳說','金牛奔騰・牛市狂潮名片背景'],['bg_taipei','信義之巔','傳說','台北101 夜景名片背景'],['bg_leek','韭菜逆襲','傳說','金綠 K 線衝天・韭菜逆襲名片背景'],['bg_crash','崩盤警報','傳說','紅色閃電崩盤・警報名片背景'],['bg_galaxy','星河盤勢','傳說','星河盤勢・紫藍 K 線名片背景'],['bg_harbor','港都金潮','傳說','港都夜景與金色浪潮名片背景'],['bg_winter1','雪夜星燈小鎮','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter2','藍色教堂彩窗','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter3','冰湖暮色','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter4','窗邊黑貓','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter5','藍調城市窗景','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter6','湖畔煙火','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter7','霧淞晨光','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter8','燭光書房','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用']];
+const NAMECOLOR_DEFS=[['nc_gold','金色名字','稀有','名字顯示為金色'],['nc_ice','冰藍名字','稀有','名字顯示為冰藍色'],['nc_rose','玫瑰粉名字','稀有','名字顯示為玫瑰粉色'],['nc_violet','紫色名字','史詩','名字顯示為紫色'],['nc_rainbow','彩虹漸層名字','傳說','名字顯示為彩虹漸層']];
+const WINTER_UNTIL='2027-01-31T23:59:59+08:00';
 function applyBgVars(){if(window.T4_BGS)BG_DEFS.forEach(([id])=>{if(window.T4_BGS[id])document.documentElement.style.setProperty('--t4-'+id.replace('_','-'),'url('+window.T4_BGS[id]+')')})}
-let assetsLoaded=false;function ensureAssets(){if(assetsLoaded)return;assetsLoaded=true;['frontend/frame-data.js?v=177','frontend/bg-data.js?v=177'].forEach(src=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>{applyBgVars();applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar();if(boardRows.length){$('bvList').dataset.hash='';renderBoardRows(boardRows)}if(!$('shopView').classList.contains('hidden'))renderShop()};document.head.appendChild(sc)})}
+let assetsLoaded=false;function ensureAssets(){if(assetsLoaded)return;assetsLoaded=true;['frontend/frame-data.js?v=192','frontend/bg-data.js?v=192'].forEach(src=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>{applyBgVars();applyAvatar(localStorage.getItem('t4-avatar'));syncBoardAvatar();if(boardRows.length){$('bvList').dataset.hash='';renderBoardRows(boardRows)}if(!$('shopView').classList.contains('hidden'))renderShop()};document.head.appendChild(sc)})}
 idle(ensureAssets);
-let shopState={items:[],equipped:null,equippedBg:null,customTitle:null,coins:0};
+let shopState={items:[],equipped:null,equippedBg:null,equippedNameColor:null,customTitle:null,coins:0};
+let curNameColor=localStorage.getItem('t4-namecolor')||null;
+function applyNameColor(nc,fromMe){if(nc&&!NAMECOLOR_DEFS.some(d=>d[0]===nc))nc=null;curNameColor=nc;
+ try{nc?localStorage.setItem('t4-namecolor',nc):localStorage.removeItem('t4-namecolor')}catch(e){}
+ const nm=localStorage.getItem('t4-name')||'';
+ const hn=$('homeName');if(hn&&nm){const tier=hn.querySelector('.rank');hn.innerHTML='<span class="'+(nc||'')+'">'+esc(nm)+'</span>'+(tier?'・'+tier.outerHTML:'')}
+ if($('pName')){$('pName').textContent=nm;$('pName').className=nc||''}
+ boardRows.forEach(r=>{if(r.me)r.nameColor=nc});Object.values(boardCache).forEach(c=>c.rows&&c.rows.forEach(r=>{if(r.me)r.nameColor=nc}));
+ if(boardRows.length&&$('bvList')){$('bvList').dataset.hash='';renderBoardRows(boardRows)}} // 名字顏色即時同步主頁/個人資料/排行榜自己的列
 function applyCardBg(bg){if(bg&&!BG_DEFS.some(d=>d[0]===bg))bg=null;try{bg?localStorage.setItem('t4-cardbg',bg):localStorage.removeItem('t4-cardbg')}catch(e){}
  [$('playerCard'),document.querySelector('#pModal .modalcard')].forEach(el=>{if(el)el.className=el.className.replace(/\s*cardbg-\w+/g,'')+(bg?' cardbg-'+bg:'')});
  boardRows.forEach(r=>{if(r.me)r.cardBg=bg});Object.values(boardCache).forEach(c=>c.rows&&c.rows.forEach(r=>{if(r.me)r.cardBg=bg}));if(boardRows.length&&$('bvList')){$('bvList').dataset.hash='';renderBoardRows(boardRows)}} // 購買/換個人背景即時更新排行榜自己的列與玩家卡，不等下次抓榜
@@ -857,22 +874,29 @@ function renderShop(){
  }).join('');
  const bgs=BG_DEFS.map(([id,name,rar,desc])=>{
   const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equippedBg===id;
-  return '<div class="shop-row'+(eq?' on':'')+'" data-preview="bg:'+id+'"><div class="shop-bgprev cardbg-'+id+'"></div><div class="shop-main"><b>🎴 '+name+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span></div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'bg',id)+'</div></div>';
+  const winter=id.startsWith('bg_winter'),expired=winter&&Date.now()>Date.parse(WINTER_UNTIL);
+  if(expired&&!it.owned)return ''; // 冬季限定過期自動下架（已買保留顯示可用，後端同步擋購買）
+  return '<div class="shop-row'+(eq?' on':'')+'" data-preview="bg:'+id+'"><div class="shop-bgprev cardbg-'+id+'"></div><div class="shop-main"><b>🎴 '+name+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span>'+(winter?'<small>❄️ 冬季限定・2027/1/31 23:59 下架</small>':'')+'</div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'bg',id)+'</div></div>';
+ }).join('');
+ const ncs=NAMECOLOR_DEFS.map(([id,name,rar,desc])=>{
+  const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};const eq=shopState.equippedNameColor===id;
+  const myName=localStorage.getItem('t4-name')||'第四法人';
+  return '<div class="shop-row'+(eq?' on':'')+'" data-preview="namecolor:'+id+'"><div class="shop-av nc-sample '+id+'">Aa</div><div class="shop-main"><b class="'+id+'">'+esc(myName)+'</b><span class="shop-rar rar-'+rar+'">'+rar+'</span><small>'+name+'・主頁/排行榜/個人資料同步</small></div><div class="shop-right"><span class="shop-price">🪙 '+(it.price||0)+' 法人幣</span>'+shopBtn(it,eq,'namecolor',id)+'</div></div>';
  }).join('');
  const tit=shopState.items.find(x=>x.id==='custom_title')||{price:0,owned:false};
  const titleRow='<div class="shop-row'+(shopState.customTitle?' on':'')+'"><div class="shop-av">🏷️</div><div class="shop-main"><b>自訂稱號</b><span class="shop-rar rar-稀有">稀有</span>'+(shopState.customTitle?'<small>目前：'+esc(shopState.customTitle)+'</small>':'')+'<small>購買一次僅限該稱號・換稱號需重新購買</small>'+'</div><div class="shop-right"><span class="shop-price">🪙 '+(tit.price||0)+' 法人幣</span><button data-shop="title">'+(shopState.customTitle?'換稱號':'購買')+'</button></div></div>';
- $('shopGrid').innerHTML='<div class="shop-sec">個人稱號</div>'+titleRow+'<div class="shop-sec">個人頭像框</div>'+frames+'<div class="shop-sec">個人背景</div>'+bgs;
+ $('shopGrid').innerHTML='<div class="shop-sec">個人稱號</div>'+titleRow+'<div class="shop-sec">名字顏色</div>'+ncs+'<div class="shop-sec">個人頭像框</div>'+frames+'<div class="shop-sec">個人背景</div>'+bgs;
 }
 function shopPreview(kind,id){
- const def=(kind==='frame'?FRAME_DEFS:BG_DEFS).find(d=>d[0]===id);if(!def)return;
+ const def=(kind==='frame'?FRAME_DEFS:kind==='namecolor'?NAMECOLOR_DEFS:BG_DEFS).find(d=>d[0]===id);if(!def)return;
  const name=def[1],rar=kind==='frame'?def[3]:def[2],desc=kind==='frame'?def[4]:def[3];
  const it=shopState.items.find(x=>x.id===id)||{price:0,owned:false};
- const eq=kind==='frame'?shopState.equipped===id:shopState.equippedBg===id;
- const visual=kind==='frame'?'<div class="shop-pv-av">'+frameImg(id)+'</div>':'<div class="shop-pv-bg cardbg-'+id+'"></div>';
+ const eq=kind==='frame'?shopState.equipped===id:kind==='namecolor'?shopState.equippedNameColor===id:shopState.equippedBg===id;
+ const visual=kind==='frame'?'<div class="shop-pv-av">'+frameImg(id)+'</div>':kind==='namecolor'?'<div class="shop-pv-name '+id+'">'+esc(localStorage.getItem('t4-name')||'第四法人')+'</div>':'<div class="shop-pv-bg cardbg-'+id+'"></div>';
  $('shopPvBody').innerHTML=visual+'<h3>'+esc(name)+'</h3><span class="shop-rar rar-'+rar+'">'+rar+'</span><p>'+esc(desc)+'</p><p class="shop-price">🪙 '+(it.price||0)+' 法人幣'+(eq?'・使用中':it.owned?'・已擁有':'')+'</p>';
  $('shopPv').classList.remove('hidden');
 }
-async function loadShop(){ensureAssets();renderShop();try{const d=await api('/shop');shopState=d;syncCoins(d.coins||0);applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);renderShop()}catch(e){}}
+async function loadShop(){ensureAssets();renderShop();try{const d=await api('/shop');shopState=d;syncCoins(d.coins||0);applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);applyNameColor(d.equippedNameColor||null);renderShop()}catch(e){}}
 $('shopGrid').onclick=async e=>{
  const b=e.target.closest('[data-shop]');
  if(!b){const row=e.target.closest('[data-preview]');if(row){const [k,id]=row.dataset.preview.split(':');shopPreview(k,id)}return}
@@ -880,9 +904,9 @@ $('shopGrid').onclick=async e=>{
  try{
   if(b.dataset.shop==='title'){b.disabled=false;openTitleModal();return}
   else if(b.dataset.shop==='buy'){const it=shopState.items.find(x=>x.id===b.dataset.id);if(it&&(shopState.coins||0)<it.price){alert('法人幣不足');b.disabled=false;return}
-   const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);syncCoins(d.coins)}
-  else if(b.dataset.shop==='equip'){const d=await api('/shop/equip',{itemId:b.dataset.id,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
-  else{const d=await api('/shop/equip',{itemId:null,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null)}
+   const d=await api('/shop/buy',{itemId:b.dataset.id});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);applyNameColor(d.equippedNameColor||null);syncCoins(d.coins)}
+  else if(b.dataset.shop==='equip'){const d=await api('/shop/equip',{itemId:b.dataset.id,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);applyNameColor(d.equippedNameColor||null)}
+  else{const d=await api('/shop/equip',{itemId:null,type:b.dataset.type});applyFrame(d.equipped||null);applyCardBg(d.equippedBg||null);applyNameColor(d.equippedNameColor||null)}
   await loadShop();
  }catch(err){alert(err.message);b.disabled=false}};
 $('shopPvClose').onclick=()=>$('shopPv').classList.add('hidden');

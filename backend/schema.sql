@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS stocks(id TEXT PRIMARY KEY,name TEXT NOT NULL,sector TEXT,base_price REAL NOT NULL,emerging INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
-CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,code_hash TEXT NOT NULL UNIQUE,token_hash TEXT,avatar TEXT,title_ach INTEGER,avatar_frame TEXT,card_bg TEXT,custom_title TEXT,created_at TEXT NOT NULL,last_seen TEXT);
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,code_hash TEXT NOT NULL UNIQUE,token_hash TEXT,avatar TEXT,title_ach INTEGER,avatar_frame TEXT,card_bg TEXT,custom_title TEXT,name_color TEXT,created_at TEXT NOT NULL,last_seen TEXT);
 CREATE TABLE IF NOT EXISTS user_assets(user_id TEXT PRIMARY KEY,cash INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,peak_cash INTEGER,xp INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
 CREATE TABLE IF NOT EXISTS market_sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,mode TEXT NOT NULL,stock_id TEXT NOT NULL,seed INTEGER NOT NULL,idx INTEGER NOT NULL,start_equity INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'open',state TEXT DEFAULT 'READY',result_json TEXT,settled_at TEXT,closed_at TEXT,created_at TEXT NOT NULL,finished_at TEXT);
 -- 結算瘦身：idx_sessions_user(user_id,status) 已移除（user_id 前綴由 idx_sessions_user_created/user_settled/one_active 涵蓋，無查詢以 status 為條件）；正式 DB 部署後 DROP INDEX IF EXISTS idx_sessions_user
@@ -13,7 +13,7 @@ CREATE INDEX IF NOT EXISTS idx_ledger_kind_ref ON asset_ledger(kind,ref,created_
 CREATE TABLE IF NOT EXISTS player_records(user_id TEXT NOT NULL,mode TEXT NOT NULL,best_return REAL,best_swing_profit INTEGER,best_futures_profit INTEGER,best_us_profit INTEGER,winrate_day REAL,land_count INTEGER,plays INTEGER NOT NULL DEFAULT 0,wins INTEGER NOT NULL DEFAULT 0,tier_level INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,mode));
 CREATE TABLE IF NOT EXISTS presence(identity TEXT PRIMARY KEY,user_id TEXT,visitor_id TEXT,last_seen TEXT NOT NULL);
 -- 結算瘦身：idx_presence_seen 已移除（presence 列數少、逾時即刪，心跳更新少寫索引）；正式 DB 部署 Worker 後 DROP INDEX IF EXISTS idx_presence_seen
-CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL,kind TEXT NOT NULL DEFAULT 'user',ref TEXT); -- kind: user 玩家反饋 / settle_auto 結算失敗系統自動回報（ref=settle:<sessionId>）
 
 CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id));
 
@@ -36,3 +36,8 @@ CREATE TABLE IF NOT EXISTS app_meta(k TEXT PRIMARY KEY,v TEXT);
 CREATE INDEX IF NOT EXISTS idx_sessions_user_settled ON market_sessions(user_id,settled_at);
 CREATE TABLE IF NOT EXISTS auth_attempts(ip TEXT NOT NULL,kind TEXT NOT NULL,window_start TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(ip,kind));
 CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_session ON market_sessions(user_id) WHERE state IN ('READY','PLAYING','SETTLING','SETTLED');
+CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_auto_ref ON feedback(ref) WHERE kind='settle_auto' AND ref IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_feedback_kind_created ON feedback(kind,created_at);
+CREATE TABLE IF NOT EXISTS weekly_profit(week_start TEXT NOT NULL,user_id TEXT NOT NULL,profit REAL NOT NULL DEFAULT 0,plays INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(week_start,user_id)); -- 本週獲利榜（台北週一為 week_start，非挑戰賽結算損益累計）
+CREATE INDEX IF NOT EXISTS idx_weekly_profit_rank ON weekly_profit(week_start,profit DESC);
+CREATE TABLE IF NOT EXISTS landmark_rewards(user_id TEXT NOT NULL,plot_id INTEGER NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,plot_id)); -- 地標獎勵每人每地標一次
