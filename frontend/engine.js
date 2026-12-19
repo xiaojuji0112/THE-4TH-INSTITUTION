@@ -287,22 +287,24 @@ function checkLiquidation(st0,price,mode,contract){
  return{...r,liquidated:{...r.filled,forced:true},maintenance:m};
 }
 // 整場重算：種子重生行情，逐日計息/借券費、維持率爆倉，逐筆重算，最後強制平倉
-function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract,ver){
+function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract,ver,legacyOrder){ // legacyOrder：v190 前舊重播順序，僅供切換前已開場次結算相容（後端 claimed 相符才接受）
  const cfg=modeCfg(mode),warm=cfg.warm;
  if(!Array.isArray(trades)||trades.length>2000)throw new Error("交易紀錄異常");
  if(!Number.isSafeInteger(finalIdx)||finalIdx<Math.max(0,warm-1)||finalIdx>=cfg.total)throw new Error("結算日異常");
  const bars=genBars(stock,seed,mode,ver);
  let st={cash:startEquity,qty:0,avgCost:0,loan:0,shortCollateral:0,shortProceeds:0};
  const filled=[];let ti=0;
+ const liqAt=idx=>{const lq=checkLiquidation(st,bars[idx].close,mode,contract);if(lq.liquidated){st=normSt(lq);filled.push({...lq.liquidated,bar_idx:idx})}};
  for(let idx=Math.max(0,warm-1);idx<=finalIdx;idx++){
   if((mode==="swing"||mode==="crypto"||mode==="challenge"||mode==="us")&&idx>warm-1)st=accrueDay(st,bars[idx].close);
+  if(!legacyOrder)liqAt(idx); // 與即時一致：advanceBar 進新根先計息+強平檢查，玩家才在該根下單（舊重播先交易後強平，強平後反手單會誤擋結算）
   while(ti<trades.length&&trades[ti]&&trades[ti].bar_idx===idx){
    const t=trades[ti++];
    const r=applyTrade(st,t.side,Number(t.qty),bars[idx].close,!!t.margin,mode,contract,t.lev);
    st=normSt(r);filled.push({...r.filled,bar_idx:idx});
+   if(!legacyOrder)liqAt(idx); // 即時 doTrade 每筆後 checkMaint，重播同步逐筆檢查
   }
-  const lq=checkLiquidation(st,bars[idx].close,mode,contract);
-  if(lq.liquidated){st=normSt(lq);filled.push({...lq.liquidated,bar_idx:idx})}
+  if(legacyOrder)liqAt(idx);
  }
  if(ti<trades.length)throw new Error("交易時間異常");
  let forced=null;

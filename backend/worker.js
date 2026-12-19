@@ -320,7 +320,7 @@ async function grantAchievements(env,user){ // 僅結算同步與成就頁必要
 }
 
 /* 房地產：後端權威目錄/價格/扣款/租金（前端僅顯示與送意圖） */
-const LAND_CAP=50; // 每人持有地塊上限（已超額者不沒收，降到上限以下前不可再買入）
+const LAND_CAP=100; // 每人持有地塊上限（2026-12-20 Huang 指示 50→100；已超額者不沒收，降到上限以下前不可再買入）
 let landsEnsuredAt=0;
 const LAND_CATALOG_V=LAND_PLOTS.length+":"+LAND_PLOTS.reduce((h,p)=>((h*31+(p.price/1000000))%1000000007),7); // 目錄指紋：逐塊雜湊（京級總和會超出 JS 安全整數、加總指紋對小改價不敏感，改雜湊確保任一地價變更即改變）
 async function ensureLands(env){
@@ -444,7 +444,7 @@ export default{async fetch(req,env){
   }
   if(p==="/feedback"&&req.method==="POST"){
    const u=await auth(env,req);if(!u)return err("未登入",401);
-   const text=String(body.text||"").trim().slice(0,500);if(!text)return err("請輸入反饋內容");
+   const text=String(body.text||"").trim().slice(0,2000); // 上限 2000 字（原 500 會截斷詳細 bug 回報）if(!text)return err("請輸入反饋內容");
    const fbToday=await env.DB.prepare("SELECT COUNT(*) c FROM feedback WHERE user_id=? AND created_at>=datetime('now','+8 hours','start of day','-8 hours') AND created_at<datetime('now','+8 hours','start of day','+16 hours')").bind(u.id).first().catch(()=>({c:0})); // 台北今日範圍走 idx_feedback_user_created
    if(fbToday.c>=20)return err("今日意見反饋已達上限（20 則）",429);
    await env.DB.prepare("INSERT INTO feedback(id,user_id,name,text,created_at) VALUES(?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),u.id,u.name,text).run();
@@ -757,14 +757,18 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     if(stateOf(s)!=="PLAYING")return err("場次狀態不可結算");
     if(s.mode==="crypto"&&String(s.created_at)>="2026-12-15 16:00:00"&&body.trades.some(t=>Number(t&&t.lev)>50))return err("結算驗證未通過：虛擬幣槓桿最高 50 倍",422); // 2026-12-16 台北時間起新場次最高 50 倍，舊場次重算相容
     const stock=modeStockOf(s)||await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
-    let rep;
+    let rep=null;
     const engVer=engVerOf(s.created_at);
-    try{rep=replaySession(stock,s.seed,s.start_equity,body.trades,Number(body.finalIdx),s.mode,s.stock_id,engVer)}
-    catch(e){rep=null}
-    if((!rep||(body.claimedFinalCash!=null&&Number(body.claimedFinalCash)!==rep.finalCash))&&body.claimedFinalCash!=null){
-     // 引擎切換過渡相容：舊版前端快取在切換後開場會以 v1 走勢交易，claimed 與另一版本重算相符才接受（種子仍由後端發放，兩版皆決定性重算，無法竄改金額）
-     try{const alt=replaySession(stock,s.seed,s.start_equity,body.trades,Number(body.finalIdx),s.mode,s.stock_id,engVer===2?1:2);
-      if(Number(body.claimedFinalCash)===alt.finalCash)rep=alt}catch(e){}}
+    // 重播候選：現行順序（進根先強平，與即時一致）優先；走勢引擎另一版本次之（舊前端快取相容）；
+    // v190 切換前已開的場次再加舊重播順序（先交易後強平），claimed 相符才接受，避免舊快取前端結算被擋；切換後新場一律現行順序
+    const legacyOk=String(s.created_at)<"2026-12-19 18:15:00"; // UTC，v190 後端部署切換點
+    const cands=[[engVer,false],[engVer===2?1:2,false],...(legacyOk?[[engVer,true],[engVer===2?1:2,true]]:[])];
+    for(const [v,legacy] of cands){
+     let r=null;try{r=replaySession(stock,s.seed,s.start_equity,body.trades,Number(body.finalIdx),s.mode,s.stock_id,v,legacy)}catch(e){}
+     if(!r)continue;
+     if(body.claimedFinalCash==null||Number(body.claimedFinalCash)===r.finalCash){rep=r;break}
+     if(!rep)rep=r; // 無相符候選時保留現行順序結果，後面以金額不符回 422
+    }
     if(!rep)return err("結算驗證未通過：交易紀錄無法重算",422);
     if(body.claimedFinalCash!=null&&Number(body.claimedFinalCash)!==rep.finalCash)
       return err("結算驗證未通過：最終資產與後端重算不符",422);

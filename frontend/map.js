@@ -11,7 +11,7 @@ function loadSpriteData(src,globalKey,prefix){
 function ensureSprites(){if(spritesLoading)return;spritesLoading=true;
  if(!window.T4_BUILDINGS)loadSpriteData('frontend/building-data.js?v=126','T4_BUILDINGS','');
  if(!window.T4_LANDMARKS)loadSpriteData('frontend/landmark-data.js?v=161','T4_LANDMARKS','lm_')}
-let cam={x:1314,y:896,scale:.48},sel=null,loaded=false,loading=false,raf=0,myCount=0,landCap=50,assetInfo=null; // 初始放大顯示，標籤直接可見；myCount/landCap 後端回傳（持有上限 50）
+let cam={x:1314,y:896,scale:.48},sel=null,loaded=false,loading=false,raf=0,myCount=0,landCap=100,assetInfo=null; // 初始放大顯示，標籤直接可見；myCount/landCap 後端回傳（持有上限 100）
 const cv=()=>$('mapCanvas'),ctx=()=>cv().getContext('2d');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function resize(){const c=cv(),r=c.parentElement.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
@@ -324,7 +324,7 @@ function applyData(d){
  (d.plots||[]).forEach(r=>{const p=plots[r.id];if(p)Object.assign(p,r)});
  if($('mapCash'))$('mapCash').textContent=fmt(d.cash);
  if(typeof syncCoins==='function')syncCoins(d.coins);else if($('mapCoins'))$('mapCoins').textContent=(d.coins||0).toLocaleString();
- myCount=d.myCount||0;landCap=d.landCap||50;assetInfo={cash:d.cash,coins:d.coins||0,myValue:d.myValue||0,totalAssets:d.totalAssets};
+ myCount=d.myCount||0;landCap=d.landCap||100;assetInfo={cash:d.cash,coins:d.coins||0,myValue:d.myValue||0,totalAssets:d.totalAssets};
  if($('mapMine'))$('mapMine').textContent=myCount+' / '+landCap+' 處・'+fmt(d.myValue||0);
  const me=cacheGet('home');if(me){me.cash=d.cash;me.coins=d.coins;me.landCount=d.myCount;if(d.landValue!=null)me.landValue=d.landValue;me.totalAssets=d.totalAssets!=null?d.totalAssets:d.cash+(me.landValue||0);me.cumReturn=(me.totalAssets-1000000)/1000000;me.peakCash=Math.max(me.peakCash||0,me.totalAssets);noteHomeDataUpdated();cacheSet('home',me);renderHome(me)}else refreshHome(true); // 買地/蓋房/領租後主頁總資產（現金＋地產市值）即時同步，舊 /me 回應不得蓋回；無快取則強制重抓
  if(sel)sel=plots[sel.id];

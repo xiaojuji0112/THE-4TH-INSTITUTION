@@ -138,12 +138,13 @@ $('shareThreadsOk').onclick=closeShareThreads;
 $('shareThreadsModal').onclick=e=>{if(e.target.id==='shareThreadsModal')closeShareThreads()};
 /* 公告鈴鐺列表 v185：公告內容寫在前端、已讀以玩家名記本機（與彈窗共用同一套 eventSeen 標記），不查後端、不增加 D1 讀寫；新增公告往 ANNOUNCEMENTS 加一筆（key 須與彈窗已看 key 一致）即可，過期自動從列表與未讀數消失 */
 const ANNOUNCEMENTS=[
+ {key:'t4-v190-20261220',title:'📢 更新公告 · 地產上限 100 塊',date:'2026/12/20',expires:'2027-01-05T23:59:59+08:00',body:['房地產持有上限由 50 塊提高到 100 塊，買地、掛牌買入、強制收購都適用；原本超過上限的地主不沒收，降到 100 塊以下前不能再買。','修復槓桿部位強制平倉後反手下單、結算可能失敗的問題，結算失敗也可直接重試。','當沖開場 K 線大小修正；數量列新增「−1張／+1張」按鈕，可精確調整張數。','意見反饋上限提高到 2000 字，詳細 bug 回報不會再被截斷。'],highlight:'🏠 每人最多持有 100 地塊'},
  {key:'t4-threads-share-reward-20261219',title:'📣 轉發獎勵',date:'2026/12/19',expires:'2027-01-02T23:59:59+08:00',body:['感謝轉發 Threads 貼文！','轉發後私訊截圖，經核對後發放，不是全體發放。'],highlight:'🪙 法人幣 +2,000（核對後發放）'},
  {key:'t4-share-threads-20261218',title:'📣 轉發拿法人幣',date:'2026/12/18',expires:'2027-01-01T23:59:59+08:00',body:['到設定點「前往 Threads」，轉發貼文後私訊我截圖，就送 2,000 法人幣。','私訊時記得附上你的遊戲名字，方便核對發幣。'],highlight:'🪙 法人幣 +2,000（核對後發放）'},
  {key:'t4-engine-update-20261218',title:'📈 交易走勢系統更新',date:'2026/12/18',expires:'2026-12-25T23:59:59+08:00',body:['走勢計算升級了，不再只是純隨機。','現在市場會出現上漲、下跌、盤整、突破、恐慌殺盤、逼空急拉等狀態；成交量也會和價格互相配合——帶量突破比較容易延續，無量上漲比較容易停滯。','前高、前低和均線附近會形成支撐與壓力，重大事件的影響也會延續幾根 K 線，不再只衝一下就結束。','技術分析會比以前更有參考價值，但市場仍然有不確定性，不保證獲利。'],highlight:'今天 14:30 後開的新場次開始適用，進行中的場次不受影響。'},
  {key:'t4-tenghui-20261218',title:'😭 騰輝電子-KY 我恨你',date:'2026/12/18',expires:'2027-01-01T23:59:59+08:00',body:['嘎了我15786'],highlight:'🪙 法人幣 +555（發放當下已註冊的玩家已發放到帳戶）'},
  {key:'t4-rally-20261217',title:'📈 台股大漲獎勵',date:'2026/12/17',expires:'2026-12-31T23:59:59+08:00',body:['今天台股大漲，第四法人與大家同樂！'],highlight:'🪙 法人幣 +1,500（發放當下已註冊的玩家已發放到帳戶）'},
- {key:'t4-news-v1-20261215',title:'📢 更新公告 · v1.0 正式版',date:'2026/12/15',expires:'2026-12-29T23:59:59+08:00',body:['🎉《第四法人》v1.0 正式版登場：《韭菜的逆襲》第二代','六大模式：波段／當沖／期貨／美股／虛擬幣／段位挑戰賽，台股 2,362 檔、融資融券與槓桿全還原','各市場專屬利多空消息：台股／美股／虛擬幣／期貨分開','房地產地圖擴大至 1000 地塊（信義・松山・南港・內湖・大安・文山・汐止），新增 16 地標，買地→蓋房→收租，升級 Lv.1–5，地標為獎勵；未掛牌地產可用當前地價 5 倍強制收購（可連續收購，每次再 5 倍；被強制收購後 24 小時冷卻），每人最多持有 50 地塊；地產分京級／兆級／億級／千萬級四級定價','成就 188 個、法人幣商店（頭像框／個人背景／自訂稱號）、排行榜六榜','結算獲得法人幣與經驗；現金低於 50 萬自動重置 100 萬','虛擬交易教育遊戲，所有公司、價格與事件皆為虛構，不構成任何投資建議']}
+ {key:'t4-news-v1-20261215',title:'📢 更新公告 · v1.0 正式版',date:'2026/12/15',expires:'2026-12-29T23:59:59+08:00',body:['🎉《第四法人》v1.0 正式版登場：《韭菜的逆襲》第二代','六大模式：波段／當沖／期貨／美股／虛擬幣／段位挑戰賽，台股 2,362 檔、融資融券與槓桿全還原','各市場專屬利多空消息：台股／美股／虛擬幣／期貨分開','房地產地圖擴大至 1000 地塊（信義・松山・南港・內湖・大安・文山・汐止），新增 16 地標，買地→蓋房→收租，升級 Lv.1–5，地標為獎勵；未掛牌地產可用當前地價 5 倍強制收購（可連續收購，每次再 5 倍；被強制收購後 24 小時冷卻），每人最多持有 100 地塊；地產分京級／兆級／億級／千萬級四級定價','成就 188 個、法人幣商店（頭像框／個人背景／自訂稱號）、排行榜六榜','結算獲得法人幣與經驗；現金低於 50 萬自動重置 100 萬','虛擬交易教育遊戲，所有公司、價格與事件皆為虛構，不構成任何投資建議']}
 ];
 function annVisible(){return ANNOUNCEMENTS.filter(x=>Date.now()<=Date.parse(x.expires))}
 function annUnreadCount(){if(!localStorage.getItem('t4-name'))return 0;return annVisible().filter(x=>!eventSeen(x.key)).length}
@@ -316,6 +317,7 @@ function renderTrade(){
  const buyOff=noPos&&S.tradeMode==='short',sellOff=noPos&&S.tradeMode!=='short';
  $('buyBtn').classList.toggle('off',buyOff);$('buyBtn').setAttribute('aria-disabled',buyOff?'true':'false');
  $('sellBtn').classList.toggle('off',sellOff);$('sellBtn').setAttribute('aria-disabled',sellOff?'true':'false');
+ const lotBtns=[$('lotMinus'),$('lotPlus')];lotBtns.forEach((b,i)=>{if(!b)return;b.classList.toggle('hidden',S.mode==='crypto');b.textContent=(i?'＋1':'−1')+(S.mode==='futures'?'口':'張')});
  applyPct();
  const pat=detectPattern(bars);if($('tPattern'))$('tPattern').textContent='型態：'+pat.name+(pat.bias?'（'+pat.bias+'）':'');
  const pnl=ENG.unrealizedPnl(S,cur.close,S.mode,S.contract); // 未實現先扣手續費稅（現在平倉淨損益），只顯示金額不顯示報酬率%
@@ -388,7 +390,7 @@ function drawChart(){
  const priceH=H*0.83,volTop=priceH+3,volH=H*0.075,macTop=volTop+volH+3,macH=Math.max(18,H-macTop-2); // VOL/MACD 縮小一半，K線主圖放大
  let hi=-1e18,lo=1e18,vm=0;vis.forEach(b=>{hi=Math.max(hi,b.high);lo=Math.min(lo,b.low);vm=Math.max(vm,b.volume)});
  const pad=(hi-lo)*0.08||1;hi+=pad;lo-=pad;
- const cw=W/vis.length,Y=p=>priceH-(p-lo)/(hi-lo)*priceH;
+ const cw=W/Math.max(vis.length,S.mode==='day'?54:0),Y=p=>priceH-(p-lo)/(hi-lo)*priceH; // 當沖無暖身、開場只有1根，預留全場54根寬度避免K棒巨大（與波段45根/期貨60根開場大小一致）
  x.strokeStyle="rgba(120,140,190,.18)";x.fillStyle="#8fa0c2";x.font="11px sans-serif";x.textAlign="right";
  for(let g=0;g<=4;g++){const p=lo+(hi-lo)*g/4,y=Y(p);x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();x.fillText(isUSDMode()?fmtUSD(p):p.toFixed(p<100?2:0),W-4,y-2)}
  x.textAlign="left";
@@ -444,7 +446,7 @@ function drawChart(){
 function curPrice(){return S?S.price:0}
 function setQty(q){const cr=S&&S.mode==='crypto';q=cr?Math.max(0,Math.floor((q||0)*1e6)/1e6):Math.max(0,Math.floor(q||0));$('qtyInput').value=q;if($('qtyLabel'))$('qtyLabel').textContent=fmtQty(q)+' '+(cr?S.stock.id:(S&&S.mode==='futures'?'口':'股'));syncEstimate()}
 function baseQty(){if(!S)return 0;return S.qty!==0?Math.abs(S.qty):(S.tradeMode==='short'?maxShortQty():maxBuyQty())}
-function applyPct(){if(!S||!$('pctRange'))return;const pct=Number($('pctRange').value)||0;$('pctLabel').textContent=pct+'%';setQty(S.mode==='crypto'?baseQty()*pct/100:Math.floor(baseQty()*pct/100))}
+function applyPct(){if(!S||!$('pctRange'))return;const pct=Number($('pctRange').value)||0;$('pctLabel').textContent=pct+'%';const base=baseQty();let q=S.mode==='crypto'?base*pct/100:Math.floor(base*pct/100);if(S.mode!=='crypto'&&pct>0&&base>=1&&q<1)q=1;setQty(q)} // 小持倉滑桿換算 floor=0 會無法平倉，至少1股/口
 function maxQtyByCost(per,cost){if(!S||!(per>0)||!(S.cash>0))return 0;let q=Math.max(0,Math.floor(S.cash/per));if(q>1e15){for(let i=0;i<40&&q>0&&cost(q)>S.cash;i++)q=Math.floor(q*(S.cash/cost(q))*0.999999999);return q}while(q>0&&cost(q)>S.cash)q--;while(cost(q+1)<=S.cash)q++;return q} // 大數字 q--/q++ 小於 float64 間距會無限迴圈，改比例縮放
 function maxFracQty(p,ratio,cost){if(!S||!(p>0)||!(S.cash>0))return 0;let q=S.cash/(p*(ratio+ENG.FEE+ENG.TAX));for(let i=0;i<30&&cost(q)>S.cash;i++)q*=S.cash/cost(q)*0.999999;q=Math.floor(q*1e6)/1e6;return q>=1e-6?q:0} // 虛擬幣小數數量上限（小資金開槓桿可買1 BTC）
 function maxBuyQty(){if(!S||!curPrice())return 0;
@@ -470,6 +472,11 @@ function syncEstimate(){
 }
 function setPctQty(pct){if($('pctRange'))$('pctRange').value=pct;applyPct()}
 $('pctRange').oninput=applyPct;
+function stepLot(dir){if(!S)return;const unit=S.mode==='futures'?1:S.mode==='crypto'?0:1000; // 股票1張=1000股、期貨1口、虛擬幣無張概念（按鈕隱藏）
+ if(!unit)return;const cur=Math.floor(Number($('qtyInput').value)||0);let q=Math.max(0,cur+dir*unit);
+ const cap=S.qty!==0?Math.abs(S.qty):(S.tradeMode==='short'?maxShortQty():maxBuyQty());q=Math.min(q,Math.floor(cap));
+ setQty(q);const base=baseQty();if(base>0){const pct=Math.max(0,Math.min(100,Math.round(q/base*100)));$('pctRange').value=pct;$('pctLabel').textContent=pct+'%'}}
+$('lotMinus').onclick=()=>stepLot(-1);$('lotPlus').onclick=()=>stepLot(1);
 $('allInBtn').onclick=()=>setPctQty(100);
 document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{if(!S)return;
  if(S.mode==='day'&&S.qty!==0){const pos=S.qty<0?'short':(S.loan>0?'margin':'cash');
@@ -553,7 +560,7 @@ $('pickClose').onclick=()=>$('pickModal').classList.add('hidden');
 
 function doTrade(side,qty,btn){
  if(!S)return;if(S.pendingSync)return toast('行情同步中，請稍候');if(side==='cover'&&S.qty>=0)return toast('目前無空單，無法回補');qty=S.mode==='crypto'?Math.round(qty*1e6)/1e6:Math.floor(qty);
- if(!qty||qty<=0)return toast(S.mode==='crypto'?'請輸入數量（最小 0.000001）':'請輸入股數');
+ if(!qty||qty<=0)return toast(S.mode==='crypto'?'請輸入數量（最小 0.000001）':S.mode==='futures'?'請輸入口數（滑桿拉高或按 +1口）':'請輸入股數（滑桿拉高或按 +1張）');
  try{const margin=S.mode!=='us'&&S.mode!=='crypto'&&((side==='buy'&&!!S.marginOn)||(S.mode==='day'&&((side==='sell'&&S.loan>0)||side==='cover')));
   const r=ENG.applyTrade(S,side,qty,S.price,margin,S.mode,S.contract,S.lev||1);
   Object.assign(S,ENG.normSt(r));
@@ -599,7 +606,7 @@ function applyLocalSettleHome(r,mode){ // 結算當下先本機更新主頁總�
  me.peakCash=Math.max(me.peakCash||0,me.totalAssets);noteHomeDataUpdated();cacheSet('home',me);renderHome(me);return snap}
 function restoreHomeSnapshot(snap){if(!snap)return;noteHomeDataUpdated();cacheSet('home',snap);renderHome(snap)}
 $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)return toast('行情同步中，請稍候');S.finishStarted=true;stopPlay();
- const rep=ENG.replaySession({base_price:S.stock.basePrice,emerging:S.stock.emerging?1:0},S.seed,S.session.startEquity,S.trades,S.idx,S.mode,S.contract,S.session.engVer||2);
+ let rep;try{rep=ENG.replaySession({base_price:S.stock.basePrice,emerging:S.stock.emerging?1:0},S.seed,S.session.startEquity,S.trades,S.idx,S.mode,S.contract,S.session.engVer||2)}catch(e){S.finishStarted=false;return toast('⚠️ 結算失敗：'+e.message+'，請再按一次結算重試')}
  const closes=rep.filled.filter(f=>f.side==='sell'||f.side==='cover');
  const wins=closes.filter(f=>f.pnl>0).length,losses=closes.filter(f=>f.pnl<0).length;
  const localResult={playerName:localStorage.getItem('t4-name')||'',initialCash:S.session.startEquity,finalCash:rep.finalCash,
@@ -623,7 +630,7 @@ $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)retur
     setTimeout(()=>toast('🏅 成就解鎖：'+a.newlyUnlocked.map(x=>x.name).join('、')),600)}}
   if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}if(d.result&&d.result.bankruptReset)queueBankrupt(bankruptKey(sid,localS.seedId));
   syncAll(true);return true;
- })().catch(e=>{localS.finishStarted=false;restoreHomeSnapshot(homeSnap);alert('結算驗證未通過：'+e.message);show('tradePage');return false});
+ })().catch(e=>{localS.finishStarted=false;restoreHomeSnapshot(homeSnap);show('tradePage');toast('⚠️ 結算驗證未通過：'+e.message+'，請再按一次結算重試');return false});
  pendingFinish=p;p.finally(()=>{if(pendingFinish===p)pendingFinish=null});};
 /* chart gestures: drag pan, pinch/wheel zoom, tap crosshair */
 (()=>{const cv=$('chart');let drag=null,pinch=0;
@@ -737,7 +744,7 @@ $('setSound').onchange=e=>{localStorage.setItem('t4-sound',e.target.checked?'1':
 $('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBackup').textContent);$('setCopy').textContent='已複製 ✓'}catch(e){alert('備用碼：'+$('setBackup').textContent)}};
 $('setRename').onclick=async()=>{const n=$('setName').value.trim();if(!n)return alert('請先輸入名字');if(n===localStorage.getItem('t4-name'))return alert('這就是你現在的名字');
  try{const d=await api('/rename',{name:n});localStorage.setItem('t4-name',d.name);boardCache={};boardRows=[];refreshHome(true);loadBoard();alert('名字已改為「'+d.name+'」')}catch(e){alert(e.message)}};
-$('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
+$('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');if(text.length>2000)return alert('反饋最多 2000 字，請縮短後再送出');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
 $('logoutBtn').onclick=()=>{[achHtmlKey(),achFetchKey(),achDirtyKey(),achNamesKey(),'t4-ach-html3','t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-fut-seed','t4-ach-unlocked','t4-bankrupt-pending','t4-bankrupt-shown','t4-daily-reward-pending','t4-rally-20261217-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
 
 // 排行榜 / 成就（僅切換中間內容，頂部標題與底部導覽保留）
