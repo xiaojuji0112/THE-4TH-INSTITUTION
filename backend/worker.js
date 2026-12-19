@@ -34,7 +34,7 @@ async function sessionView(env,s){
 }
 
 let sessColsReady=false;
-const SCHEMA_VERSION="2026-12-20-v193";
+const SCHEMA_VERSION="2026-12-20-v193b";
 const weekStartTaipei=(d=new Date())=>{const t=new Date(d.getTime()+8*3600e3);const dow=(t.getUTCDay()+6)%7;const m=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()-dow));return m.toISOString().slice(0,10)}; // 台北週一日期（週榜週期）
 const weekBoundsUtc=ws=>{const a=Date.parse(ws+"T00:00:00+08:00");return[new Date(a).toISOString().slice(0,19).replace("T"," "),new Date(a+7*864e5).toISOString().slice(0,19).replace("T"," ")]}; // schema/索引變更時遞增；冷啟動只讀 app_meta 一列確認版本，不再每次跑 PRAGMA/CREATE/回填掃表
 async function ensureSessCols(env){
@@ -91,12 +91,14 @@ async function ensureSessCols(env){
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_feedback_kind_created ON feedback(kind,created_at)").run();
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS weekly_profit(week_start TEXT NOT NULL,user_id TEXT NOT NULL,profit REAL NOT NULL DEFAULT 0,plays INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(week_start,user_id))").run(); // 本週獲利榜：結算時累計，不每次掃場次
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_weekly_profit_rank ON weekly_profit(week_start,profit DESC)").run();
- await env.DB.prepare("CREATE TABLE IF NOT EXISTS landmark_rewards(user_id TEXT NOT NULL,plot_id INTEGER NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,plot_id))").run(); // 地標獎勵每人每地標只領一次
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS landmark_rewards(user_id TEXT NOT NULL,plot_id INTEGER NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,plot_id))").run(); // 舊制地標領獎紀錄保留（v193 改榜首持有後不再新增，已領法人幣不追回）
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS landmark_transfers(id TEXT PRIMARY KEY,board TEXT NOT NULL,plot_id INTEGER NOT NULL,from_user TEXT,to_user TEXT,accrued_rent INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL)").run(); // 地標榜首轉移紀錄留痕
  {const ws=weekStartTaipei(),[wb,we]=weekBoundsUtc(ws);const has=await env.DB.prepare("SELECT COUNT(*) c FROM weekly_profit WHERE week_start=?").bind(ws).first();
   if(!has.c)await env.DB.prepare("INSERT OR IGNORE INTO weekly_profit(week_start,user_id,profit,plays) SELECT ?,user_id,SUM(CAST(json_extract(result_json,'$.profit') AS REAL)),COUNT(*) FROM market_sessions WHERE mode<>'challenge' AND result_json IS NOT NULL AND COALESCE(settled_at,finished_at)>=? AND COALESCE(settled_at,finished_at)<? GROUP BY user_id").bind(ws,wb,we).run();} // 本週歷史結算一次性回填（挑戰賽不計）
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS app_meta(k TEXT PRIMARY KEY,v TEXT)").run();
  {const claim=await env.DB.prepare("INSERT OR IGNORE INTO app_meta(k,v) VALUES('force_cooldown_5h_migrated',datetime('now'))").run();
   if(claim.meta&&claim.meta.changes>0)await env.DB.prepare("UPDATE lands SET force_cooldown_until=datetime(force_cooldown_until,'-19 hours') WHERE force_cooldown_until>datetime('now')").run();} // v193 冷卻 24→5 小時：現有冷卻以最後收購+5h 重算（舊截止-19h），marker 防多 isolate 冷啟動重複執行
+ await syncLandmarks(env); // v193 地標榜首持有：部署後首次請求立即初始分配（之後 30 分鐘節流檢查）
  await env.DB.prepare("INSERT OR REPLACE INTO app_meta(k,v) VALUES('schema_version',?)").bind(SCHEMA_VERSION).run();
  sessColsReady=true;
 }
@@ -336,8 +338,11 @@ async function grantAchievements(env,user){ // 僅結算同步與成就頁必要
 
 /* 房地產：後端權威目錄/價格/扣款/租金（前端僅顯示與送意圖） */
 const LAND_CAP=100;
-const LANDMARK_NEED=8,LANDMARK_REWARD=500,LANDMARK_RADIUS=700; // 地標獎勵：持有地標中心700單位內任8塊非地標地，領500法人幣，每人每地標一次
-const landmarkNearbyIds=lm=>{const cx=lm.x+lm.w/2,cy=lm.y+lm.h/2;return LAND_PLOTS.filter(q=>q.type!=="landmark"&&Math.hypot(q.x+q.w/2-cx,q.y+q.h/2-cy)<=LANDMARK_RADIUS).map(q=>q.id)}; // 每人持有地塊上限（2026-12-20 Huang 指示 50→100；已超額者不沒收，降到上限以下前不可再買入）
+// 地標榜首持有（v193，取代周邊8塊領500）：7 榜各配 1 地標（2026-12-20 從 24 地標隨機抽定、固定對應），各榜第一名自動持有、換榜轉移，其餘 17 地標不可取得；不計入持有上限與地產市值，不可掛牌/強制收購，租金歸持有人
+const LANDMARK_BOARDS=[["cash","資產榜",543],["weekly","本週獲利榜",58],["swing","波段報酬榜",411],["day","當沖勝率榜",62],["futures","期貨報酬榜",261],["us","美股報酬榜",324],["land","地產榜",649]];
+const LANDMARK_BOARD_OF={};for(const [b,label,pid] of LANDMARK_BOARDS)LANDMARK_BOARD_OF[pid]={board:b,label};
+const LANDMARK_IDS=LAND_PLOTS.filter(pl=>pl.type==="landmark").map(pl=>pl.id);
+const isLandmarkId=id=>LANDMARK_IDS.includes(id); // 每人持有地塊上限（2026-12-20 Huang 指示 50→100；已超額者不沒收，降到上限以下前不可再買入）
 let landsEnsuredAt=0;
 const LAND_CATALOG_V=LAND_PLOTS.length+":"+LAND_PLOTS.reduce((h,p)=>((h*31+(p.price/1000000))%1000000007),7); // 目錄指紋：逐塊雜湊（京級總和會超出 JS 安全整數、加總指紋對小改價不敏感，改雜湊確保任一地價變更即改變）
 async function ensureLands(env){
@@ -363,9 +368,42 @@ async function ensureLands(env){
  landsEnsuredAt=Date.now();
 }
 async function syncLandCount(env,uid){
- const c=await env.DB.prepare("SELECT COUNT(*) c FROM lands WHERE owner_id=?").bind(uid).first();
+ const c=await env.DB.prepare(`SELECT COUNT(*) c FROM lands WHERE owner_id=? AND plot_id NOT IN (${LANDMARK_IDS.join(",")})`).bind(uid).first(); // 地標榜首持有不計入地產榜/上限
  await env.DB.prepare("INSERT INTO player_records(user_id,mode,land_count) VALUES(?,'swing',?) ON CONFLICT(user_id,mode) DO UPDATE SET land_count=excluded.land_count").bind(uid,c.c).run();
  return c.c;
+}
+async function boardLeader(env,type){ // 各榜第一名，排序口徑與 /leaderboard 完全一致
+ const ws=weekStartTaipei();let sql,binds=[];
+ if(type==="cash")sql="SELECT u.id,u.name FROM users u JOIN user_assets a ON a.user_id=u.id ORDER BY a.cash DESC,u.created_at ASC,u.id ASC LIMIT 1";
+ else if(type==="weekly"){sql="SELECT u.id,u.name FROM weekly_profit w JOIN users u ON u.id=w.user_id WHERE w.week_start=? ORDER BY w.profit DESC,w.plays DESC,u.created_at ASC,u.id ASC LIMIT 1";binds=[ws]}
+ else{const COLS={swing:["r.best_swing_profit","swing"],day:["r.winrate_day","day"],futures:["r.best_futures_profit","futures"],us:["r.best_us_profit","us"],land:["r.land_count","swing"]};
+  const [col,rmode]=COLS[type];const dayCond=type==="day"?" AND r.plays>=10":"";const dayOrder=type==="day"?"r.winrate_day DESC,r.plays DESC,r.wins DESC,":"";
+  sql=`SELECT u.id,u.name FROM users u JOIN user_assets a ON a.user_id=u.id JOIN player_records r ON r.user_id=u.id AND r.mode='${rmode}' WHERE ${col} IS NOT NULL${dayCond} ORDER BY ${dayOrder}${col} DESC,a.cash DESC,u.created_at ASC,u.id ASC LIMIT 1`}
+ return await env.DB.prepare(sql).bind(...binds).first()||null;
+}
+let lmCheckAt=0; // isolate 內 30 分鐘節流，DB marker 再擋跨 isolate 重複跑
+async function syncLandmarks(env){ // 地標榜首檢查：30 分鐘一次（Huang 指示降低後台負擔），換榜後最多 30 分鐘轉移；只在換人時寫入
+ if(Date.now()-lmCheckAt<1800000)return[];lmCheckAt=Date.now();
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS app_meta(k TEXT PRIMARY KEY,v TEXT)").run();
+ const upd=await env.DB.prepare("UPDATE app_meta SET v=datetime('now') WHERE k='landmark_check_at' AND v<=datetime('now','-30 minutes')").run();
+ if(!upd.meta.changes){const ins=await env.DB.prepare("INSERT OR IGNORE INTO app_meta(k,v) VALUES('landmark_check_at',datetime('now'))").run();if(!ins.meta.changes)return[]}
+ const done=[];
+ for(const [board,label,pid] of LANDMARK_BOARDS){
+  const leader=await boardLeader(env,board);
+  const row=await env.DB.prepare("SELECT owner_id,last_rent_at,version FROM lands WHERE plot_id=?").bind(pid).first();
+  if(!row)continue;
+  const toId=leader?leader.id:null;
+  if(row.owner_id===toId)continue;
+  const plot=landPlot(pid);let accrued=0;
+  if(row.owner_id&&row.last_rent_at){const days=Math.min(7,Math.floor((Date.now()-Date.parse(row.last_rent_at.replace(" ","T")+"Z"))/864e5));if(days>0)accrued=landRentPerDay(plot,1,null)*days} // 轉移時已累積整天租金結給舊持有人（land_pending 領取），新持有人從轉移時起算
+  const claim=await env.DB.prepare("UPDATE lands SET owner_id=?,list_price=NULL,force_cooldown_until=NULL,acquired_at=datetime('now'),last_rent_at=datetime('now'),version=version+1 WHERE plot_id=? AND version=?").bind(toId,pid,row.version).run();
+  if(!claim.meta.changes)continue; // 並發已處理，下次檢查再對齊
+  if(accrued>0&&row.owner_id)await env.DB.prepare("INSERT INTO land_pending(id,user_id,amount,ref,created_at) VALUES(?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),row.owner_id,accrued,"landmark:"+pid).run();
+  await env.DB.prepare("INSERT INTO landmark_transfers(id,board,plot_id,from_user,to_user,accrued_rent,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),board,pid,row.owner_id,toId,accrued).run();
+  done.push({board,label,plotId:pid,from:row.owner_id,to:toId,toName:leader?leader.name:null,accrued});
+ }
+ if(done.length)landsRowsCache.t=0;
+ return done;
 }
 async function activeCashSession(env,uid){return await env.DB.prepare("SELECT id FROM market_sessions WHERE user_id=? AND mode<>'challenge' AND COALESCE(state,'PLAYING') IN ('PLAYING','SETTLING')").bind(uid).first()}
 async function claimLandMoney(env,user){
@@ -413,10 +451,10 @@ async function landsView(env,user,extra={},onlyId=null){
  const a=await env.DB.prepare("SELECT cash,coins FROM user_assets WHERE user_id=?").bind(user.id).first();
  const mine=onlyId==null?rows.filter(r=>r.owner_id===user.id)
   :(await env.DB.prepare("SELECT plot_id,price,level,building_type FROM lands WHERE owner_id=?").bind(user.id).all()).results;
- const landValue=mine.reduce((sum,r)=>{const pl=landPlot(r.plot_id);let v=r.price;if(pl&&pl.type!=="landmark"&&r.level>0){const bt=r.building_type||"apartment";for(let lv=0;lv<r.level;lv++)v+=landBuildCost(pl,lv,bt)}return sum+v},0); // 地產市值＝購入價＋建造/升級投入，與 /me 同口徑，買房後主頁總資產即時同步
- const lmClaimed=(await env.DB.prepare("SELECT plot_id FROM landmark_rewards WHERE user_id=?").bind(user.id).all()).results.map(r=>r.plot_id); // 本人已領地標（最多24列，PK前綴查詢）
- return{ok:true,...extra,cash:a.cash,coins:a.coins,myCount:mine.length,landCap:LAND_CAP,myValue:landValue,landValue,totalAssets:a.cash+landValue,landmark:{need:LANDMARK_NEED,reward:LANDMARK_REWARD,radius:LANDMARK_RADIUS,claimed:lmClaimed},
-  plots:rows.map(r=>{const pl=landPlot(r.plot_id);const bt=r.building_type||(r.level>0&&pl.type!=="landmark"?"apartment":null);const cd=r.force_cooldown_until?Date.parse(r.force_cooldown_until.replace(" ","T")+"Z"):null;return{id:r.plot_id,owner:r.owner_name||null,ownerColor:r.owner_color||null,mine:r.owner_id===user.id,price:r.price,invested:landInvested(pl,r),valuation:landValuation(pl,r),forcePrice:landForcePrice(pl,r),listPrice:r.list_price,level:r.level,buildingType:bt,rentPerDay:landRentPerDay(pl,r.level,bt),forceCooldownUntil:cd&&cd>Date.now()?cd:null}})};
+ const landValue=mine.reduce((sum,r)=>{const pl=landPlot(r.plot_id);if(pl&&pl.type==="landmark")return sum;let v=r.price;if(pl&&r.level>0){const bt=r.building_type||"apartment";for(let lv=0;lv<r.level;lv++)v+=landBuildCost(pl,lv,bt)}return sum+v},0); // 地產市值＝購入價＋建造/升級投入（地標榜首榮譽持有不計市值），與 /me 同口徑
+ const myCount=mine.filter(r=>!isLandmarkId(r.plot_id)).length; // 地標不計入持有上限
+ return{ok:true,...extra,cash:a.cash,coins:a.coins,myCount,landCap:LAND_CAP,myValue:landValue,landValue,totalAssets:a.cash+landValue,landmark:{boards:LANDMARK_BOARDS.map(([board,label,pid])=>({board,label,plotId:pid,name:landPlot(pid).name,rentPerDay:landRentPerDay(landPlot(pid),1,null)}))},
+  plots:rows.map(r=>{const pl=landPlot(r.plot_id);const bt=r.building_type||(r.level>0&&pl.type!=="landmark"?"apartment":null);const cd=r.force_cooldown_until?Date.parse(r.force_cooldown_until.replace(" ","T")+"Z"):null;return{id:r.plot_id,owner:r.owner_name||null,ownerColor:r.owner_color||null,mine:r.owner_id===user.id,price:r.price,invested:landInvested(pl,r),valuation:landValuation(pl,r),forcePrice:landForcePrice(pl,r),listPrice:r.list_price,level:r.level,buildingType:bt,rentPerDay:landRentPerDay(pl,r.level,bt),forceCooldownUntil:cd&&cd>Date.now()?cd:null,lmBoard:(LANDMARK_BOARD_OF[r.plot_id]||{}).board||null,lmBoardLabel:(LANDMARK_BOARD_OF[r.plot_id]||{}).label||null}})};
 }
 async function debitCash(env,uid,amount,kind,ref){
  const up=await env.DB.prepare("UPDATE user_assets SET cash=cash-?,updated_at=datetime('now') WHERE user_id=? AND cash>=?").bind(amount,uid,amount).run();
@@ -517,8 +555,8 @@ export default{async fetch(req,env){
    const recs={};for(const r of (await env.DB.prepare("SELECT * FROM player_records WHERE user_id=?").bind(user.id).all()).results)recs[r.mode]=r; // 一次查全部模式（PK 前綴），不逐模式打 6 次
    const rec=recs.swing,recUs=recs.us,recCrypto=recs.crypto,recDay=recs.day,recFut=recs.futures,recChal=recs.challenge;
    const myLands=(await env.DB.prepare("SELECT plot_id,price,level,building_type FROM lands WHERE owner_id=?").bind(user.id).all()).results;
-   const landCount=myLands.length; // /me 不再跑地塊全量校正與 land_count 寫入同步（買賣地時才 syncLandCount），每 3 分鐘同步只讀本人資料
-   const landValue=myLands.reduce((sum,r)=>{const pl=landPlot(r.plot_id);let v=r.price;if(pl&&pl.type!=="landmark"&&r.level>0){const bt=r.building_type||"apartment";for(let lv=0;lv<r.level;lv++)v+=landBuildCost(pl,lv,bt)}return sum+v},0); // 地產市值＝購入價＋建造/升級投入，總資產＝可用現金＋地產市值
+   const landCount=myLands.filter(r=>!isLandmarkId(r.plot_id)).length; // 地標榜首持有不計入地產數/市值；/me 不跑全量校正，每 3 分鐘同步只讀本人資料
+   const landValue=myLands.reduce((sum,r)=>{const pl=landPlot(r.plot_id);if(pl&&pl.type==="landmark")return sum;let v=r.price;if(pl&&r.level>0){const bt=r.building_type||"apartment";for(let lv=0;lv<r.level;lv++)v+=landBuildCost(pl,lv,bt)}return sum+v},0); // 地產市值＝購入價＋建造/升級投入，總資產＝可用現金＋地產市值
    const challenge={plays:recChal?recChal.plays:0,wins:recChal?recChal.wins:0,bestReturn:recChal?recChal.best_return:null,...chalTierOf(recChal?recChal.wins:0,recChal?recChal.tier_level:0)};
    const cur=await env.DB.prepare("SELECT id,state,status FROM market_sessions WHERE user_id=? AND COALESCE(state,'PLAYING') IN ('READY','PLAYING','SETTLING','SETTLED') ORDER BY created_at DESC LIMIT 1").bind(user.id).first();
    let bankruptReset=false;
@@ -573,6 +611,7 @@ export default{async fetch(req,env){
    return J({ok:true});
   }
   if(p==="/leaderboard"&&req.method==="GET"){
+   await syncLandmarks(env); // 榜首地標 30 分鐘節流檢查（isolate+DB marker 雙節流）
    const COLS={swing:"r.best_swing_profit",day:"r.winrate_day",futures:"r.best_futures_profit",us:"r.best_us_profit",land:"r.land_count"};
    const type=["cash","weekly","swing","day","futures","us","land"].includes(url.searchParams.get("type"))?url.searchParams.get("type"):"cash";
    const ws=weekStartTaipei();
@@ -605,7 +644,8 @@ export default{async fetch(req,env){
     if(myRank==null&&mine)myRank=(await env.DB.prepare("SELECT COUNT(*) c FROM weekly_profit WHERE week_start=? AND profit>?").bind(ws,mine.profit).first()).c+1;}
    const tierOf=r=>chalTierOf(r.chal_wins||0,r.chal_level||0).tier; // 段位由挑戰賽彈窗點選晉升
    const titleOf=r=>r.best>=1?"第四法人之神":r.best>=0.5?"傳奇操盤手":r.best>=0.3?"主升段狙擊手":r.best>=0.1?"波段獵手":r.wins>=10?"常勝法人":r.plays>=25?"市場倖存者":r.plays>=10?"股海老司機":r.cash>=1e8?"億級法人":r.cash>=1e7?"千萬法人":"韭菜之星";
-   return J({ok:true,type,total,myRank,metaNote,myInfo,rows:rows.map((r,i)=>({rank:i+1,name:r.name,avatar:r.avatar||null,avatarFrame:r.avatar_frame||null,cardBg:r.card_bg||null,nameColor:r.name_color||null,title:r.custom_title||(ACH_DEFS.find(a=>a[0]===r.title_ach)||[])[5]||titleOf(r),tier:tierOf(r),challengeWins:r.chal_wins||0,cash:r.cash,best:r.best,value:r.value,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
+   const lmB=LANDMARK_BOARDS.find(x=>x[0]===type);const lmPlot=lmB?landPlot(lmB[2]):null;
+   return J({ok:true,type,total,myRank,metaNote,myInfo,landmark:lmB?{board:type,label:lmB[1],plotId:lmB[2],name:lmPlot.name,rentPerDay:landRentPerDay(lmPlot,1,null),holder:rows[0]?rows[0].name:null}:null,rows:rows.map((r,i)=>({rank:i+1,landmark:i===0&&lmB?lmPlot.name:null,name:r.name,avatar:r.avatar||null,avatarFrame:r.avatar_frame||null,cardBg:r.card_bg||null,nameColor:r.name_color||null,title:r.custom_title||(ACH_DEFS.find(a=>a[0]===r.title_ach)||[])[5]||titleOf(r),tier:tierOf(r),challengeWins:r.chal_wins||0,cash:r.cash,best:r.best,value:r.value,plays:r.plays,wins:r.wins,me:r.id===user.id}))});
   }
 const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name:"鑽石頭像框",price:600,type:"frame"},titanium:{name:"鈦金頭像框",price:900,type:"frame"},king:{name:"王者頭像框",price:1200,type:"frame"},bg_navy:{name:"深海金流",price:1000,type:"bg"},bg_city:{name:"夜幕都會",price:1000,type:"bg"},bg_bull:{name:"金牛狂潮",price:1000,type:"bg"},bg_taipei:{name:"信義之巔",price:1000,type:"bg"},emerald:{name:"翡翠韭菜框",price:1500,type:"frame"},flame:{name:"熾焰紅寶框",price:1500,type:"frame"},frost:{name:"冰霜水晶框",price:1500,type:"frame"},shadow:{name:"暗影紫晶框",price:1500,type:"frame"},bg_leek:{name:"韭菜逆襲",price:1500,type:"bg"},bg_crash:{name:"崩盤警報",price:1500,type:"bg"},bg_galaxy:{name:"星河盤勢",price:1500,type:"bg"},bg_harbor:{name:"港都金潮",price:1500,type:"bg"},bg_winter1:{name:"雪夜星燈小鎮",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter2:{name:"藍色教堂彩窗",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter3:{name:"冰湖暮色",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter4:{name:"窗邊黑貓",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter5:{name:"藍調城市窗景",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter6:{name:"湖畔煙火",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter7:{name:"霧淞晨光",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},bg_winter8:{name:"燭光書房",price:1500,type:"bg",until:"2027-01-31T23:59:59+08:00"},nc_gold:{name:"金色名字",price:800,type:"namecolor"},nc_ice:{name:"冰藍名字",price:1000,type:"namecolor"},nc_rose:{name:"玫瑰粉名字",price:1000,type:"namecolor"},nc_violet:{name:"紫色名字",price:1200,type:"namecolor"},nc_rainbow:{name:"彩虹漸層名字",price:2000,type:"namecolor"},custom_title:{name:"自訂稱號",price:2000,type:"title"}};
   if(p==="/shop"&&req.method==="GET"){
@@ -658,28 +698,16 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
   }
 
   if(p==="/lands"&&req.method==="GET"){
+   await syncLandmarks(env); // 開地圖時順便 30 分鐘節流檢查榜首地標
    const got=await claimLandMoney(env,user);
    return J(await landsView(env,user,{claimedRent:got.rent,claimedPending:got.pending}));
-  }
-  if(p==="/lands/landmark-claim"&&req.method==="POST"){ // 地標獎勵：周邊持有達標才可領，PK防重複、帳本留痕，法人幣不可轉讓無滾錢迴圈
-   await ensureLands(env);
-   const plot=landPlot(body.plotId);if(!plot||plot.type!=="landmark")return err("地標不存在",404);
-   const ids=landmarkNearbyIds(plot);
-   const cnt=(await env.DB.prepare(`SELECT COUNT(*) c FROM lands WHERE owner_id=? AND plot_id IN (${ids.map(()=>'?').join(',')})`).bind(user.id,...ids).first()).c;
-   if(cnt<LANDMARK_NEED)return err("周邊持有 "+cnt+" / "+LANDMARK_NEED+" 塊，還差 "+(LANDMARK_NEED-cnt)+" 塊才能領取",409);
-   const ins=await env.DB.prepare("INSERT OR IGNORE INTO landmark_rewards(user_id,plot_id,coins,claimed_at) VALUES(?,?,?,datetime('now'))").bind(user.id,plot.id,LANDMARK_REWARD).run();
-   if(!ins.meta.changes)return err("這個地標獎勵已領取過",409);
-   await env.DB.prepare("UPDATE user_assets SET coins=coins+?,updated_at=datetime('now') WHERE user_id=?").bind(LANDMARK_REWARD,user.id).run();
-   const bal=await env.DB.prepare("SELECT coins FROM user_assets WHERE user_id=?").bind(user.id).first();
-   await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"landmark_coins",LANDMARK_REWARD,bal.coins,"landmark:"+plot.id).run();
-   return J(await landsView(env,user,{landmarkClaimed:plot.id,reward:LANDMARK_REWARD},plot.id));
   }
   if(p==="/lands/buy"&&req.method==="POST"){
    if(await activeCashSession(env,user.id))return err("交易場進行中，結算後再買地",409);
    await ensureLands(env);
    const plot=landPlot(body.plotId);if(!plot)return err("地塊不存在",404);
    const row=await env.DB.prepare("SELECT * FROM lands WHERE plot_id=?").bind(plot.id).first();
-   if(plot.type==="landmark")return err("地標不開放購買，周邊持有達標可領獎勵",403);
+   if(plot.type==="landmark"){const lb=LANDMARK_BOARD_OF[plot.id];return err(lb?("地標由"+lb.label+"第一名持有，不可購買/強制收購"):"此地標不可取得",403)}
    if(row.owner_id===user.id)return err("這已經是你的地產");
    let price,seller=row.owner_id,forced=false;
    if(!seller)price=row.price;
@@ -688,15 +716,15 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    else return err("此地產未掛牌，可用強制收購價 "+landForcePrice(plot,row).toLocaleString()+" 收購（土地購入價 5 倍與地產估值 2 倍取高）");
    if(forced&&row.force_cooldown_until){const leftMs=Date.parse(row.force_cooldown_until.replace(" ","T")+"Z")-Date.now();
     if(leftMs>0){const mins=Math.ceil(leftMs/6e4);return err("此地塊強制收購冷卻中，約 "+Math.floor(mins/60)+" 小時 "+(mins%60)+" 分後才能再強制收購",409)}} // 被強制收購後 5 小時冷卻，期間不可再強制收購（掛牌買賣不受影響）
-   const myLandCount=(await env.DB.prepare("SELECT COUNT(*) c FROM lands WHERE owner_id=?").bind(user.id).first()).c;
+   const myLandCount=(await env.DB.prepare(`SELECT COUNT(*) c FROM lands WHERE owner_id=? AND plot_id NOT IN (${LANDMARK_IDS.join(",")})`).bind(user.id).first()).c; // 地標不計入上限
    if(myLandCount>=LAND_CAP)return err("已達持有上限 "+LAND_CAP+" 地塊（目前 "+myLandCount+" 塊），賣出地產後才能再買入",409);
    if(!Number.isSafeInteger(price)||price<=0)return err("地價異常，無法交易");
    if(user.cash<price)return err("資產不足，需要 "+price.toLocaleString());
    // 先原子搶地（version 條件），再扣款；扣款失敗回復原持有人，避免重複成交/重複扣款
    // 成交後土地購入價＝成交價－建築投入（估值剛好＝成交價，不重複計算建築投入；空地投入 0，購入價＝成交價不變）
    const newLandPrice=Math.max(1,price-landInvested(plot,row)); // 成交後土地購入價＝成交價－建築投入，估值＝成交價不重複計
-   const claim=await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=NULL,version=version+1,acquired_at=datetime('now'),last_rent_at=datetime('now'),force_cooldown_until=CASE WHEN ? THEN datetime('now','+5 hours') ELSE force_cooldown_until END WHERE plot_id=? AND version=? AND (SELECT COUNT(*) FROM lands WHERE owner_id=?)<? AND (?=0 OR force_cooldown_until IS NULL OR force_cooldown_until<=datetime('now'))").bind(user.id,newLandPrice,forced?1:0,plot.id,row.version,user.id,LAND_CAP,forced?1:0).run(); // 原子條件同時擋持有上限與強制收購冷卻，防並發超買/連續收購
-   if(!claim.meta.changes){const nowCount=(await env.DB.prepare("SELECT COUNT(*) c FROM lands WHERE owner_id=?").bind(user.id).first()).c;
+   const claim=await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=NULL,version=version+1,acquired_at=datetime('now'),last_rent_at=datetime('now'),force_cooldown_until=CASE WHEN ? THEN datetime('now','+5 hours') ELSE force_cooldown_until END WHERE plot_id=? AND version=? AND (SELECT COUNT(*) FROM lands WHERE owner_id=? AND plot_id NOT IN ("+LANDMARK_IDS.join(",")+"))<? AND (?=0 OR force_cooldown_until IS NULL OR force_cooldown_until<=datetime('now'))").bind(user.id,newLandPrice,forced?1:0,plot.id,row.version,user.id,LAND_CAP,forced?1:0).run(); // 原子條件同時擋持有上限與強制收購冷卻，防並發超買/連續收購
+   if(!claim.meta.changes){const nowCount=(await env.DB.prepare(`SELECT COUNT(*) c FROM lands WHERE owner_id=? AND plot_id NOT IN (${LANDMARK_IDS.join(",")})`).bind(user.id).first()).c;
     if(nowCount>=LAND_CAP)return err("已達持有上限 "+LAND_CAP+" 地塊（目前 "+nowCount+" 塊），賣出地產後才能再買入",409);
     return err("地產狀態剛被其他玩家改變，請重新整理",409)}
    if(!await debitCash(env,user.id,price,forced?"land_force_buy":"land_buy","land:"+plot.id)){
@@ -717,6 +745,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
   if(p==="/lands/list"&&req.method==="POST"){
    await ensureLands(env);
    const plot=landPlot(body.plotId);if(!plot)return err("地塊不存在",404);
+   if(plot.type==="landmark")return err("地標不可掛牌出售",403);
    const row=await env.DB.prepare("SELECT * FROM lands WHERE plot_id=?").bind(plot.id).first();
    if(row.owner_id!==user.id)return err("不是你的地產",403);
    if(body.price==null){await env.DB.prepare("UPDATE lands SET list_price=NULL,version=version+1 WHERE plot_id=? AND owner_id=?").bind(plot.id,user.id).run();

@@ -40,4 +40,5 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_auto_ref ON feedback(ref) WHERE k
 CREATE INDEX IF NOT EXISTS idx_feedback_kind_created ON feedback(kind,created_at);
 CREATE TABLE IF NOT EXISTS weekly_profit(week_start TEXT NOT NULL,user_id TEXT NOT NULL,profit REAL NOT NULL DEFAULT 0,plays INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(week_start,user_id)); -- 本週獲利榜（台北週一為 week_start，非挑戰賽結算損益累計）
 CREATE INDEX IF NOT EXISTS idx_weekly_profit_rank ON weekly_profit(week_start,profit DESC);
-CREATE TABLE IF NOT EXISTS landmark_rewards(user_id TEXT NOT NULL,plot_id INTEGER NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,plot_id)); -- 地標獎勵每人每地標一次
+CREATE TABLE IF NOT EXISTS landmark_rewards(user_id TEXT NOT NULL,plot_id INTEGER NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,plot_id)); -- 舊制地標領獎紀錄保留（v193 改榜首持有，已領不追回）
+CREATE TABLE IF NOT EXISTS landmark_transfers(id TEXT PRIMARY KEY,board TEXT NOT NULL,plot_id INTEGER NOT NULL,from_user TEXT,to_user TEXT,accrued_rent INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL); -- 地標榜首轉移紀錄
