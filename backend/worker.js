@@ -34,7 +34,7 @@ async function sessionView(env,s){
 }
 
 let sessColsReady=false;
-const SCHEMA_VERSION="2026-12-20-v192b";
+const SCHEMA_VERSION="2026-12-20-v193";
 const weekStartTaipei=(d=new Date())=>{const t=new Date(d.getTime()+8*3600e3);const dow=(t.getUTCDay()+6)%7;const m=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()-dow));return m.toISOString().slice(0,10)}; // 台北週一日期（週榜週期）
 const weekBoundsUtc=ws=>{const a=Date.parse(ws+"T00:00:00+08:00");return[new Date(a).toISOString().slice(0,19).replace("T"," "),new Date(a+7*864e5).toISOString().slice(0,19).replace("T"," ")]}; // schema/索引變更時遞增；冷啟動只讀 app_meta 一列確認版本，不再每次跑 PRAGMA/CREATE/回填掃表
 async function ensureSessCols(env){
@@ -67,7 +67,7 @@ async function ensureSessCols(env){
  const lcols=(await env.DB.prepare("PRAGMA table_info(lands)").all()).results.map(c=>c.name);
  if(!lcols.includes("building_type"))await env.DB.prepare("ALTER TABLE lands ADD COLUMN building_type TEXT").run();
  if(!lcols.includes("force_cooldown_until")){await env.DB.prepare("ALTER TABLE lands ADD COLUMN force_cooldown_until TEXT").run();
-  await env.DB.prepare("UPDATE lands SET force_cooldown_until=datetime(src.last_at,'+24 hours') FROM (SELECT CAST(substr(ref,6) AS INTEGER) AS plot_id,MAX(created_at) AS last_at FROM asset_ledger WHERE kind='land_force_buy' AND ref GLOB 'land:[0-9]*' GROUP BY ref) src WHERE src.plot_id=lands.plot_id").run()} // 強制收購冷卻回填：先以索引聚合每塊地最近一次強制收購，再一次 JOIN 更新，不逐塊掃帳本
+  await env.DB.prepare("UPDATE lands SET force_cooldown_until=datetime(src.last_at,'+5 hours') FROM (SELECT CAST(substr(ref,6) AS INTEGER) AS plot_id,MAX(created_at) AS last_at FROM asset_ledger WHERE kind='land_force_buy' AND ref GLOB 'land:[0-9]*' GROUP BY ref) src WHERE src.plot_id=lands.plot_id").run()} // 強制收購冷卻回填：先以索引聚合每塊地最近一次強制收購，再一次 JOIN 更新，不逐塊掃帳本
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL,ach_id INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,unlocked_at TEXT NOT NULL,PRIMARY KEY(user_id,ach_id))").run();
  const rcols=(await env.DB.prepare("PRAGMA table_info(player_records)").all()).results.map(c=>c.name);
  for(const [n,t] of [["best_swing_profit","INTEGER"],["best_futures_profit","INTEGER"],["best_us_profit","INTEGER"],["winrate_day","REAL"],["land_count","INTEGER"],["tier_level","INTEGER NOT NULL DEFAULT 0"]])
@@ -95,6 +95,8 @@ async function ensureSessCols(env){
  {const ws=weekStartTaipei(),[wb,we]=weekBoundsUtc(ws);const has=await env.DB.prepare("SELECT COUNT(*) c FROM weekly_profit WHERE week_start=?").bind(ws).first();
   if(!has.c)await env.DB.prepare("INSERT OR IGNORE INTO weekly_profit(week_start,user_id,profit,plays) SELECT ?,user_id,SUM(CAST(json_extract(result_json,'$.profit') AS REAL)),COUNT(*) FROM market_sessions WHERE mode<>'challenge' AND result_json IS NOT NULL AND COALESCE(settled_at,finished_at)>=? AND COALESCE(settled_at,finished_at)<? GROUP BY user_id").bind(ws,wb,we).run();} // 本週歷史結算一次性回填（挑戰賽不計）
  await env.DB.prepare("CREATE TABLE IF NOT EXISTS app_meta(k TEXT PRIMARY KEY,v TEXT)").run();
+ {const claim=await env.DB.prepare("INSERT OR IGNORE INTO app_meta(k,v) VALUES('force_cooldown_5h_migrated',datetime('now'))").run();
+  if(claim.meta&&claim.meta.changes>0)await env.DB.prepare("UPDATE lands SET force_cooldown_until=datetime(force_cooldown_until,'-19 hours') WHERE force_cooldown_until>datetime('now')").run();} // v193 冷卻 24→5 小時：現有冷卻以最後收購+5h 重算（舊截止-19h），marker 防多 isolate 冷啟動重複執行
  await env.DB.prepare("INSERT OR REPLACE INTO app_meta(k,v) VALUES('schema_version',?)").bind(SCHEMA_VERSION).run();
  sessColsReady=true;
 }
@@ -685,7 +687,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    else if(body.force===true){price=landForcePrice(plot,row);forced=true} // 強制收購：max(土地購入價×5, 估值×2)，估值含建築投入
    else return err("此地產未掛牌，可用強制收購價 "+landForcePrice(plot,row).toLocaleString()+" 收購（土地購入價 5 倍與地產估值 2 倍取高）");
    if(forced&&row.force_cooldown_until){const leftMs=Date.parse(row.force_cooldown_until.replace(" ","T")+"Z")-Date.now();
-    if(leftMs>0){const mins=Math.ceil(leftMs/6e4);return err("此地塊強制收購冷卻中，約 "+Math.floor(mins/60)+" 小時 "+(mins%60)+" 分後才能再強制收購",409)}} // 被強制收購後 24 小時冷卻，期間不可再強制收購（掛牌買賣不受影響）
+    if(leftMs>0){const mins=Math.ceil(leftMs/6e4);return err("此地塊強制收購冷卻中，約 "+Math.floor(mins/60)+" 小時 "+(mins%60)+" 分後才能再強制收購",409)}} // 被強制收購後 5 小時冷卻，期間不可再強制收購（掛牌買賣不受影響）
    const myLandCount=(await env.DB.prepare("SELECT COUNT(*) c FROM lands WHERE owner_id=?").bind(user.id).first()).c;
    if(myLandCount>=LAND_CAP)return err("已達持有上限 "+LAND_CAP+" 地塊（目前 "+myLandCount+" 塊），賣出地產後才能再買入",409);
    if(!Number.isSafeInteger(price)||price<=0)return err("地價異常，無法交易");
@@ -693,7 +695,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
    // 先原子搶地（version 條件），再扣款；扣款失敗回復原持有人，避免重複成交/重複扣款
    // 成交後土地購入價＝成交價－建築投入（估值剛好＝成交價，不重複計算建築投入；空地投入 0，購入價＝成交價不變）
    const newLandPrice=Math.max(1,price-landInvested(plot,row)); // 成交後土地購入價＝成交價－建築投入，估值＝成交價不重複計
-   const claim=await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=NULL,version=version+1,acquired_at=datetime('now'),last_rent_at=datetime('now'),force_cooldown_until=CASE WHEN ? THEN datetime('now','+24 hours') ELSE force_cooldown_until END WHERE plot_id=? AND version=? AND (SELECT COUNT(*) FROM lands WHERE owner_id=?)<? AND (?=0 OR force_cooldown_until IS NULL OR force_cooldown_until<=datetime('now'))").bind(user.id,newLandPrice,forced?1:0,plot.id,row.version,user.id,LAND_CAP,forced?1:0).run(); // 原子條件同時擋持有上限與強制收購冷卻，防並發超買/連續收購
+   const claim=await env.DB.prepare("UPDATE lands SET owner_id=?,price=?,list_price=NULL,version=version+1,acquired_at=datetime('now'),last_rent_at=datetime('now'),force_cooldown_until=CASE WHEN ? THEN datetime('now','+5 hours') ELSE force_cooldown_until END WHERE plot_id=? AND version=? AND (SELECT COUNT(*) FROM lands WHERE owner_id=?)<? AND (?=0 OR force_cooldown_until IS NULL OR force_cooldown_until<=datetime('now'))").bind(user.id,newLandPrice,forced?1:0,plot.id,row.version,user.id,LAND_CAP,forced?1:0).run(); // 原子條件同時擋持有上限與強制收購冷卻，防並發超買/連續收購
    if(!claim.meta.changes){const nowCount=(await env.DB.prepare("SELECT COUNT(*) c FROM lands WHERE owner_id=?").bind(user.id).first()).c;
     if(nowCount>=LAND_CAP)return err("已達持有上限 "+LAND_CAP+" 地塊（目前 "+nowCount+" 塊），賣出地產後才能再買入",409);
     return err("地產狀態剛被其他玩家改變，請重新整理",409)}

@@ -438,7 +438,7 @@ async function act(kind,btype){
   else if(kind==='buy')d=await api('/lands/buy',{plotId:target.id});
   else if(kind==='force'){
    const fp=target.forcePrice||Math.max(target.price*5,(target.valuation||target.price)*2);
-   if(!confirm('強制收購「'+target.name+'」？\n地產估值 '+fmt(target.valuation||target.price)+'（購入價 '+fmt(target.price)+'＋建築投入 '+fmt(target.invested||0)+'）\n強制收購價＝土地購入價 5 倍與估值 2 倍取高＝'+fmt(fp)+'\n原持有人將收到 95%（'+fmt(Math.round(fp*.95))+'）＋已累積租金。\n成交後估值以成交價計，下次強制收購更高，且此地塊 24 小時內不可再被強制收購。'))return;
+   if(!confirm('強制收購「'+target.name+'」？\n地產估值 '+fmt(target.valuation||target.price)+'（購入價 '+fmt(target.price)+'＋建築投入 '+fmt(target.invested||0)+'）\n強制收購價＝土地購入價 5 倍與估值 2 倍取高＝'+fmt(fp)+'\n原持有人將收到 95%（'+fmt(Math.round(fp*.95))+'）＋已累積租金。\n成交後估值以成交價計，下次強制收購更高，且此地塊 5 小時內不可再被強制收購。'))return;
    d=await api('/lands/buy',{plotId:target.id,force:true});}
   else if(kind==='build'){
    const bt=T4Engine.LAND_BUILDINGS[btype||target.buildingType];
@@ -449,7 +449,7 @@ async function act(kind,btype){
   else if(kind==='unlist')d=await api('/lands/list',{plotId:target.id,price:null});
   applyData(d);
   const done=plots[target.id]||target;
-  toast(kind==='landmark'?'★ 地標獎勵入帳 🪙'+(d.reward||lmInfo.reward)+' 法人幣':kind==='force'?'⚔️ 已強制收購「'+done.name+'」（'+fmt(d.paid)+'），24 小時冷卻後下次強制收購需 '+fmt(done.forcePrice||0):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':'已取消掛牌');
+  toast(kind==='landmark'?'★ 地標獎勵入帳 🪙'+(d.reward||lmInfo.reward)+' 法人幣':kind==='force'?'⚔️ 已強制收購「'+done.name+'」（'+fmt(d.paid)+'），5 小時冷卻後下次強制收購需 '+fmt(done.forcePrice||0):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':'已取消掛牌');
  }catch(e){alert(e.message);loadMap()}
  finally{acting=false}
 }
