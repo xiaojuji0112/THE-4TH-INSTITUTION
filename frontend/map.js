@@ -308,7 +308,7 @@ function drawInPlotLabel(g,p,lines,force,compact){
 }
 function drawLabel(g,p,force){
  if(!force&&cam.scale<.5&&p.type!=='landmark')return;
- const price=p.listPrice||p.price;
+ const price=p.listPrice||p.valuation||p.price;
  const bt=T4Engine.LAND_BUILDINGS[p.buildingType];
  const sub=p.type==='landmark'?((p.lmClaimed?'地標・獎勵已領':'地標・周邊 '+(p.lmMine||0)+'/'+lmInfo.need+' 領獎 🪙'+lmInfo.reward)):p.level>0?(bt?bt.name:'建築'):(p.tier?p.tier+'・':'')+'空地'; // 標籤顯示地產等級（京/兆/億/千萬級），不顯示建築等級
  const owner=p.owner?('持有者：'+p.owner):'系統出售';
@@ -377,13 +377,13 @@ function renderPanel(){
   actions=myCount>=landCap?panelBtn('buy','已達持有上限 '+landCap+' 地塊','','',true)
    :p.listPrice?panelBtn('buy','購買掛牌 '+fmt(p.listPrice),'gold')
    :cd?panelBtn('force','⚔️ 強制收購冷卻中（約 '+cd+'後）','','',true)
-   :panelBtn('force','⚔️ 強制收購（地價 5 倍）'+fmt(p.price*5),'gold');
+   :panelBtn('force','⚔️ 強制收購 '+fmt(p.forcePrice||Math.max(p.price*5,(p.valuation||p.price)*2)),'gold');
  }
  el.innerHTML=`<button type="button" class="map-panel-x" data-act="close">✕</button>
   <div class="map-panel-main"><b>${esc(p.name)}</b><span>${typeName}${p.tier?'・'+esc(p.tier):''}・${p.district||(p.id<120?'信義區':'松山・南港')}${p.zone?'・'+esc(p.zone):''}</span>
   <div class="map-panel-grid">${p.type==='landmark'
    ?'<div><span>地標獎勵</span><b>🪙'+lmInfo.reward+' 法人幣</b></div><div><span>周邊持有</span><b>'+(p.lmMine||0)+' / '+lmInfo.need+' 塊</b></div><div><span>領取狀態</span><b>'+(p.lmClaimed?'已領取 ✓':'未領取')+'</b></div>'
-   :'<div><span>價格'+(p.tier?'（'+esc(p.tier)+'）':'')+'</span><b>'+fmt(price)+'</b></div><div><span>持有者</span><b class="'+(p.ownerColor||'')+'">'+(p.owner?esc(p.owner)+(p.mine?'（你）':''):'系統出售')+'</b></div><div><span>租金/日</span><b>'+(p.level===0?'蓋房後產生':fmt(rent))+'</b></div>'}</div>
+   :'<div><span>購入價'+(p.tier?'（'+esc(p.tier)+'）':'')+'</span><b>'+fmt(p.price)+'</b></div><div><span>建築投入</span><b>'+fmt(p.invested||0)+'</b></div><div><span>地產估值</span><b>'+fmt(p.valuation||p.price)+'</b></div><div><span>強制收購價</span><b>'+(p.owner?fmt(p.forcePrice||0):'—')+'</b></div><div><span>持有者</span><b class="'+(p.ownerColor||'')+'">'+(p.owner?esc(p.owner)+(p.mine?'（你）':''):'系統出售')+'</b></div><div><span>租金/日</span><b>'+(p.level===0?'蓋房後產生':fmt(rent))+'</b></div>'+(p.listPrice?'<div><span>掛牌價</span><b>'+fmt(p.listPrice)+'</b></div>':'')}</div>
   ${picker}</div>
   <div class="map-panel-actions">${actions}</div>`;
 }
@@ -405,8 +405,9 @@ function openAssetModal(kind){
 function closeAssetModal(){$('mapAssetModal').classList.add('hidden')}
 function openListModal(target){listTarget=target;
  $('landListName').textContent=target.name;
- $('landListHint').textContent='購入價 '+fmt(target.price)+'・掛牌上限購入價 10 倍（'+fmt(target.price*10)+'）';
- $('landListInput').value=String(Math.round(target.price*1.5));
+ const val=target.valuation||target.price;
+ $('landListHint').textContent='地產估值 '+fmt(val)+'（購入價 '+fmt(target.price)+'＋建築投入 '+fmt(target.invested||0)+'）・掛牌範圍估值～估值 10 倍（'+fmt(val*10)+'）';
+ $('landListInput').value=String(Math.round(val*1.5));
  $('landListErr').classList.add('hidden');$('landListModal').classList.remove('hidden');
  setTimeout(()=>{$('landListInput').focus();$('landListInput').select()},50)}
 function closeListModal(){if(acting)return;listTarget=null;$('landListModal').classList.add('hidden')}
@@ -416,7 +417,9 @@ async function confirmList(){if(!listTarget||acting)return;
  const fail=m=>{err.textContent=m;err.classList.remove('hidden')};
  if(!Number.isFinite(price)||price<=0)return fail('請輸入正確金額');
  if(!Number.isSafeInteger(Math.round(price)))return fail('掛牌價過大，請輸入較小金額');
- if(Math.round(price)>target.price*10)return fail('掛牌價上限為購入價 10 倍（'+fmt(target.price*10)+'）');
+ const val=target.valuation||target.price;
+ if(Math.round(price)<val)return fail('掛牌價不得低於地產估值 '+fmt(val)+'，避免誤賣');
+ if(Math.round(price)>val*10)return fail('掛牌價上限為地產估值 10 倍（'+fmt(val*10)+'）');
  acting=true;btn.disabled=true;btn.textContent='處理中…';err.classList.add('hidden');
  try{const d=await api('/lands/list',{plotId:target.id,price:Math.round(price)});
   applyData(d);listTarget=null;$('landListModal').classList.add('hidden');
@@ -434,8 +437,8 @@ async function act(kind,btype){
   if(kind==='landmark')d=await api('/lands/landmark-claim',{plotId:target.id});
   else if(kind==='buy')d=await api('/lands/buy',{plotId:target.id});
   else if(kind==='force'){
-   const fp=target.price*5;
-   if(!confirm('強制收購「'+target.name+'」？\n當前地價 '+fmt(target.price)+' × 5 倍＝'+fmt(fp)+'\n原持有人將收到 95%（'+fmt(Math.round(fp*.95))+'）＋已累積租金。\n成交後地價變為 '+fmt(fp)+'，下次強制收購再乘 5 倍（'+fmt(fp*5)+'），且此地塊 24 小時內不可再被強制收購。'))return;
+   const fp=target.forcePrice||Math.max(target.price*5,(target.valuation||target.price)*2);
+   if(!confirm('強制收購「'+target.name+'」？\n地產估值 '+fmt(target.valuation||target.price)+'（購入價 '+fmt(target.price)+'＋建築投入 '+fmt(target.invested||0)+'）\n強制收購價＝土地購入價 5 倍與估值 2 倍取高＝'+fmt(fp)+'\n原持有人將收到 95%（'+fmt(Math.round(fp*.95))+'）＋已累積租金。\n成交後估值以成交價計，下次強制收購更高，且此地塊 24 小時內不可再被強制收購。'))return;
    d=await api('/lands/buy',{plotId:target.id,force:true});}
   else if(kind==='build'){
    const bt=T4Engine.LAND_BUILDINGS[btype||target.buildingType];
@@ -446,7 +449,7 @@ async function act(kind,btype){
   else if(kind==='unlist')d=await api('/lands/list',{plotId:target.id,price:null});
   applyData(d);
   const done=plots[target.id]||target;
-  toast(kind==='landmark'?'★ 地標獎勵入帳 🪙'+(d.reward||lmInfo.reward)+' 法人幣':kind==='force'?'⚔️ 已強制收購「'+done.name+'」（地價 5 倍 '+fmt(d.paid)+'），24 小時冷卻後下次強制收購需 '+fmt(done.price*5):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':'已取消掛牌');
+  toast(kind==='landmark'?'★ 地標獎勵入帳 🪙'+(d.reward||lmInfo.reward)+' 法人幣':kind==='force'?'⚔️ 已強制收購「'+done.name+'」（'+fmt(d.paid)+'），24 小時冷卻後下次強制收購需 '+fmt(done.forcePrice||0):kind==='buy'?'🏠 已買下「'+done.name+'」，點地塊選擇建築蓋房':kind==='build'?'🏗️ 建造完成 Lv.'+done.level+(done.level>=5?' ★MAX':'')+'，開始收租':'已取消掛牌');
  }catch(e){alert(e.message);loadMap()}
  finally{acting=false}
 }
