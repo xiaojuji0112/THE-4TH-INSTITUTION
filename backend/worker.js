@@ -865,8 +865,8 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
      if(!rep)rep=r; // 無相符候選時保留現行順序結果，後面以金額不符回 422
     }
     if(!rep)return err("結算驗證未通過：交易紀錄無法重算",422);
-    if(body.claimedFinalCash!=null&&Number(body.claimedFinalCash)!==rep.finalCash)
-      return err("結算驗證未通過：最終資產與後端重算不符",422);
+    if(body.claimedFinalCash!=null&&Number(body.claimedFinalCash)!==rep.finalCash&&Number(body.claimedFinalCash)<MAX_MONEY)
+      return err("結算驗證未通過：最終資產與後端重算不符",422); // 舊前端封頂 claimed=1e300 與新引擎逐筆封頂重算可能差一點，以後端重算為準入帳，不放大資產
     const existing=(await env.DB.prepare("SELECT side,qty,bar_idx FROM trades WHERE session_id=? ORDER BY created_at,rowid").bind(s.id).all()).results;
     if(existing.length>body.trades.length||existing.some((t,i)=>t.side!==body.trades[i].side||t.qty!==Number(body.trades[i].qty)||t.bar_idx!==Number(body.trades[i].bar_idx)))
       return err("結算驗證未通過：與既有交易紀錄不符",422);
