@@ -291,6 +291,7 @@ function renderTrade(){
  $('tOhlc').textContent=(S.mode==='day'?`第 ${b.i+1} 根`:`第 ${Math.max(0,b.i-(ENG.modeCfg(S.mode).warm-1))} 日`)+` 開${pv(b.open)} 高${pv(b.high)} 低${pv(b.low)} 收${pv(b.close)}`;
  if(cur.event){$('tEvent').textContent="📰 "+cur.event;$('tEvent').classList.remove('hidden')}else $('tEvent').classList.add('hidden');
  $('aEquity').textContent=fmt(S.equity);$('aCash').textContent=fmt(S.mode==='futures'?S.equity-ENG.FUTURES[S.contract].margin*Math.abs(S.qty):S.cash); // 期貨可用＝權益－已占用保證金
+ if($('capNotice'))$('capNotice').classList.toggle('hidden',!(S.equity>=ENG.MAX_MONEY)); // 資產達封頂才提示獲利不再累計，未封頂不顯示不佔版面
  $('aQty').textContent=S.qty?((S.mode==='futures'?(S.qty<0?'空單 ':'多單 '):(S.qty<0?(S.mode==='us'||S.mode==='crypto'?'空單 ':'融券 '):''))+fmtQty(S.qty)+" "+(S.mode==='crypto'?S.stock.id:unit)):"空手";
  const maint=ENG.maintenanceOf(S,cur.close,S.mode,S.contract);
  if($('aMaintLabel'))$('aMaintLabel').textContent=S.mode==='crypto'?'強制平倉價':'維持率';
@@ -660,6 +661,7 @@ function showSettle(r,localPending){if(!r)return;
  const cls=r.profit>=0?"up":"down";
  $('stProfit').textContent=(r.profit>0?"+":"")+fmt(r.profit);$('stProfit').className=cls;
  $('stRate').textContent="報酬率 "+(r.returnRate>=0?"+":"")+(r.returnRate*100).toFixed(2)+"%";$('stRate').className=cls;
+ if($('stCapNotice'))$('stCapNotice').classList.toggle('hidden',!(r.finalCash>=ENG.MAX_MONEY)); // 結算資產達封頂才提示，未封頂不顯示
  const cell=(k,v,c)=>`<div><span>${k}</span><b class="${c||''}">${v}</b></div>`;
  $('stGrid').innerHTML=
   cell("本場初始資金",fmt(r.initialCash))+cell("最終總資產",fmt(r.finalCash),"gold")+(r.bankruptReset?cell("資產重置","100 萬","gold")+cell("重新開始","🌱","gold"):"")+

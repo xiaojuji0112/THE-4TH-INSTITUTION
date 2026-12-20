@@ -172,6 +172,7 @@ const MARGIN_RATIO=0.6,SHORT_MARGIN=0.9,MARGIN_RATE=0.065/365,BORROW_RATE=0.0003
 function normSt(st){return{cash:clampMoney(st.cash),qty:st.qty||0,avgCost:st.avgCost||0,loan:clampMoney(st.loan||0),shortCollateral:clampMoney(st.shortCollateral||0),shortProceeds:clampMoney(st.shortProceeds||0),posLev:st.posLev||1}} // 現金/融資/保證金一律封頂 1e300：封頂後反覆交易不再溢位 Infinity，pnl/fee 等入庫欄位也不會變 Infinity/NaN 被 D1 轉 null 卡結算
 const MAX_MONEY=1e300; // 金額上限（float64 安全邊界）：數量不再設絕對上限（京級資產下單數量本來就超過舊上限 1e9 股/1e12 幣/10000 口），開倉受現金/保證金約束、平倉受持倉約束，只擋金額溢位成 Infinity/NaN
 const clampMoney=n=>!isFinite(n)?(n>0?MAX_MONEY:0):Math.max(-MAX_MONEY,Math.min(MAX_MONEY,n));
+const allocOf=(total,qty,held)=>{const p=total*qty;return isFinite(p)?Math.round(p/held):Math.round(total*(qty/held))}; // 比例分攤：total*qty 會溢位時先算比例再乘金額（回補 pnl 不再被截 0）；未溢位維持舊乘法順序，正常金額結果與舊版逐位一致
 // 資產權益＝現在全部平倉的淨值（預扣平倉手續費稅），賣出入帳與顯示一致，不會賣出瞬間再掉一截像重複扣費
 function equityOf(st,price,mode,contract){st=normSt(st);
  if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF;if(!st.qty||!(price>0))return Math.round(st.cash);
@@ -246,7 +247,7 @@ function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
  }else if(side==="sell"){
   if(qty>st.qty+1e-9)throw new Error("賣出股數超過持有數量");qty=Math.min(qty,st.qty);
   tax=Math.round(amount*modeCfg(mode).tax);pnl=amount-fee-tax-Math.round(st.avgCost*qty);
-  const repay=st.loan?Math.round(st.loan*qty/st.qty):0;
+  const repay=st.loan?allocOf(st.loan,qty,st.qty):0;
   if(st.loan){pnl=Math.max(pnl,-Math.max(0,Math.round(st.avgCost*qty)-repay));st.cash+=Math.max(0,amount-fee-tax-repay)}else st.cash+=amount-fee-tax-repay;
   st.loan-=repay;st.qty=Math.round((st.qty-qty)*1e6)/1e6;if(!st.qty){st.avgCost=0;st.loan=0;st.posLev=1}
  }else if(side==="short"){
@@ -259,9 +260,9 @@ function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
   st.cash-=coll+fee+tax;st.shortCollateral+=coll;st.shortProceeds+=amount;if(mode==="crypto")st.posLev=cLev;
  }else{ // cover 融券回補
   const held=-st.qty;if(held<=0||qty>held+1e-9)throw new Error("回補股數超過融券數量");qty=Math.min(qty,held);
-  const openFeeAlloc=Math.round(Math.max(20,Math.round(st.avgCost*held*FEE))*qty/held),openTaxAlloc=Math.round(Math.round(st.avgCost*held*modeCfg(mode).tax)*qty/held); // 已實現含開倉費稅（依回補比例分攤），與未實現同口徑；開倉費稅開倉時已扣現金，回補入帳不重扣
+  const openFeeAlloc=allocOf(Math.max(20,Math.round(st.avgCost*held*FEE)),qty,held),openTaxAlloc=allocOf(Math.round(st.avgCost*held*modeCfg(mode).tax),qty,held); // 已實現含開倉費稅（依回補比例分攤），與未實現同口徑；開倉費稅開倉時已扣現金，回補入帳不重扣
   pnl=Math.round(st.avgCost*qty)-amount-fee-openFeeAlloc-openTaxAlloc;
-  const relC=Math.round(st.shortCollateral*qty/held),relP=Math.round(st.shortProceeds*qty/held);
+  const relC=allocOf(st.shortCollateral,qty,held),relP=allocOf(st.shortProceeds,qty,held);
   pnl=Math.max(pnl,-(relC+openFeeAlloc+openTaxAlloc));st.cash+=Math.max(0,relC+relP-amount-fee);st.shortCollateral-=relC;st.shortProceeds-=relP;st.qty=Math.round((st.qty+qty)*1e6)/1e6;
   if(!st.qty){st.avgCost=0;st.shortCollateral=0;st.shortProceeds=0;st.posLev=1}
  }
