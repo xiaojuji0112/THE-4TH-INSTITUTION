@@ -873,8 +873,9 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     const claimToken=crypto.randomUUID();
     const claim=await env.DB.prepare("UPDATE market_sessions SET state='SETTLING',settle_claim=? WHERE id=? AND (COALESCE(state,'PLAYING')='PLAYING' OR (state='SETTLING' AND settle_claim IS NULL))").bind(claimToken,s.id).run();
     if(!claim.meta.changes){const s2=await sess();if(stateOf(s2)==="SETTLED"||stateOf(s2)==="CLOSED")return J({ok:true,duplicate:true,result:s2.result_json?JSON.parse(s2.result_json):null,...await sessionView(env,s2)});return err("結算處理中，請稍後再按一次結算",409)}
+    let result=null,storedCash=0,cashRow=null;
     try{
-    const cashRow=await env.DB.prepare("SELECT cash,coins,COALESCE(xp,0) xp FROM user_assets WHERE user_id=?").bind(user.id).first();
+    cashRow=await env.DB.prepare("SELECT cash,coins,COALESCE(xp,0) xp FROM user_assets WHERE user_id=?").bind(user.id).first();
     const stmts=[];
     // 結算瘦身：orders 只寫不讀，停寫（表與歷史保留不刪）。冪等不靠 orders：SETTLED/CLOSED 直接回 duplicate、claim 以 state='PLAYING' 原子搶 SETTLING 只有贏家進 batch、batch 原子入帳；trades 保留為成交紀錄，order_id 仍填產生的 id 可追溯
     rep.filled.slice(existing.length).forEach(f=>{
@@ -882,12 +883,12 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     });
     const ret=s.start_equity>0?(rep.finalCash-s.start_equity)/s.start_equity:0;
     const bankruptReset=s.mode!=="challenge"&&rep.finalCash<500000; // 結算現金低於 50 萬重置 100 萬，挑戰賽固定資金不影響總資產
-    const storedCash=bankruptReset?1000000:rep.finalCash;
+    storedCash=bankruptReset?1000000:rep.finalCash;
     const profit=rep.finalCash-s.start_equity;
     const reward=settleReward(s.mode,Number(body.finalIdx),ret);
     // 排名與舊版等價：舊版入帳後 COUNT(cash>finalCash)+1；此處先數他人（排除自己）再加自己入帳後現金是否高於 finalCash（挑戰賽現金不變、破產重置以 100 萬計，與舊版一致）
     const rankRow=await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>? AND user_id<>?").bind(rep.finalCash,user.id).first();
-    const result=buildResult(s,user,stock,rep.filled,rankRow.c+((s.mode==="challenge"?cashRow.cash:storedCash)>rep.finalCash?1:0)+1,rep.finalCash,reward,bankruptReset?{bankruptReset:true,resetCash:1000000}:null);
+    result=buildResult(s,user,stock,rep.filled,rankRow.c+((s.mode==="challenge"?cashRow.cash:storedCash)>rep.finalCash?1:0)+1,rep.finalCash,reward,bankruptReset?{bankruptReset:true,resetCash:1000000}:null);
     stmts.push(env.DB.prepare("UPDATE market_sessions SET idx=?,status='finished',state='SETTLED',settle_claim=NULL,finished_at=datetime('now'),settled_at=datetime('now'),result_json=? WHERE id=?").bind(Number(body.finalIdx),JSON.stringify(result),s.id)); // result_json 併入同一次場次更新，結算後不再多寫一次
     if(s.mode!=="challenge"){ // 挑戰賽固定資金獨立結算，不影響總資產；現金/法人幣/XP 合併一次 user_assets 更新（舊版兩次）
      stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,peak_cash=MAX(COALESCE(peak_cash,0),?),coins=coins+?,xp=COALESCE(xp,0)+?,updated_at=datetime('now') WHERE user_id=?").bind(storedCash,storedCash,reward.coins,reward.xp,user.id));
