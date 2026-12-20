@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS stocks(id TEXT PRIMARY KEY,name TEXT NOT NULL,sector TEXT,base_price REAL NOT NULL,emerging INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,code_hash TEXT NOT NULL UNIQUE,token_hash TEXT,avatar TEXT,title_ach INTEGER,avatar_frame TEXT,card_bg TEXT,custom_title TEXT,name_color TEXT,created_at TEXT NOT NULL,last_seen TEXT);
 CREATE TABLE IF NOT EXISTS user_assets(user_id TEXT PRIMARY KEY,cash INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,peak_cash INTEGER,xp INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
-CREATE TABLE IF NOT EXISTS market_sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,mode TEXT NOT NULL,stock_id TEXT NOT NULL,seed INTEGER NOT NULL,idx INTEGER NOT NULL,start_equity INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'open',state TEXT DEFAULT 'READY',result_json TEXT,settled_at TEXT,closed_at TEXT,created_at TEXT NOT NULL,finished_at TEXT);
+CREATE TABLE IF NOT EXISTS market_sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,mode TEXT NOT NULL,stock_id TEXT NOT NULL,seed INTEGER NOT NULL,idx INTEGER NOT NULL,start_equity INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'open',state TEXT DEFAULT 'READY',result_json TEXT,settled_at TEXT,closed_at TEXT,created_at TEXT NOT NULL,finished_at TEXT,settle_claim TEXT);
 -- 結算瘦身：idx_sessions_user(user_id,status) 已移除（user_id 前綴由 idx_sessions_user_created/user_settled/one_active 涵蓋，無查詢以 status 為條件）；正式 DB 部署後 DROP INDEX IF EXISTS idx_sessions_user
 -- positions 為舊版遺留表（本機交易後後端不再維護持倉，結算以種子重算為準），既有 DB 保留不刪
 -- orders 為歷史表：結算瘦身後停寫（冪等靠 market_sessions state 原子 claim，成交紀錄以 trades 為準），既有 DB 保留不刪

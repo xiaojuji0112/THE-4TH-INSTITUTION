@@ -34,7 +34,7 @@ async function sessionView(env,s){
 }
 
 let sessColsReady=false;
-const SCHEMA_VERSION="2026-12-20-v193b";
+const SCHEMA_VERSION="2026-12-20-v195";
 const weekStartTaipei=(d=new Date())=>{const t=new Date(d.getTime()+8*3600e3);const dow=(t.getUTCDay()+6)%7;const m=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()-dow));return m.toISOString().slice(0,10)}; // 台北週一日期（週榜週期）
 const weekBoundsUtc=ws=>{const a=Date.parse(ws+"T00:00:00+08:00");return[new Date(a).toISOString().slice(0,19).replace("T"," "),new Date(a+7*864e5).toISOString().slice(0,19).replace("T"," ")]}; // schema/索引變更時遞增；冷啟動只讀 app_meta 一列確認版本，不再每次跑 PRAGMA/CREATE/回填掃表
 async function ensureSessCols(env){
@@ -42,7 +42,7 @@ async function ensureSessCols(env){
  try{const v=await env.DB.prepare("SELECT v FROM app_meta WHERE k='schema_version'").first();
   if(v&&v.v===SCHEMA_VERSION){sessColsReady=true;return}}catch(e){/* app_meta 尚未建立，跑一次完整確保 */}
  const cols=(await env.DB.prepare("PRAGMA table_info(market_sessions)").all()).results.map(c=>c.name);
- for(const [n,t] of [["state","TEXT"],["result_json","TEXT"],["settled_at","TEXT"],["closed_at","TEXT"]])
+ for(const [n,t] of [["state","TEXT"],["result_json","TEXT"],["settled_at","TEXT"],["closed_at","TEXT"],["settle_claim","TEXT"]])
   if(!cols.includes(n))await env.DB.prepare(`ALTER TABLE market_sessions ADD COLUMN ${n} ${t}`).run();
  if(!cols.includes("state"))await env.DB.prepare("UPDATE market_sessions SET state=CASE WHEN status='finished' THEN 'SETTLED' ELSE 'PLAYING' END WHERE state IS NULL").run(); // 僅新加欄位時回填一次，不在每次冷啟動掃全表
  const ucols=(await env.DB.prepare("PRAGMA table_info(users)").all()).results.map(c=>c.name);
@@ -849,7 +849,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     if(stateOf(s)==="SETTLED"||stateOf(s)==="CLOSED"){
       const result=s.result_json?JSON.parse(s.result_json):null;
       return J({ok:true,duplicate:true,result})}
-    if(stateOf(s)!=="PLAYING")return err("場次狀態不可結算");
+    if(stateOf(s)!=="PLAYING"&&stateOf(s)!=="SETTLING")return err("場次狀態不可結算"); // SETTLING 且無 claim token＝舊版結算批次失敗卡住（批次原子未入帳），允許安全重試；有 token 代表另一請求結算中，下方 claim 擋下
     if(s.mode==="crypto"&&String(s.created_at)>="2026-12-15 16:00:00"&&body.trades.some(t=>Number(t&&t.lev)>50))return err("結算驗證未通過：虛擬幣槓桿最高 50 倍",422); // 2026-12-16 台北時間起新場次最高 50 倍，舊場次重算相容
     const stock=modeStockOf(s)||await env.DB.prepare("SELECT * FROM stocks WHERE id=?").bind(s.stock_id).first();
     let rep=null;
@@ -870,8 +870,10 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     const existing=(await env.DB.prepare("SELECT side,qty,bar_idx FROM trades WHERE session_id=? ORDER BY created_at,rowid").bind(s.id).all()).results;
     if(existing.length>body.trades.length||existing.some((t,i)=>t.side!==body.trades[i].side||t.qty!==Number(body.trades[i].qty)||t.bar_idx!==Number(body.trades[i].bar_idx)))
       return err("結算驗證未通過：與既有交易紀錄不符",422);
-    const claim=await env.DB.prepare("UPDATE market_sessions SET state='SETTLING' WHERE id=? AND COALESCE(state,'PLAYING')='PLAYING'").bind(s.id).run();
-    if(!claim.meta.changes){const s2=await sess();return J({ok:true,duplicate:true,result:s2.result_json?JSON.parse(s2.result_json):null,...await sessionView(env,s2)})}
+    const claimToken=crypto.randomUUID();
+    const claim=await env.DB.prepare("UPDATE market_sessions SET state='SETTLING',settle_claim=? WHERE id=? AND (COALESCE(state,'PLAYING')='PLAYING' OR (state='SETTLING' AND settle_claim IS NULL))").bind(claimToken,s.id).run();
+    if(!claim.meta.changes){const s2=await sess();if(stateOf(s2)==="SETTLED"||stateOf(s2)==="CLOSED")return J({ok:true,duplicate:true,result:s2.result_json?JSON.parse(s2.result_json):null,...await sessionView(env,s2)});return err("結算處理中，請稍後再按一次結算",409)}
+    try{
     const cashRow=await env.DB.prepare("SELECT cash,coins,COALESCE(xp,0) xp FROM user_assets WHERE user_id=?").bind(user.id).first();
     const stmts=[];
     // 結算瘦身：orders 只寫不讀，停寫（表與歷史保留不刪）。冪等不靠 orders：SETTLED/CLOSED 直接回 duplicate、claim 以 state='PLAYING' 原子搶 SETTLING 只有贏家進 batch、batch 原子入帳；trades 保留為成交紀錄，order_id 仍填產生的 id 可追溯
@@ -886,7 +888,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     // 排名與舊版等價：舊版入帳後 COUNT(cash>finalCash)+1；此處先數他人（排除自己）再加自己入帳後現金是否高於 finalCash（挑戰賽現金不變、破產重置以 100 萬計，與舊版一致）
     const rankRow=await env.DB.prepare("SELECT COUNT(*) c FROM user_assets WHERE cash>? AND user_id<>?").bind(rep.finalCash,user.id).first();
     const result=buildResult(s,user,stock,rep.filled,rankRow.c+((s.mode==="challenge"?cashRow.cash:storedCash)>rep.finalCash?1:0)+1,rep.finalCash,reward,bankruptReset?{bankruptReset:true,resetCash:1000000}:null);
-    stmts.push(env.DB.prepare("UPDATE market_sessions SET idx=?,status='finished',state='SETTLED',finished_at=datetime('now'),settled_at=datetime('now'),result_json=? WHERE id=?").bind(Number(body.finalIdx),JSON.stringify(result),s.id)); // result_json 併入同一次場次更新，結算後不再多寫一次
+    stmts.push(env.DB.prepare("UPDATE market_sessions SET idx=?,status='finished',state='SETTLED',settle_claim=NULL,finished_at=datetime('now'),settled_at=datetime('now'),result_json=? WHERE id=?").bind(Number(body.finalIdx),JSON.stringify(result),s.id)); // result_json 併入同一次場次更新，結算後不再多寫一次
     if(s.mode!=="challenge"){ // 挑戰賽固定資金獨立結算，不影響總資產；現金/法人幣/XP 合併一次 user_assets 更新（舊版兩次）
      stmts.push(env.DB.prepare("UPDATE user_assets SET cash=?,peak_cash=MAX(COALESCE(peak_cash,0),?),coins=coins+?,xp=COALESCE(xp,0)+?,updated_at=datetime('now') WHERE user_id=?").bind(storedCash,storedCash,reward.coins,reward.xp,user.id));
      stmts.push(env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"settle_verified",rep.finalCash-cashRow.cash,rep.finalCash,s.id));
@@ -902,6 +904,7 @@ const FRAMES={gold:{name:"黃金頭像框",price:300,type:"frame"},diamond:{name
     else stmts.push(env.DB.prepare("INSERT INTO player_records(user_id,mode,best_return,best_swing_profit,plays,wins) VALUES(?,'swing',?,?,1,?) ON CONFLICT(user_id,mode) DO UPDATE SET best_return=MAX(COALESCE(best_return,-999),excluded.best_return),best_swing_profit=MAX(COALESCE(best_swing_profit,-9223372036854775808),excluded.best_swing_profit),plays=plays+1,wins=wins+excluded.wins").bind(user.id,ret,profit,ret>0?1:0));
     if(s.mode!=="challenge")stmts.push(env.DB.prepare("INSERT INTO weekly_profit(week_start,user_id,profit,plays) VALUES(?,?,?,1) ON CONFLICT(week_start,user_id) DO UPDATE SET profit=profit+excluded.profit,plays=plays+1").bind(weekStartTaipei(),user.id,profit)); // 本週獲利榜累計（挑戰賽固定資金不計）
     await env.DB.batch(stmts);
+    }catch(e){await env.DB.prepare("UPDATE market_sessions SET state='PLAYING',settle_claim=NULL WHERE id=? AND settle_claim=?").bind(s.id,claimToken).run().catch(()=>{});throw e} // 結算批次失敗回滾 PLAYING 可重試，不再卡 SETTLING；批次原子，失敗即未入帳
     for(const k of Object.keys(boardCache))delete boardCache[k]; // 結算後清榜快取，週榜/勝率榜即時反映（快取僅60秒、清掉成本低）
     s.idx=Number(body.finalIdx);s.status="finished";s.state="SETTLED";s.result_json=JSON.stringify(result);
     const ach=await grantAchievements(env,{...user,cash:s.mode==='challenge'?cashRow.cash:storedCash});

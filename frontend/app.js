@@ -3,8 +3,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const API="https://fourth-api.leekgame.workers.dev";
 const show=id=>{document.querySelectorAll('main').forEach(m=>m.classList.add('hidden'));$(id).classList.remove('hidden')};
 const BIG_UNITS=[[1e48,"極"],[1e44,"載"],[1e40,"正"],[1e36,"澗"],[1e32,"溝"],[1e28,"穰"],[1e24,"秭"],[1e20,"垓"],[1e16,"京"],[1e12,"兆"],[1e8,"億"],[1e4,"萬"]];
-const fmtBig=a=>{if(a>=1e52)return a.toExponential(2);for(const[u,name]of BIG_UNITS)if(a>=u)return (a/u).toFixed(2).replace(/\.?0+$/,"")+" "+name;return null};
-function fmt(n){n=Math.round(n);if(!isFinite(n))return n>0?"1e300":"0";const a=Math.abs(n),s=n<0?"-":"";
+const fmtBig=a=>{if(a>=1e52)return a.toExponential(2).replace("e+","×10^");for(const[u,name]of BIG_UNITS)if(a>=u)return (a/u).toFixed(2).replace(/\.?0+$/,"")+" "+name;return null};
+function fmt(n){n=Math.round(n);if(!isFinite(n))return n>0?"1.00×10^300":"0";const a=Math.abs(n),s=n<0?"-":"";
  return s+(fmtBig(a)||a.toLocaleString())}
 const fmtUSD=twd=>{const v=twd/33,b=fmtBig(Math.abs(v));return '$'+(v<0?'-':'')+(b||(Math.abs(v)>=1?Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):Number(Math.abs(v).toPrecision(4)).toString()))}; // 美股/虛擬幣內部台幣計價、顯示美金（匯率33），大金額用萬/億/兆/京縮寫不爆版
 const isUSDMode=()=>S&&(S.mode==='us'||S.mode==='crypto');

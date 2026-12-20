@@ -169,14 +169,14 @@ function genBarsV2(stock,seed,mode){
 }
 function genBars(stock,seed,mode,ver){return ver===1?genBarsV1(stock,seed,mode):genBarsV2(stock,seed,mode)}
 const MARGIN_RATIO=0.6,SHORT_MARGIN=0.9,MARGIN_RATE=0.065/365,BORROW_RATE=0.0003;
-function normSt(st){return{cash:st.cash,qty:st.qty||0,avgCost:st.avgCost||0,loan:st.loan||0,shortCollateral:st.shortCollateral||0,shortProceeds:st.shortProceeds||0,posLev:st.posLev||1}}
+function normSt(st){return{cash:clampMoney(st.cash),qty:st.qty||0,avgCost:st.avgCost||0,loan:clampMoney(st.loan||0),shortCollateral:clampMoney(st.shortCollateral||0),shortProceeds:clampMoney(st.shortProceeds||0),posLev:st.posLev||1}} // 現金/融資/保證金一律封頂 1e300：封頂後反覆交易不再溢位 Infinity，pnl/fee 等入庫欄位也不會變 Infinity/NaN 被 D1 轉 null 卡結算
 const MAX_MONEY=1e300; // 金額上限（float64 安全邊界）：數量不再設絕對上限（京級資產下單數量本來就超過舊上限 1e9 股/1e12 幣/10000 口），開倉受現金/保證金約束、平倉受持倉約束，只擋金額溢位成 Infinity/NaN
 const clampMoney=n=>!isFinite(n)?(n>0?MAX_MONEY:0):Math.max(-MAX_MONEY,Math.min(MAX_MONEY,n));
 // 資產權益＝現在全部平倉的淨值（預扣平倉手續費稅），賣出入帳與顯示一致，不會賣出瞬間再掉一截像重複扣費
 function equityOf(st,price,mode,contract){st=normSt(st);
  if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF;if(!st.qty||!(price>0))return Math.round(st.cash);
   const q=Math.abs(st.qty),closeFee=c.fee*q,closeTax=Math.round(price*c.point*q*0.00002);
-  return Math.max(0,Math.round(st.cash+Math.round((price-st.avgCost)*st.qty*c.point)-closeFee-closeTax))}
+  return clampMoney(Math.max(0,Math.round(st.cash+Math.round((price-st.avgCost)*st.qty*c.point)-closeFee-closeTax)))}
  if(!st.qty||!(price>0))return Math.round(st.cash);
  const amount=clampMoney(Math.round(price*Math.abs(st.qty))),fee=Math.max(20,Math.round(amount*FEE)),tax=Math.round(amount*modeCfg(mode).tax);
  if(st.qty>0)return clampMoney(Math.round(st.cash+(st.loan?Math.max(0,amount-fee-tax-st.loan):amount-fee-tax)));
@@ -186,11 +186,11 @@ function unrealizedPnl(st,price,mode,contract){st=normSt(st);if(!st.qty||!(price
  if(mode==="futures"){const c=FUTURES[contract]||FUTURES.TMF,q=Math.abs(st.qty);
   const openFee=c.fee*q,openTax=Math.round(st.avgCost*c.point*q*0.00002);
   const closeFee=c.fee*q,closeTax=Math.round(price*c.point*q*0.00002);
-  return Math.round((price-st.avgCost)*st.qty*c.point)-openFee-openTax-closeFee-closeTax}
+  return clampMoney(Math.round((price-st.avgCost)*st.qty*c.point)-openFee-openTax-closeFee-closeTax)}
  const amount=Math.round(price*Math.abs(st.qty)),fee=Math.max(20,Math.round(amount*FEE)),tax=Math.round(amount*modeCfg(mode).tax);
- if(st.qty>0)return amount-fee-tax-Math.round(st.avgCost*st.qty);
+ if(st.qty>0)return clampMoney(amount-fee-tax-Math.round(st.avgCost*st.qty));
  const openAmount=Math.round(st.avgCost*Math.abs(st.qty)),openFee=Math.max(20,Math.round(openAmount*FEE)),openTax=Math.round(openAmount*modeCfg(mode).tax);
- return openAmount-amount-openFee-openTax-fee}
+ return clampMoney(openAmount-amount-openFee-openTax-fee)}
 function maintenanceOf(st,price,mode,contract){st=normSt(st);
  if(mode==="futures"){if(!st.qty)return null;const c=FUTURES[contract]||FUTURES.TMF;return equityOf(st,price,mode,contract)/(c.margin*Math.abs(st.qty))*100}
  if(st.qty>0&&st.loan>0)return st.qty*price/st.loan*100;
@@ -199,7 +199,7 @@ function maintenanceOf(st,price,mode,contract){st=normSt(st);
 function accrueDay(st,price){st=normSt(st);let cost=0;
  if(st.loan>0)cost+=Math.round(st.loan*MARGIN_RATE);
  if(st.qty<0)cost+=Math.round(-st.qty*price*BORROW_RATE);
- st.cash-=cost;return{...st,accrued:cost}}
+ st.cash=clampMoney(st.cash-cost);return{...st,accrued:clampMoney(cost)}}
 function applyFuturesTrade(st0,side,qty,price,contract){
  const c=FUTURES[contract];if(!c)throw new Error("期貨合約錯誤");
  if(!["buy","sell","short","cover"].includes(side))throw new Error("交易方向錯誤");
@@ -219,7 +219,7 @@ function applyFuturesTrade(st0,side,qty,price,contract){
   pnl=Math.round((side==="sell"?price-st.avgCost:st.avgCost-price)*qty*c.point)-openFee-openTax-fee-tax;
   pnl=Math.max(pnl,-st.cash-openFee-openTax);st.cash+=pnl+openFee+openTax;st.qty+=side==="sell"?-qty:qty;if(!st.qty)st.avgCost=0;
  }
- return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:false}};
+ st.cash=clampMoney(st.cash);return {...st,filled:{side,qty,price,amount:clampMoney(amount),fee:clampMoney(fee),tax:clampMoney(tax),pnl:clampMoney(pnl),margin:false}};
 }
 function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
  if(mode==="futures")return applyFuturesTrade(st0,side,qty,price,contract);
@@ -265,7 +265,7 @@ function applyTrade(st0,side,qty,price,margin,mode,contract,lev){
   pnl=Math.max(pnl,-(relC+openFeeAlloc+openTaxAlloc));st.cash+=Math.max(0,relC+relP-amount-fee);st.shortCollateral-=relC;st.shortProceeds-=relP;st.qty=Math.round((st.qty+qty)*1e6)/1e6;
   if(!st.qty){st.avgCost=0;st.shortCollateral=0;st.shortProceeds=0;st.posLev=1}
  }
- return {...st,filled:{side,qty,price,amount,fee,tax,pnl,margin:!!margin,lev:mode==="crypto"?(st.posLev||cLev):undefined}};
+ st.cash=clampMoney(st.cash);st.loan=clampMoney(st.loan);st.shortCollateral=clampMoney(st.shortCollateral);st.shortProceeds=clampMoney(st.shortProceeds);return {...st,filled:{side,qty,price,amount:clampMoney(amount),fee:clampMoney(fee),tax:clampMoney(tax),pnl:clampMoney(pnl),margin:!!margin,lev:mode==="crypto"?(st.posLev||cLev):undefined}};
 }
 const liqPrice=st=>{st=normSt(st);if(!st.qty||!(st.posLev>1)||!st.avgCost)return null;return st.qty>0?st.avgCost*(1-1/st.posLev):st.avgCost*(1+1/st.posLev)};
 // 維持率<120% 爆倉強制平倉；損失以該單自備款為上限（不足額不扣其他現金）
