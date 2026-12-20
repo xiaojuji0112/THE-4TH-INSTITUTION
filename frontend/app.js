@@ -1,7 +1,6 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const API="https://fourth-api.leekgame.workers.dev";
-const MAINT_UNTIL=Date.parse('2026-12-18T08:00:00+08:00'); // 維護公告 v180：明早八點開服，時間到自動解除
 const show=id=>{document.querySelectorAll('main').forEach(m=>m.classList.add('hidden'));$(id).classList.remove('hidden')};
 const BIG_UNITS=[[1e48,"極"],[1e44,"載"],[1e40,"正"],[1e36,"澗"],[1e32,"溝"],[1e28,"穰"],[1e24,"秭"],[1e20,"垓"],[1e16,"京"],[1e12,"兆"],[1e8,"億"],[1e4,"萬"]];
 const fmtBig=a=>{if(a>=1e52)return a.toExponential(2);for(const[u,name]of BIG_UNITS)if(a>=u)return (a/u).toFixed(2).replace(/\.?0+$/,"")+" "+name;return null};
@@ -11,7 +10,6 @@ const fmtUSD=twd=>{const v=twd/33,b=fmtBig(Math.abs(v));return '$'+(v<0?'-':'')+
 const isUSDMode=()=>S&&(S.mode==='us'||S.mode==='crypto');
 const fmtQty=(q,cr)=>{q=Math.abs(Number(q)||0);const b=q>=1e4?fmtBig(q):null;if(b)return b;return (cr!=null?cr:S&&S.mode==='crypto')?String(Math.round(q*1e6)/1e6):Math.round(q).toLocaleString()}; // 數量大時用萬/億/兆/京縮寫顯示（實際下單數量不變），虛擬幣小數最小0.000001
 async function api(path,body){
- if(Date.now()<MAINT_UNTIL)throw new Error('維護中，明早八點開服'); // 維護期間不打後端，省額度
  const t=localStorage.getItem('t4-token');
  const r=await fetch(API+path,{method:body?"POST":"GET",cache:'no-store',headers:{"Content-Type":"application/json",...(t?{Authorization:"Bearer "+t}:{})},body:body?JSON.stringify(body):undefined});
  const d=await r.json().catch(()=>({ok:false,error:"連線失敗"}));
@@ -712,7 +710,6 @@ function startHeartbeat(){beatPresence();if(hbTimer)return;hbTimer=setInterval((
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){beatPresence();syncAll(Date.now()-lastSyncAt>15000)}}); // 回前景立即校正總資產（租金/被收購/重置等外部異動），15 秒內剛同步過不重打省額度
 startHeartbeat();
 async function autoRestoreLogin(){
- if(Date.now()<MAINT_UNTIL)return; // 維護中不自動登入，避免誤清 token 把玩家登出
  if(!localStorage.getItem('t4-token'))return;
  show('homePage'); // 先進主頁，不閃登入頁
  try{await api('/me')}catch(e){
@@ -843,7 +840,7 @@ $('avList').onclick=e=>{const el=e.target.closest('[data-ach]');if(!el)return;
  idleWrite(achHtmlKey(),$('avList').innerHTML)
  api('/achievements/title',{id:Number(el.dataset.ach)}).then(r=>{if(r&&r.title){if($('pTitle'))$('pTitle').textContent=r.title;if($('homeTitle'))$('homeTitle').textContent=r.title}}).catch(err=>{loadAch(true);alert(err.message)});};
 
-/* 商店：個人頭像框/個人背景（法人幣，價格0正式上線再定；後端保存） */
+/* 商店：個人頭像框/個人背景（法人幣，後端保存） */
 const FRAME_DEFS=[['gold','黃金頭像框','👑','稀有','華麗金框・紅寶石鳳凰盾'],['diamond','鑽石頭像框','💎','史詩','冰藍鑽石框・鳳凰盾'],['titanium','鈦金頭像框','⬛','史詩','鈦金銀灰框・鳳凰盾'],['king','王者頭像框','🔥','傳說','紫金王者框・鳳凰盾'],['emerald','翡翠韭菜框','🌿','傳說','翡翠寶石與韭菜葉・金邊頭像框'],['flame','熾焰紅寶框','❤️‍🔥','傳說','熾焰紅寶・金焰頭像框'],['frost','冰霜水晶框','❄️','傳說','冰霜雪花與水晶・銀藍頭像框'],['shadow','暗影紫晶框','🔮','傳說','暗影紫晶・黑金頭像框']];
 const BG_DEFS=[['bg_navy','深海金流','稀有','深海藍金流紋名片背景'],['bg_city','夜幕都會','史詩','都會夜景與 K 線名片背景'],['bg_bull','金牛狂潮','傳說','金牛奔騰・牛市狂潮名片背景'],['bg_taipei','信義之巔','傳說','台北101 夜景名片背景'],['bg_leek','韭菜逆襲','傳說','金綠 K 線衝天・韭菜逆襲名片背景'],['bg_crash','崩盤警報','傳說','紅色閃電崩盤・警報名片背景'],['bg_galaxy','星河盤勢','傳說','星河盤勢・紫藍 K 線名片背景'],['bg_harbor','港都金潮','傳說','港都夜景與金色浪潮名片背景'],['bg_winter1','雪夜星燈小鎮','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter2','藍色教堂彩窗','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter3','冰湖暮色','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter4','窗邊黑貓','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter5','藍調城市窗景','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter6','湖畔煙火','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter7','霧淞晨光','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用'],['bg_winter8','燭光書房','限定','冬季限定背景・2027/1/31 23:59 下架，已買保留可用']];
 const NAMECOLOR_DEFS=[['nc_gold','金色名字','稀有','名字顯示為金色'],['nc_ice','冰藍名字','稀有','名字顯示為冰藍色'],['nc_rose','玫瑰粉名字','稀有','名字顯示為玫瑰粉色'],['nc_violet','紫色名字','史詩','名字顯示為紫色'],['nc_rainbow','彩虹漸層名字','傳說','名字顯示為彩虹漸層']];

@@ -396,7 +396,6 @@ const LAND_BUILDINGS={
 const LAND_MAX_LEVEL=5;
 const LAND_RENT_MULT=[0,1,1.9,3.2,5,8];       // Lv.1~5 租金倍率（視覺高度同步成長）
 const LAND_UPGRADE_MULT=[0,1.2,2,3.2,5];        // Lv.1→2 … Lv.4→5 升級成本（×建造成本基準）
-const landBuilding=type=>LAND_BUILDINGS[type]||null;
 // 建造成本基準：精緻住宅依地段 1,000 萬~2,000 萬（地價越高成本越高）；其餘類型固定現實金額
 const landBuildBase=(plot,type)=>{
  const b=LAND_BUILDINGS[type]||LAND_BUILDINGS.apartment;
@@ -416,5 +415,5 @@ const landBuildCost=(plot,level,type)=>{
  if(level<=0)return base;
  return Math.round(base*(LAND_UPGRADE_MULT[level]||5));
 };
-const T4Engine={LAND_WORLD,LAND_PLOTS,LAND_BUILDINGS,LAND_MAX_LEVEL,LAND_RENT_MULT,landBuilding,landPlot,landRentPerDay,landBuildCost,EVENTS,US_EVENTS,CRYPTO_EVENTS,FUTURES_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,genBarsV1,genBarsV2,ENGINE_VER,engVerOf,applyTrade,applyFuturesTrade,replaySession,equityOf,unrealizedPnl,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt,MAX_MONEY};
+const T4Engine={LAND_WORLD,LAND_PLOTS,LAND_BUILDINGS,LAND_MAX_LEVEL,LAND_RENT_MULT,landPlot,landRentPerDay,landBuildCost,EVENTS,US_EVENTS,CRYPTO_EVENTS,FUTURES_EVENTS,US_STOCKS,CRYPTO_LIST,FX_RATE,LEVS,modeStock,WARM,TOTAL,FEE,TAX,MARGIN_RATIO,SHORT_MARGIN,FUTURES,modeCfg,rng,genBars,genBarsV1,genBarsV2,ENGINE_VER,engVerOf,applyTrade,applyFuturesTrade,replaySession,equityOf,unrealizedPnl,maintenanceOf,accrueDay,checkLiquidation,liqPrice,normSt,MAX_MONEY};
 if(typeof module!=="undefined"&&module.exports)module.exports=T4Engine;

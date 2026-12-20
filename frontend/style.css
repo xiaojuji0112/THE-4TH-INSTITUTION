@@ -418,7 +418,7 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #chalModal .chal-bar{height:10px;background:#0b1428;border:1px solid #26365e;border-radius:99px;overflow:hidden;margin:8px 0 12px}
 #chalModal .chal-bar i{display:block;height:100%;background:var(--rank,#f5c542);border-radius:99px}
 #chalModal .chal-rule{color:#aebbd6;font-size:13px;line-height:1.55}
-#chalModal .chal-ladder{grid-template-columns:1fr 1fr;margin:12px 0}
+#chalModal .chal-ladder{margin:12px 0}
 #chalModal .chal-ladder div{display:flex;justify-content:space-between;padding:7px 10px;border:1px solid #26365e;border-radius:10px;color:#8fa0c2;font-size:13px}
 #chalModal .chal-ladder div.done{color:var(--rank,#dbe6ff);border-color:var(--rank,#26365e)}
 #chalModal .chal-ladder div.on{color:#111;background:var(--rank,#f5c542);border-color:var(--rank,#f5c542);font-weight:800}
@@ -458,12 +458,12 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #dailyRewardModal .primary{width:100%}
 
 /* 台股大漲獎勵彈窗 v179 */
-#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .rally-reward-card{text-align:center}
-#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .rally-reward-icon{font-size:44px;line-height:1;margin:4px 0 10px}
-#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .rally-reward-text{color:#c7d2e8;line-height:1.7;margin:0 0 10px}
-#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .rally-reward-coins{color:#f5c542;font-size:26px;font-weight:900;margin:0 0 6px}
-#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .rally-reward-note{color:#8fa0c2;font-size:14px;margin:0 0 18px}
-#rallyRewardModal,#tenghuiRewardModal,#threadsShareRewardModal .primary{width:100%}
+#rallyRewardModal .rally-reward-card,#tenghuiRewardModal .rally-reward-card,#threadsShareRewardModal .rally-reward-card{text-align:center}
+#rallyRewardModal .rally-reward-icon,#tenghuiRewardModal .rally-reward-icon,#threadsShareRewardModal .rally-reward-icon{font-size:44px;line-height:1;margin:4px 0 10px}
+#rallyRewardModal .rally-reward-text,#tenghuiRewardModal .rally-reward-text,#threadsShareRewardModal .rally-reward-text{color:#c7d2e8;line-height:1.7;margin:0 0 10px}
+#rallyRewardModal .rally-reward-coins,#tenghuiRewardModal .rally-reward-coins,#threadsShareRewardModal .rally-reward-coins{color:#f5c542;font-size:26px;font-weight:900;margin:0 0 6px}
+#rallyRewardModal .rally-reward-note,#tenghuiRewardModal .rally-reward-note,#threadsShareRewardModal .rally-reward-note{color:#8fa0c2;font-size:14px;margin:0 0 18px}
+#rallyRewardModal .primary,#tenghuiRewardModal .primary,#threadsShareRewardModal .primary{width:100%}
 
 /* 交易走勢系統更新公告彈窗 v184 */
 #engineUpdateModal .engine-update-card,#shareThreadsModal .engine-update-card{max-height:88dvh;overflow-y:auto}
@@ -568,15 +568,6 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #entryLoading .entry-meta{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:#8fa0c2;font-size:13px}
 #entryLoading .entry-meta b{color:#f5c542;font-size:16px}
 
-/* 維護公告（#maintOverlay 命名空間，全屏覆蓋，2026-12-18 08:00 自動解除） */
-#maintOverlay{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:calc(20px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0d1426,#0a0f1c)}
-#maintOverlay .maint-card{width:min(360px,100%);text-align:center;background:#101a30;border:1px solid #35508c;border-radius:20px;padding:32px 24px}
-#maintOverlay .maint-icon{font-size:44px;margin-bottom:10px}
-#maintOverlay .maint-brand{color:#f5c542;font-size:15px;font-weight:900;letter-spacing:6px;margin-bottom:14px}
-#maintOverlay h2{font-size:34px;font-weight:900;margin:0 0 8px;color:#fff}
-#maintOverlay .maint-main{font-size:22px;font-weight:900;color:#f5c542;margin:0 0 14px}
-#maintOverlay .maint-sub{color:#aebbd6;font-size:15px;line-height:1.7;margin:0 0 18px}
-#maintOverlay .maint-count{color:#8fa0c2;font-size:14px;margin:0}
 
 /* 名字顏色（商店 v192）：主頁/個人資料/排行榜/玩家卡/地圖持有人共用，class＝商品 id */
 .nc_gold{color:#f5c542!important}
