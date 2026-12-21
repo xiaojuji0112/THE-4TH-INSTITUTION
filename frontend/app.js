@@ -793,7 +793,7 @@ async function loadBoard(){ensureAssets();
  else if(!$('bvList').querySelector('.bv-row'))$('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/leaderboard?type='+bvType);
   if(pendingAvatar)d.rows.forEach(r=>{if(r.me)r.avatar=pendingAvatar});
-  const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'')+(d.metaNote?'・'+d.metaNote:'')+(d.landmark?'・🏆 第一名持有地標「'+d.landmark.name+'」租金 '+fmt(d.landmark.rentPerDay)+'/日':'');
+  const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'')+(d.metaNote?'・'+d.metaNote:'')+(d.landmark?'・🏆 地標「'+d.landmark.name+'」'+(d.landmark.holder?'持有人 '+d.landmark.holder:'尚無人持有')+'・租金 '+fmt(d.landmark.rentPerDay)+'/日':'');
   $('bvMeta').textContent=meta;boardRows=d.rows;boardCache[bvType]={rows:d.rows,meta,t:Date.now()};
   if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';$('bvList').dataset.hash='';return}
   renderBoardRows(d.rows);
