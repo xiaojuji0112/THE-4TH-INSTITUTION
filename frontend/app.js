@@ -779,7 +779,7 @@ function renderBoardRows(rows){
   else val=r.value==null?'-':((r.value>=0?'+':'-')+fmt(Math.abs(r.value)));
   const sub=bvType==='cash'?'':bvType==='day'?((r.wins||0)+'勝/'+(r.plays||0)+'場・資產 '+fmt(r.cash)):bvType==='weekly'?('本週 '+(r.plays||0)+' 場・資產 '+fmt(r.cash)):('資產 '+fmt(r.cash));
   const avInner=r.avatar&&r.avatar.startsWith('data:')?'<span class="av-emoji">👤</span><img class="av-img" alt="" onerror="this.remove()" src="'+esc(r.avatar)+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
-  return '<div class="bv-row'+(r.me?' me':'')+(r.cardBg?' cardbg-'+r.cardBg:'')+'" data-player="'+i+'" title="查看個人資訊與戰績"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm '+(r.nameColor||'')+'">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier rank '+tierCls(r.tier)+'">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span>'+(r.landmark?'<span class="bv-title">🏆 持有地標「'+esc(r.landmark)+'」</span>':'')+'</span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
+  return '<div class="bv-row'+(r.me?' me':'')+(r.cardBg?' cardbg-'+r.cardBg:'')+'" data-player="'+i+'" title="查看個人資訊與戰績"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm '+(r.nameColor||'')+'">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier rank '+tierCls(r.tier)+'">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span>'+(r.landmark?'<span class="bv-title">🏆</span>':'')+'</span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
  }).join('');
  const bs=$('bvList').scrollTop;
  if($('bvList').dataset.hash!==bh){$('bvList').innerHTML=bh;$('bvList').dataset.hash=bh;$('bvList').scrollTop=bs}
@@ -793,7 +793,7 @@ async function loadBoard(){ensureAssets();
  else if(!$('bvList').querySelector('.bv-row'))$('bvList').innerHTML='<div class="bv-empty">載入中…</div>';
  try{const d=await api('/leaderboard?type='+bvType);
   if(pendingAvatar)d.rows.forEach(r=>{if(r.me)r.avatar=pendingAvatar});
-  const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'')+(d.metaNote?'・'+d.metaNote:'')+(d.landmark?'・🏆 地標「'+d.landmark.name+'」'+(d.landmark.holder?'持有人 '+d.landmark.holder:'尚無人持有')+'・租金 '+fmt(d.landmark.rentPerDay)+'/日':'');
+  const meta='共 '+d.total+' 位玩家'+(d.myRank?'・你第 '+d.myRank+' 名':'')+(d.metaNote?'・'+d.metaNote:'')+(d.landmark?'・🏆 地標「'+d.landmark.name+'」・租金 '+fmt(d.landmark.rentPerDay)+'/日':'');
   $('bvMeta').textContent=meta;boardRows=d.rows;boardCache[bvType]={rows:d.rows,meta,t:Date.now()};
   if(!d.rows.length){$('bvList').innerHTML='<div class="bv-empty">'+BV_META[bvType].empty+'</div>';$('bvList').dataset.hash='';return}
   renderBoardRows(d.rows);
