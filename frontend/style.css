@@ -589,3 +589,77 @@ button,input,select,textarea,a{touch-action:manipulation;-webkit-tap-highlight-c
 #homePage .cardbg-bg_winter6,#homePage .bv-row.cardbg-bg_winter6,#pModal .cardbg-bg_winter6,#playerModal .cardbg-bg_winter6{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter6) center/cover;border:1px solid #35508c}
 #homePage .cardbg-bg_winter7,#homePage .bv-row.cardbg-bg_winter7,#pModal .cardbg-bg_winter7,#playerModal .cardbg-bg_winter7{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter7) center/cover;border:1px solid #35508c}
 #homePage .cardbg-bg_winter8,#homePage .bv-row.cardbg-bg_winter8,#pModal .cardbg-bg_winter8,#playerModal .cardbg-bg_winter8{background:linear-gradient(rgba(5,10,25,.38),rgba(5,10,25,.38)),var(--t4-bg-winter8) center/cover;border:1px solid #35508c}
+
+/* ===== v200 五項新功能（fx 命名空間，不覆寫既有 class） =====
+ 主頁新增列皆 flex:none，高度由 .modes（flex:1/min-height:0）吸收，一屏不捲、底部導覽不被擠掉 */
+#homePage .fx-row{flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:6px}
+#homePage .fx-card{background:#16223f;border:1px solid #26365e;border-radius:12px;padding:6px 9px;min-width:0}
+#homePage .fx-daily{width:auto;text-align:left;color:#fff;font-weight:400;display:flex;flex-direction:column;gap:2px;cursor:pointer}
+#homePage .fx-daily.fx-done{border-color:#f5c542}
+#homePage .fx-card-title{font-size:13px;font-weight:900;color:#f5c542;white-space:nowrap}
+#homePage .fx-card-title small{color:#8fa0c2;font-size:10px;font-weight:400}
+#homePage .fx-daily-stock{font-size:16px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#homePage .fx-daily-status{font-size:11px;color:#aebbd6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#homePage .fx-card-head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px}
+#homePage .fx-task-all{width:auto;padding:2px 6px;font-size:10px;border-radius:999px;background:#26365e;border:1px solid #35508c;color:#c7d2ea;white-space:nowrap}
+#homePage .fx-task-all:not(:disabled){background:#f5c542;border-color:#f5c542;color:#1a1405}
+#homePage .fx-task-row{display:flex;align-items:center;gap:6px;height:18px;min-width:0}
+#homePage .fx-task-name{flex:1;min-width:0;font-size:11px;color:#dbe6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#homePage .fx-bar{flex:none;width:36px;height:5px;background:#26365e;border-radius:3px;overflow:hidden}
+#homePage .fx-bar i{display:block;height:100%;background:#f5c542;border-radius:3px}
+#homePage .fx-prog-num{flex:none;font-size:10px;color:#8fa0c2;min-width:30px;text-align:right}
+#homePage .fx-claim{flex:none;width:auto;padding:2px 6px;font-size:11px;border-radius:999px;background:#f5c542;border:0;color:#1a1405;min-width:38px}
+#homePage .fx-claimed{flex:none;color:#2ecc71;font-size:12px;min-width:38px;text-align:center}
+#homePage .fx-empty{color:#8fa0c2;font-size:11px;padding:4px 0}
+#homePage .fx-guide-wrap{display:contents} /* 包裝層不佔版面：引導卡 hidden 時不留 gap，.hm 切換仍可整組隱藏 */
+#homePage .fx-guide{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:#12203a;border:1px dashed #35508c;border-radius:12px;padding:6px 9px;min-width:0}
+#homePage .fx-guide-label{font-size:11px;font-weight:900;color:#7dd3fc;background:transparent;border-color:transparent}
+#homePage .fx-guide-chips{display:contents} /* 標籤＋6 模式＋全完成共 8 格，2 列排滿 */
+#homePage .fx-chip{display:flex;align-items:center;justify-content:center;height:22px;padding:0 2px;font-size:10.5px;border-radius:8px;background:#16223f;border:1px solid #26365e;color:#8fa0c2;white-space:nowrap;overflow:hidden}
+#homePage button.fx-chip{width:auto;font-weight:900;background:#f5c542;border-color:#f5c542;color:#1a1405;cursor:pointer}
+#homePage .fx-chip.done{color:#2ecc71;border-color:#1f4d33}
+#homePage .fx-rebirth-home{color:#c084fc;border-color:#c084fc}
+.fx-pcard{max-height:92dvh;overflow-y:auto} /* 個人資料加轉生區後小螢幕可捲，不溢出畫面 */
+#pModal .fx-rebirth{margin-top:12px;background:#16223f;border:1px solid #4c2a6e;border-radius:14px;padding:11px 12px;text-align:left}
+#pModal .fx-rebirth-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#pModal .fx-rebirth-head b{color:#c084fc;font-size:15px}
+#pModal .fx-rebirth-head span{color:#c7d2ea;font-size:12px;white-space:nowrap}
+#pModal .fx-rebirth-bar{width:100%;height:7px;margin:8px 0 5px;background:#26365e;border-radius:4px;overflow:hidden}
+#pModal .fx-rebirth-bar i{display:block;height:100%;background:linear-gradient(90deg,#8b5cf6,#c084fc);border-radius:4px}
+#pModal .fx-rebirth-cash{color:#8fa0c2;font-size:11px;margin-bottom:8px}
+#pModal .fx-rebirth-btn{background:#8b5cf6;border:0;color:#fff;padding:11px;font-size:15px}
+#pModal .fx-rebirth-btn:disabled{background:#26365e;color:#8fa0c2}
+#fxDailyModal .fx-daily-sub{color:#c7d2ea;font-size:14px;margin-bottom:6px}
+#fxDailyModal .fx-daily-rule{color:#8fa0c2;font-size:12px;line-height:1.55;margin-bottom:10px}
+#fxDailyModal .fx-board-title{color:#f5c542;font-size:13px;font-weight:900;margin-bottom:5px}
+#fxDailyModal .fx-board-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;background:#16223f;margin-bottom:4px;font-size:13px}
+#fxDailyModal .fx-board-row.me{outline:1px solid #f5c542}
+#fxDailyModal .fx-board-rank{flex:none;width:22px;text-align:center;color:#f5c542;font-weight:900}
+#fxDailyModal .fx-board-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fxDailyModal .fx-daily-pending{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#2a2118;border:1px solid #f5c542;border-radius:10px;padding:8px 10px;margin:10px 0;font-size:12px;color:#ffe08a}
+#fxDailyModal .fx-daily-pending button{width:auto;flex:none;padding:7px 14px;font-size:13px;border-radius:999px;background:#f5c542;border:0;color:#1a1405}
+#fxDailyModal .fx-daily-start{margin-top:12px}
+#fxDailyModal .fx-daily-start:disabled{background:#26365e;color:#8fa0c2}
+#fxDailyRewardModal .fx-reward-text{color:#c7d2ea;font-size:14px;text-align:center;margin-bottom:8px}
+#fxDailyRewardModal .fx-reward-coins{color:#f5c542;font-size:22px;font-weight:900;text-align:center;margin-bottom:14px}
+#fxRebirthModal .fx-rebirth-text{color:#c7d2ea;font-size:14px;line-height:1.65;margin-bottom:10px}
+#fxRebirthModal .fx-rebirth-text b{color:#f5c542}
+#fxRebirthModal .fx-rebirth-err{color:#ff8a8a;font-size:13px;margin-bottom:10px}
+#fxRebirthModal .fx-rebirth-btns{display:flex;gap:8px}
+#fxRebirthModal .fx-rebirth-cancel{background:#16223f;border:1px solid #35508c;color:#c7d2ea}
+#fxRebirthModal .fx-rebirth-confirm{background:#8b5cf6;border:0;color:#fff}
+#settlePage .fx-share-btn{flex:none;min-height:48px;background:#16223f;border:1px solid #f5c542;color:#f5c542}
+@media (max-height:860px){ /* 短螢幕（含瀏海機 safe-area）壓縮 fx 列，把高度還給模式格 */
+#homePage .fx-card{padding:5px 8px}
+#homePage .fx-daily-stock{font-size:14px}
+#homePage .fx-task-row{height:16px}
+#homePage .fx-guide{padding:4px 8px}
+#homePage .fx-chip{height:20px;font-size:10px}
+}
+@media (max-height:780px){ /* 更短螢幕再壓一階 fx 列 */
+#homePage .fx-card{padding:4px 8px}
+#homePage .fx-card-head{margin-bottom:1px}
+#homePage .fx-task-row{height:14px}
+#homePage .fx-guide{padding:3px 8px}
+#homePage .fx-chip{height:18px}
+}

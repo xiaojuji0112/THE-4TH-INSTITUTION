@@ -45,6 +45,7 @@ function renderHome(me){if(!me)return;
  if($('homeExpBar')&&me.xpNeed)$('homeExpBar').style.width=Math.min(100,(me.xpInLevel||0)/me.xpNeed*100)+'%';
  {const t=me.selectedTitle||'韭菜之星';if($('pTitle'))$('pTitle').textContent=t;if($('homeTitle'))$('homeTitle').textContent=t} // 換帳號無稱號時不殘留上一位玩家稱號
  if($('pTier')){const _t=tierOf(me.challenge);$('pTier').textContent=_t;$('pTier').className='rank '+tierCls(_t)}
+ fxRenderRebirth(me);
  const tp=me.todayPnl||0,cr=me.cumReturn!=null?me.cumReturn:(me.cash-1000000)/1000000;
  [['homeToday',(tp>=0?'+':'-')+fmt(Math.abs(tp)),tp],['homeCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr],['pCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr]].forEach(([id,t,v])=>{const el=$(id);if(el){el.textContent=t;el.className=v>0?'up':v<0?'down':''}});
  if($('pPlays'))$('pPlays').textContent=(me.plays||0)+' 場'+(me.wins!=null?'・勝 '+me.wins:'');
@@ -63,7 +64,7 @@ function taipeiDateKey(){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'A
 function maybeShowDailyReward(){let r=null;try{r=JSON.parse(localStorage.getItem('t4-daily-reward-pending')||'null')}catch(e){}
  if(!r)return false;
  if(r.name&&r.name!==localStorage.getItem('t4-name')){try{localStorage.removeItem('t4-daily-reward-pending')}catch(e){}return false} // 換帳號不顯示上一位玩家的獎勵彈窗
- if($('homePage').classList.contains('hidden')||!$('bankruptModal').classList.contains('hidden')||!$('rallyRewardModal').classList.contains('hidden')||!$('tenghuiRewardModal').classList.contains('hidden')||!$('engineUpdateModal').classList.contains('hidden')||!$('shareThreadsModal').classList.contains('hidden')||!$('threadsShareRewardModal').classList.contains('hidden'))return false; // 交易/結算中先保留，回主頁再跳
+ if($('homePage').classList.contains('hidden')||!$('bankruptModal').classList.contains('hidden')||!$('rallyRewardModal').classList.contains('hidden')||!$('tenghuiRewardModal').classList.contains('hidden')||!$('engineUpdateModal').classList.contains('hidden')||!$('shareThreadsModal').classList.contains('hidden')||!$('threadsShareRewardModal').classList.contains('hidden')||!$('fxDailyRewardModal').classList.contains('hidden'))return false; // 交易/結算中先保留，回主頁再跳
  try{localStorage.removeItem('t4-daily-reward-pending')}catch(e){}
  $('dailyRewardDay').textContent=r.day===1?'第一天':'第'+r.day+'天';
  $('dailyRewardCoins').textContent='🪙 法人幣 +'+r.coins;
@@ -94,9 +95,9 @@ function maybeShowEventReward(key,seen,mark,modalId,otherIds){let r=null;try{r=J
  if($('homePage').classList.contains('hidden')||otherIds.some(id=>!$(id).classList.contains('hidden')))return false; // 等破產/每日/另一活動彈窗關閉後再跳，不互相覆蓋
  try{localStorage.removeItem(key+'-pending')}catch(e){}mark();
  $(modalId).classList.remove('hidden');return true}
-function maybeShowRallyReward(){return maybeShowEventReward('t4-rally-20261217',rallySeen,markRallySeen,'rallyRewardModal',['bankruptModal','dailyRewardModal','tenghuiRewardModal','threadsShareRewardModal','engineUpdateModal','shareThreadsModal'])}
-function maybeShowTenghuiReward(){return maybeShowEventReward('t4-tenghui-20261218',tenghuiSeen,markTenghuiSeen,'tenghuiRewardModal',['bankruptModal','dailyRewardModal','rallyRewardModal','threadsShareRewardModal','engineUpdateModal','shareThreadsModal'])}
-function maybeShowThreadsShareReward(){return maybeShowEventReward('t4-threads-share-reward-20261219',threadsShareSeen,markThreadsShareSeen,'threadsShareRewardModal',['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','engineUpdateModal','shareThreadsModal'])}
+function maybeShowRallyReward(){return maybeShowEventReward('t4-rally-20261217',rallySeen,markRallySeen,'rallyRewardModal',['bankruptModal','dailyRewardModal','tenghuiRewardModal','threadsShareRewardModal','engineUpdateModal','shareThreadsModal','fxDailyRewardModal'])}
+function maybeShowTenghuiReward(){return maybeShowEventReward('t4-tenghui-20261218',tenghuiSeen,markTenghuiSeen,'tenghuiRewardModal',['bankruptModal','dailyRewardModal','rallyRewardModal','threadsShareRewardModal','engineUpdateModal','shareThreadsModal','fxDailyRewardModal'])}
+function maybeShowThreadsShareReward(){return maybeShowEventReward('t4-threads-share-reward-20261219',threadsShareSeen,markThreadsShareSeen,'threadsShareRewardModal',['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','engineUpdateModal','shareThreadsModal','fxDailyRewardModal'])}
 async function checkEventRewards(){const name=localStorage.getItem('t4-name')||'';if(!name||(rallySeen()&&tenghuiSeen()&&threadsShareSeen())||eventRewardCheckedName===name)return;eventRewardCheckedName=name;
  try{const d=await api('/event-reward/notice',{});syncCoins(d.balance);
   const ev=d.events||{};let queued=false;
@@ -120,7 +121,7 @@ $('threadsShareRewardModal').onclick=e=>{if(e.target.id==='threadsShareRewardMod
 /* 交易走勢系統更新公告 v184：純前端公告、本機以玩家名記已看只跳一次，公告期限至 2026-12-25 23:59 台北，不查後端、不增加 D1 讀寫 */
 function maybeShowEngineUpdate(){if(!localStorage.getItem('t4-name')||eventSeen('t4-engine-update-20261218'))return false;
  if(Date.now()>Date.parse('2026-12-25T23:59:59+08:00'))return false; // 公告期限後不再跳
- if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','threadsShareRewardModal','shareThreadsModal'].some(id=>!$(id).classList.contains('hidden')))return false; // 交易/結算中或排隊中先保留，回主頁/前一彈窗關閉後再跳
+ if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','threadsShareRewardModal','shareThreadsModal','fxDailyRewardModal'].some(id=>!$(id).classList.contains('hidden')))return false; // 交易/結算中或排隊中先保留，回主頁/前一彈窗關閉後再跳
  markEventSeen('t4-engine-update-20261218');$('engineUpdateModal').classList.remove('hidden');return true}
 function closeEngineUpdate(){$('engineUpdateModal').classList.add('hidden');maybeShowNextNotice()}
 $('engineUpdateClose').onclick=closeEngineUpdate;
@@ -129,7 +130,7 @@ $('engineUpdateModal').onclick=e=>{if(e.target.id==='engineUpdateModal')closeEng
 /* 轉發 Threads 拿法人幣公告 v187：純前端公告、本機以玩家名記已看只跳一次，期限至 2027-01-01 23:59 台北；玩家私訊截圖、Huang 核對後才逐個發 2,000，本公告不自動發幣、不查後端、不增加 D1 讀寫 */
 function maybeShowShareThreads(){if(!localStorage.getItem('t4-name')||eventSeen('t4-share-threads-20261218'))return false;
  if(Date.now()>Date.parse('2027-01-01T23:59:59+08:00'))return false; // 公告期限後不再跳
- if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','threadsShareRewardModal','engineUpdateModal'].some(id=>!$(id).classList.contains('hidden')))return false; // 交易/結算中或排隊中先保留，回主頁/前一彈窗關閉後再跳
+ if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','threadsShareRewardModal','engineUpdateModal','fxDailyRewardModal'].some(id=>!$(id).classList.contains('hidden')))return false; // 交易/結算中或排隊中先保留，回主頁/前一彈窗關閉後再跳
  markEventSeen('t4-share-threads-20261218');$('shareThreadsModal').classList.remove('hidden');return true}
 function closeShareThreads(){$('shareThreadsModal').classList.add('hidden');maybeShowNextNotice()}
 $('shareThreadsClose').onclick=closeShareThreads;
@@ -137,6 +138,7 @@ $('shareThreadsOk').onclick=closeShareThreads;
 $('shareThreadsModal').onclick=e=>{if(e.target.id==='shareThreadsModal')closeShareThreads()};
 /* 公告鈴鐺列表 v185：公告內容寫在前端、已讀以玩家名記本機（與彈窗共用同一套 eventSeen 標記），不查後端、不增加 D1 讀寫；新增公告往 ANNOUNCEMENTS 加一筆（key 須與彈窗已看 key 一致）即可，過期自動從列表與未讀數消失 */
 const ANNOUNCEMENTS=[
+ {key:'t4-v200-20261222',title:'📢 更新公告 · 每日挑戰來了',date:'2026/12/22',expires:'2027-01-05T23:59:59+08:00',body:['新增每日挑戰：每天同一檔股票、固定 1,000 萬打 120 日，一天一場，跟大家比報酬率。隔天依名次發法人幣，第一名 500。','新增每日任務：每天 3 個小任務，做完領法人幣，全完成再加 50。','新增新手引導：六個模式各結算一次就能領獎勵，老玩家打過的可以直接領。','新增轉生：現金達到 1 兆可以轉生，現金重置回 100 萬，地產、法人幣、成就、段位都保留，還會拿到轉生稱號。','結算頁新增「分享戰績」，可以把這一場的成績做成圖片分享出去。','都是慢慢加的小東西，有問題用設定裡的意見反饋跟我說。'],highlight:'⚔️ 每日挑戰・📋 每日任務・⟳ 轉生・📤 分享戰績'},
  {key:'t4-v193-20261220',title:'📢 更新公告 · 地標榜首持有・冷卻 5 小時',date:'2026/12/20',expires:'2027-01-06T23:59:59+08:00',body:['地標改版：7 個排行榜各配 1 個地標——資產榜「四四南村」、本週獲利榜「南山廣場」、波段報酬榜「南港展覽館」、當沖勝率榜「台北101」、期貨報酬榜「松山機場」、美股報酬榜「饒河夜市」、地產榜「大安森林公園」。','各榜第一名自動持有對應地標，不用買不用領，租金歸持有人；每 30 分鐘檢查一次，第一名換人地標自動轉移給新第一名。同一個人多榜第一可同時持有多個地標。','地標不能掛牌、不能強制收購、不計入持有上限；其餘 17 個地標不可取得。舊制「周邊持有 8 塊領 500 法人幣」取消，已領過的不追回。','強制收購冷卻由 24 小時縮短為 5 小時：地塊被強制收購後，5 小時內不可再被強制收購，掛牌買賣不受冷卻影響。目前冷卻中的地塊已按新規則重算，已滿 5 小時的立即解除，其餘剩餘時間同步縮短。'],highlight:'🏆 榜首持有地標・⚔️ 強制收購冷卻 24 小時 → 5 小時'},
  {key:'t4-v192-20261220',title:'📢 更新公告 · 週榜與商店更新',date:'2026/12/20',expires:'2027-01-06T23:59:59+08:00',body:['排行榜新增「本週獲利榜」：每週一 00:00（台北時間）起算，只比本週交易結算損益加總，挑戰賽、地產租金、資產重置都不計入，新玩家也有機會上榜。','當沖勝率榜改為至少打滿 10 場才上榜，並顯示勝場／場次，同勝率以場次多者優先。','成就頁未解鎖成就顯示進度與還差多少。','商店新增名字顏色：金色 800、冰藍／玫瑰粉 1,000、紫色 1,200、彩虹漸層 2,000 法人幣，主頁、排行榜、個人資料同步顯示。','冬季限定背景 8 張上架（雪夜星燈小鎮、藍色教堂彩窗、冰湖暮色、窗邊黑貓、藍調城市窗景、湖畔煙火、霧淞晨光、燭光書房），各 1,500 法人幣，2027/1/31 23:59 下架，已買保留可用。','地產估值修正：強制收購價改為「土地購入價 5 倍」與「地產估值（購入價＋建築投入）2 倍」取高，掛牌價範圍改為估值～估值 10 倍，不再能用便宜地價收走別人蓋好的高租金建築；租金與既有建築不受影響。地圖資訊卡分開顯示購入價、建築投入、估值、強制收購價與租金。','結算若失敗，系統會自動回報診斷資料給我們，不用自己寫反饋，按結算重試即可。'],highlight:'🏆 本週獲利榜開榜・🏠 地產估值修正・❄️ 冬季限定背景到 1/31'},
  {key:'t4-v190-20261220',title:'📢 更新公告 · 地產上限 100 塊',date:'2026/12/20',expires:'2027-01-05T23:59:59+08:00',body:['房地產持有上限由 50 塊提高到 100 塊，買地、掛牌買入、強制收購都適用；原本超過上限的地主不沒收，降到 100 塊以下前不能再買。','修復槓桿部位強制平倉後反手下單、結算可能失敗的問題，結算失敗也可直接重試。','當沖開場 K 線大小修正；數量列新增「−1張／+1張」按鈕，可精確調整張數。','意見反饋上限提高到 2000 字，詳細 bug 回報不會再被截斷。'],highlight:'🏠 每人最多持有 100 地塊'},
@@ -169,7 +171,7 @@ async function refreshHome(forceNew){
   do{
    homeRefreshQueued=false;const seq=++homeDataSeq;
    try{const me=await api("/me");
-    if(seq===homeDataSeq){cacheSet('home',me);startHeartbeat();renderHome(me);achLocalSeed();claimDailyReward();checkEventRewards();setTimeout(maybeShowNextNotice,700);if(me.bankruptReset)queueBankrupt();
+    if(seq===homeDataSeq){cacheSet('home',me);startHeartbeat();renderHome(me);achLocalSeed();claimDailyReward();checkEventRewards();loadHomeExtras();setTimeout(maybeShowNextNotice,700);if(me.bankruptReset)queueBankrupt();
      if(typeof applyAvatar==='function'){if(me.avatar)localStorage.setItem('t4-avatar',me.avatar);else localStorage.removeItem('t4-avatar');applyAvatar(me.avatar||null)}} // 無頭像帳號不殘留上一位玩家頭像；seq 不符代表已有更新的本機資料，不用舊回應覆蓋
    }catch(e){}
   }while(homeRefreshQueued);
@@ -186,7 +188,7 @@ $('confirmCode').onclick=async()=>{const n=$('playerName').value.trim();if(!n){a
  try{const d=await api("/auth/register",{name:n,code:localStorage.getItem('t4-backup')});
   localStorage.setItem('t4-token',d.token);localStorage.setItem('t4-name',d.name);show('homePage');refreshHome();restoreSession();
  }catch(e){alert(e.message)}};
-$('playerCard').onclick=()=>{$('pCash').textContent=$('homeCash').textContent;$('pModal').classList.remove('hidden');refreshHome();loadRecords('pRecords')};$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
+$('playerCard').onclick=()=>{fxRenderRebirth(cacheGet('home'));$('pCash').textContent=$('homeCash').textContent;$('pModal').classList.remove('hidden');refreshHome();loadRecords('pRecords')};$('pClose').onclick=()=>$('pModal').classList.add('hidden');$('pModal').onclick=e=>{if(e.target.id==='pModal')$('pModal').classList.add('hidden')};
 
 /* ---- swing trade ---- */
 let S=null,view={count:60,end:null},cross=null,pendingFinish=null,settleReturning=false,pendingClose=null,pendingBankrupt=false;
@@ -195,9 +197,9 @@ const BANKRUPT_MOTTOS=['失敗並不可怕，可怕的是沒有學到經驗。',
 function bankruptShownKeys(){try{const a=JSON.parse(localStorage.getItem('t4-bankrupt-shown')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
 function bankruptKey(sid,seedId){return seedId?'seed:'+seedId:(sid&&sid!=='pending'?'session:'+sid:null)} // 同一場結算：本機回主頁與後端驗證完成都會觸發，以場次為鍵只跳一次
 function queueBankrupt(key){if(key&&bankruptShownKeys().includes(key))return;pendingBankrupt=key||true;try{localStorage.setItem('t4-bankrupt-pending',key||'1')}catch(e){}maybeShowBankrupt()}
-function maybeShowBankrupt(){const stored=localStorage.getItem('t4-bankrupt-pending');if(!pendingBankrupt&&!stored)return false;if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','threadsShareRewardModal','engineUpdateModal','shareThreadsModal'].some(id=>!$(id).classList.contains('hidden')))return false;const key=(typeof pendingBankrupt==='string'&&pendingBankrupt)||(stored&&stored!=='1'?stored:null);pendingBankrupt=false;try{localStorage.removeItem('t4-bankrupt-pending')}catch(e){}if(key){const shown=bankruptShownKeys();if(shown.includes(key))return false;shown.push(key);try{localStorage.setItem('t4-bankrupt-shown',JSON.stringify(shown.slice(-20)))}catch(e){}}$('bankruptMotto').textContent='「'+BANKRUPT_MOTTOS[Math.floor(Math.random()*BANKRUPT_MOTTOS.length)]+'」';$('bankruptModal').classList.remove('hidden');return true}
+function maybeShowBankrupt(){const stored=localStorage.getItem('t4-bankrupt-pending');if(!pendingBankrupt&&!stored)return false;if($('homePage').classList.contains('hidden')||['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','threadsShareRewardModal','engineUpdateModal','shareThreadsModal','fxDailyRewardModal'].some(id=>!$(id).classList.contains('hidden')))return false;const key=(typeof pendingBankrupt==='string'&&pendingBankrupt)||(stored&&stored!=='1'?stored:null);pendingBankrupt=false;try{localStorage.removeItem('t4-bankrupt-pending')}catch(e){}if(key){const shown=bankruptShownKeys();if(shown.includes(key))return false;shown.push(key);try{localStorage.setItem('t4-bankrupt-shown',JSON.stringify(shown.slice(-20)))}catch(e){}}$('bankruptMotto').textContent='「'+BANKRUPT_MOTTOS[Math.floor(Math.random()*BANKRUPT_MOTTOS.length)]+'」';$('bankruptModal').classList.remove('hidden');return true}
 function closeBankrupt(){$('bankruptModal').classList.add('hidden');maybeShowNextNotice()}
-function maybeShowNextNotice(){return maybeShowBankrupt()||maybeShowDailyReward()||maybeShowRallyReward()||maybeShowTenghuiReward()||maybeShowThreadsShareReward()||maybeShowEngineUpdate()||maybeShowShareThreads()} // 主頁彈窗統一排隊：破產→每日→大漲→騰輝→轉發獎勵→走勢更新→轉發公告，不互相覆蓋
+function maybeShowNextNotice(){return maybeShowBankrupt()||maybeShowDailyReward()||maybeShowDailyChallengeReward()||maybeShowRallyReward()||maybeShowTenghuiReward()||maybeShowThreadsShareReward()||maybeShowEngineUpdate()||maybeShowShareThreads()} // 主頁彈窗統一排隊：破產→每日→大漲→騰輝→轉發獎勵→走勢更新→轉發公告，不互相覆蓋
 $('bankruptClose').onclick=closeBankrupt;
 $('bankruptOk').onclick=closeBankrupt;
 $('bankruptModal').onclick=e=>{if(e.target.id==='bankruptModal')closeBankrupt()};
@@ -279,7 +281,7 @@ function toast(msg){const t=$('toast');t.textContent=msg;t.classList.remove('hid
 function renderTrade(){
  if(!S)return;const bars=S.bars,cur=bars[bars.length-1];
  const chg=S.mode==='day'?(cur.close-S.stock.basePrice)/S.stock.basePrice*100:(cur.close-cur.prevClose)/cur.prevClose*100; // 當沖%＝當天漲跌幅（對參考價），波段/期貨＝單日
- $('tName').textContent=S.stock.name+" "+S.stock.id+(S.stock.emerging?"（興櫃・漲跌幅±50%）":"");
+ $('tName').textContent=(S.mode==='daily'?'⚔️ 每日挑戰・':'')+S.stock.name+" "+S.stock.id+(S.stock.emerging?"（興櫃・漲跌幅±50%）":"");
  $('tChg').dataset.day=S.session.day;
  $('tPrice').textContent=isUSDMode()?fmtUSD(cur.close):cur.close.toLocaleString();$('tPrice').className=chg>=0?"up":"down";
  const unit=S.mode==='futures'?'口':'股';
@@ -488,7 +490,7 @@ $('levBtn').onclick=()=>{if(!S||S.mode!=='crypto')return;
  if(S.qty!==0)return toast('持倉中不能調整槓桿，先平倉再改');
  const i=ENG.LEVS.indexOf(S.lev||1);S.lev=ENG.LEVS[(i+1)%ENG.LEVS.length];syncLocal();renderTrade()};
 /* 進場載入畫面：點模式先全屏進度條，後端場次就緒才跑滿進交易（進去可直接下單，不再看到行情同步中） */
-const ENTRY_MODE_NAMES={swing:'波段交易場',day:'當沖交易場',futures:'期貨交易場',us:'美股專區',crypto:'虛擬幣交易場',challenge:'段位挑戰賽'};
+const ENTRY_MODE_NAMES={swing:'波段交易場',day:'當沖交易場',futures:'期貨交易場',us:'美股專區',crypto:'虛擬幣交易場',challenge:'段位挑戰賽',daily:'每日挑戰'};
 let entryLoadTimer=null,entryLoadPct=0,entryLoadStart=0,entryLoadingActive=false;
 function entryLoadingSet(pct,stage){entryLoadPct=Math.max(0,Math.min(100,Math.round(pct)));$('entryBarFill').style.width=entryLoadPct+'%';$('entryPct').textContent=entryLoadPct+'%';if(stage)$('entryStage').textContent=stage}
 function entryLoadingStart(mode){entryLoadingActive=true;entryLoadStart=Date.now();$('entryMode').textContent=ENTRY_MODE_NAMES[mode]||'交易場';$('entryLoading').classList.remove('hidden');entryLoadingSet(8,'連線市場中…');
@@ -590,7 +592,7 @@ function advanceBar(){if(!S)return false;if(S.pendingSync){toast('行情同步�
  const total=ENG.modeCfg(S.mode).total;
  if(S.idx>=total-1){stopPlay();toast(S.mode==='day'?"已收盤，請結算（強制平倉）":"已到最後一根，請結算");return false}
  S.idx++;view.end=null;cross=null;
- if(S.mode==='swing'||S.mode==='crypto'||S.mode==='challenge'||S.mode==='us')Object.assign(S,ENG.normSt(ENG.accrueDay(S,S.allBars[S.idx].close)));
+ if(S.mode==='swing'||S.mode==='crypto'||S.mode==='challenge'||S.mode==='daily'||S.mode==='us')Object.assign(S,ENG.normSt(ENG.accrueDay(S,S.allBars[S.idx].close)));
  syncLocal();renderTrade();checkMaint();
  if(S.idx>=total-1){stopPlay();toast(S.mode==='day'?"已收盤，請結算（強制平倉）":"已到最後一根，請結算")}return true}
 $('nextBtn').onclick=()=>advanceBar();
@@ -602,7 +604,7 @@ $('playBtn').onclick=()=>{if(playTimer)return stopPlay();
 $('speedBtn').onclick=()=>{playSpeed=playSpeed===1?2:playSpeed===2?4:1;$('speedBtn').textContent=playSpeed+'x';
  if(playTimer){stopPlay();$('playBtn').click()}};
 function applyLocalSettleHome(r,mode){ // 結算當下先本機更新主頁總資產，後端驗證完成再以 /me 校正，不等同步節流
- if(mode==='challenge')return null;const me=cacheGet('home');if(!me)return null;const snap=JSON.parse(JSON.stringify(me));
+ if(mode==='challenge'||mode==='daily')return null;const me=cacheGet('home');if(!me)return null;const snap=JSON.parse(JSON.stringify(me));
  me.cash=r.bankruptReset?1000000:r.finalCash;me.totalAssets=me.cash+(me.landValue||0);
  me.todayPnl=(me.todayPnl||0)+r.profit;me.cumReturn=(me.totalAssets-1000000)/1000000;
  me.peakCash=Math.max(me.peakCash||0,me.totalAssets);noteHomeDataUpdated();cacheSet('home',me);renderHome(me);return snap}
@@ -618,7 +620,7 @@ $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)retur
  const localResult={playerName:localStorage.getItem('t4-name')||'',initialCash:S.session.startEquity,finalCash:rep.finalCash,
   profit:rep.finalCash-S.session.startEquity,returnRate:(rep.finalCash-S.session.startEquity)/S.session.startEquity,
   tradeCount:rep.filled.length,wins,losses,winRate:closes.length?wins/closes.length:null,
-  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,bankruptReset:S.mode!=='challenge'&&rep.finalCash<500000,resetCash:1000000,reward:(()=>{const bars=Math.max(0,S.idx-Math.max(0,ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return bars<10?{bars,coins:0,xp:0}:{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
+  bestTrade:closes.length?Math.max(...closes.map(f=>f.pnl)):null,worstTrade:closes.length?Math.min(...closes.map(f=>f.pnl)):null,bankruptReset:S.mode!=='challenge'&&S.mode!=='daily'&&rep.finalCash<500000,resetCash:1000000,reward:(()=>{const bars=Math.max(0,S.idx-Math.max(0,ENG.modeCfg(S.mode).warm-1));const ret=(rep.finalCash-S.session.startEquity)/S.session.startEquity;return bars<10?{bars,coins:0,xp:0}:{bars,coins:Math.min(12,Math.floor(bars/10)),xp:ret>0?Math.round(20+Math.min(ret*100,100)*5):20}})()};
  S.result=localResult;const homeSnap=applyLocalSettleHome(localResult,S.mode);showSettle(localResult,true);
  const localS=S;settleReturning=false;
  const p=(async()=>{
@@ -657,7 +659,7 @@ $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)retur
  addEventListener('resize',()=>{if(S&&!$('tradePage').classList.contains('hidden'))scheduleDraw()});
 })();
 function showSettle(r,localPending){if(!r)return;
- $('stSub').textContent=r.playerName;
+ fxCaptureSettle(r);
  const cls=r.profit>=0?"up":"down";
  $('stProfit').textContent=(r.profit>0?"+":"")+fmt(r.profit);$('stProfit').className=cls;
  $('stRate').textContent="報酬率 "+(r.returnRate>=0?"+":"")+(r.returnRate*100).toFixed(2)+"%";$('stRate').className=cls;
@@ -677,7 +679,7 @@ function showSettle(r,localPending){if(!r)return;
 $('settleHome').onclick=()=>{if(!S){show('homePage');maybeShowNextNotice();return}
  const localS=S,sid=S.session.id;settleReturning=true;
  if(sid&&sid!=='pending')try{localStorage.setItem('t4-pending-close',sid)}catch(e){}
- const wasBankrupt=localS.mode!=='challenge'&&localS.result&&localS.result.bankruptReset;S=null;show('homePage');if(wasBankrupt)queueBankrupt(bankruptKey(sid,localS.seedId));maybeShowNextNotice();if(!pendingFinish)syncAll(true); // 驗證未完成先顯示本機即時總資產，pendingClose 完成後強制校正
+ const wasBankrupt=localS.mode!=='challenge'&&localS.mode!=='daily'&&localS.result&&localS.result.bankruptReset;S=null;fxInvalidateExtras();show('homePage');if(wasBankrupt)queueBankrupt(bankruptKey(sid,localS.seedId));maybeShowNextNotice();if(!pendingFinish)syncAll(true); // 驗證未完成先顯示本機即時總資產，pendingClose 完成後強制校正
  pendingClose=(async()=>{try{
    if(pendingFinish&&!(await pendingFinish))return;
    const sid2=localS.session.id;if(!sid2||sid2==='pending')return;
@@ -751,7 +753,7 @@ $('setCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('setBac
 $('setRename').onclick=async()=>{const n=$('setName').value.trim();if(!n)return alert('請先輸入名字');if(n===localStorage.getItem('t4-name'))return alert('這就是你現在的名字');
  try{const d=await api('/rename',{name:n});localStorage.setItem('t4-name',d.name);boardCache={};boardRows=[];refreshHome(true);loadBoard();alert('名字已改為「'+d.name+'」')}catch(e){alert(e.message)}};
 $('feedbackSend').onclick=async()=>{const text=$('feedbackText').value.trim();if(!text)return alert('請先輸入反饋內容');if(text.length>2000)return alert('反饋最多 2000 字，請縮短後再送出');try{await api('/feedback',{text});$('feedbackText').value='';alert('已送出，謝謝你的反饋！')}catch(e){alert(e.message)}};
-$('logoutBtn').onclick=()=>{[achHtmlKey(),achFetchKey(),achDirtyKey(),achNamesKey(),'t4-ach-html3','t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-namecolor','t4-fut-seed','t4-ach-unlocked','t4-bankrupt-pending','t4-bankrupt-shown','t4-daily-reward-pending','t4-rally-20261217-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
+$('logoutBtn').onclick=()=>{[achHtmlKey(),achFetchKey(),achDirtyKey(),achNamesKey(),'t4-ach-html3','t4-token','t4-local-session','t4-backup','t4-name','t4-avatar','t4-frame','t4-cardbg','t4-namecolor','t4-fut-seed','t4-ach-unlocked','t4-bankrupt-pending','t4-bankrupt-shown','t4-daily-reward-pending','t4-rally-20261217-pending'].forEach(k=>localStorage.removeItem(k));applyAvatar(null);applyFrame(null);applyCardBg(null);fxResetExtras();fxRenderRebirth(null);$('setModal').classList.add('hidden');show('loginPage')}; // 登出清備用碼與個人資料，同裝置下一位玩家不能用殘留備用碼登回
 
 // 排行榜 / 成就（僅切換中間內容，頂部標題與底部導覽保留）
 let bvType='cash';
@@ -766,7 +768,7 @@ function switchHomeView(view){
  if(view==='ach')loadAch();
  if(view==='shop'){loadShop();if($('shopCoins')&&$('homeCoins'))$('shopCoins').textContent=$('homeCoins').textContent;refreshHome().then(()=>{if($('shopCoins')&&$('homeCoins'))$('shopCoins').textContent=$('homeCoins').textContent})}
  if(view==='map'&&window.T4Map)T4Map.open();
- if(view==='home')refreshHome();
+ if(view==='home'){refreshHome();fxRenderGuide()} // 回主頁重套引導卡/標題列互斥（.hm 切換會把兩者都顯示）
 }
 document.querySelectorAll('#homeNav button').forEach(b=>b.onclick=()=>switchHomeView(b.dataset.view));
 const BV_META={cash:{col:'總資產',empty:'尚無紀錄'},weekly:{col:'本週獲利',empty:'本週還沒有人完成結算<br>去打一場，搶下第一名！'},swing:{col:'最佳單場獲利',empty:'還沒有人完成波段結算<br>去打一場，搶下第一名！'},day:{col:'當沖勝率',empty:'還沒有人打滿 10 場當沖<br>打滿 10 場才上榜，搶下第一名！'},futures:{col:'最佳單場獲利',empty:'期貨場尚未開放<br>尚無紀錄'},us:{col:'最佳單場獲利',empty:'還沒有人完成美股結算<br>去打一場，搶下第一名！'},land:{col:'持有地點',empty:'還沒有人持有地產<br>去地圖買下第一塊地！'}};
@@ -779,7 +781,7 @@ function renderBoardRows(rows){
   else val=r.value==null?'-':((r.value>=0?'+':'-')+fmt(Math.abs(r.value)));
   const sub=bvType==='cash'?'':bvType==='day'?((r.wins||0)+'勝/'+(r.plays||0)+'場・資產 '+fmt(r.cash)):bvType==='weekly'?('本週 '+(r.plays||0)+' 場・資產 '+fmt(r.cash)):('資產 '+fmt(r.cash));
   const avInner=r.avatar&&r.avatar.startsWith('data:')?'<span class="av-emoji">👤</span><img class="av-img" alt="" onerror="this.remove()" src="'+esc(r.avatar)+'">':'<span class="av-emoji">'+esc(r.avatar||'👤')+'</span>';
-  return '<div class="bv-row'+(r.me?' me':'')+(r.cardBg?' cardbg-'+r.cardBg:'')+'" data-player="'+i+'" title="查看個人資訊與戰績"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm '+(r.nameColor||'')+'">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier rank '+tierCls(r.tier)+'">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span>'+'</span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
+  return '<div class="bv-row'+(r.me?' me':'')+(r.cardBg?' cardbg-'+r.cardBg:'')+'" data-player="'+i+'" title="查看個人資訊與戰績"><div class="bv-rank">'+r.rank+'</div><div class="bv-av'+(r.avatarFrame?' frame-'+r.avatarFrame:'')+'">'+avInner+frameImg(r.avatarFrame)+'</div><div class="bv-name"><span class="bv-nm '+(r.nameColor||'')+'">'+esc(r.name)+(r.me?'（你）':'')+'</span><span class="bv-badges">'+(r.tier?'<span class="bv-tier rank '+tierCls(r.tier)+'">'+esc(r.tier)+'</span>':'')+'<span class="bv-title">'+esc(r.title||'韭菜之星')+'</span>'+(r.rebirth>0?'<span class="bv-title fx-rebirth-home">⟳'+r.rebirth+' '+esc(r.rebirthTitle||'')+'</span>':'')+'</span>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="bv-val">'+val+'</div></div>';
  }).join('');
  const bs=$('bvList').scrollTop;
  if($('bvList').dataset.hash!==bh){$('bvList').innerHTML=bh;$('bvList').dataset.hash=bh;$('bvList').scrollTop=bs}
@@ -807,7 +809,7 @@ $('bvList').onclick=e=>{const row=e.target.closest('[data-player]');if(!row)retu
  $('plName').textContent=r.name;$('plName').className=r.nameColor||'';
  const wr=r.plays?Math.round((r.wins||0)/r.plays*100)+'%':'-';
  const cell=(k,v)=>'<div><span>'+k+'</span><b>'+v+'</b></div>';
- $('plDetail').innerHTML=cell('段位','<span class="rank '+tierCls(r.tier)+'">'+esc(r.tier||'-')+'</span>')+cell('稱號',esc(r.title||'-'))+cell('總資產',fmt(r.cash))+cell('最佳報酬',r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+cell('場次',(r.plays||0)+' 場')+cell('勝率',wr)+cell('名次','第 '+r.rank+' 名')+cell('勝場',(r.wins||0)+' 場');
+ $('plDetail').innerHTML=cell('段位','<span class="rank '+tierCls(r.tier)+'">'+esc(r.tier||'-')+'</span>')+cell('稱號',esc(r.title||'-'))+cell('總資產',fmt(r.cash))+cell('最佳報酬',r.best==null?'-':(r.best>=0?'+':'')+(r.best*100).toFixed(1)+'%')+cell('場次',(r.plays||0)+' 場')+cell('勝率',wr)+cell('名次','第 '+r.rank+' 名')+cell('勝場',(r.wins||0)+' 場')+(r.rebirth>0?cell('轉生','⟳'+r.rebirth+' '+esc(r.rebirthTitle||'')):'');
  $('playerModal').classList.remove('hidden');loadRecords('plRecords',r.name)};
 $('playerClose').onclick=()=>$('playerModal').classList.add('hidden');
 $('playerModal').onclick=e=>{if(e.target.id==='playerModal')$('playerModal').classList.add('hidden')};
@@ -969,7 +971,7 @@ const sfx={
 };
 document.addEventListener('click',e=>{if(e.target.closest('button'))sfx.click()});
 
-const MODE_TW={swing:'波段',day:'當沖',futures:'期貨',us:'美股',crypto:'虛擬幣',challenge:'挑戰'};
+const MODE_TW={swing:'波段',day:'當沖',futures:'期貨',us:'美股',crypto:'虛擬幣',challenge:'挑戰',daily:'每日'};
 async function loadRecords(elId,name){const el=$(elId);if(!el)return;el.textContent='載入中…';
  try{const d=await api('/records'+(name?'?name='+encodeURIComponent(name):''));
   el.innerHTML=d.records.length?d.records.map(r=>{const dt=new Date(r.date.replace(' ','T')+'Z');const ds=isNaN(dt)?r.date.slice(5,10):(dt.getMonth()+1)+'/'+dt.getDate();
@@ -977,3 +979,221 @@ async function loadRecords(elId,name){const el=$(elId);if(!el)return;el.textCont
    const sn=String(r.stockName||r.stockId||MODE_TW[r.mode]||r.mode||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
    return '<div class="recrow"><span class="recdate">'+ds+'</span><span class="recstock">'+sn+'</span><b class="recprofit '+(r.profit>0?'up':r.profit<0?'down':'')+'">'+pf+'</b><span class="ecret '+(r.ret>0?'up':r.ret<0?'down':'')+'">'+rt+'</span></div>'}).join(''):'尚無戰績';
  }catch(e){el.textContent='載入失敗'}}
+
+/* ===== v200 五項新功能：每日挑戰／轉生／每日任務／分享戰績／新手引導（fx 命名空間） =====
+ daily/tasks/guide 只在進主頁查一次：fxExtrasKey 以台北日期＋玩家名鎖定，不進 3 分鐘同步輪詢；
+ 結算回主頁時 fxInvalidateExtras 作廢鎖定，任務進度與每日成績才更新；失敗才允許下次 refreshHome 重試。 */
+let fxExtrasKey='',fxDaily=null,fxTasks=null,fxGuide=null,fxPendingReward=null,fxLastSettle=null,fxRebirthArmed=false;
+const fxRate=r=>(r>=0?'+':'')+(r*100).toFixed(2)+'%';
+const fxProfit=p=>(p>0?'+':'')+fmt(p);
+function fxInvalidateExtras(){fxExtrasKey=''}
+function fxResetExtras(){fxExtrasKey='';fxDaily=null;fxTasks=null;fxGuide=null;fxPendingReward=null;fxRenderDailyCard();fxRenderTasks();fxRenderGuide()}
+async function apiFull(path,body){ // 同 api() 但回傳狀態碼與完整 body：/daily/start 409 含 mine 成績，api() 只丟 error 字串拿不到
+ const t=localStorage.getItem('t4-token');
+ const r=await fetch(API+path,{method:body?"POST":"GET",cache:'no-store',headers:{"Content-Type":"application/json",...(t?{Authorization:"Bearer "+t}:{})},body:body?JSON.stringify(body):undefined});
+ const d=await r.json().catch(()=>({ok:false,error:"連線失敗"}));
+ return{status:r.status,data:d}}
+function loadHomeExtras(){
+ const name=localStorage.getItem('t4-name')||'';if(!name||!localStorage.getItem('t4-token'))return;
+ const key=taipeiDateKey()+'|'+name;if(fxExtrasKey===key)return;fxExtrasKey=key;
+ Promise.allSettled([api('/daily'),api('/tasks'),api('/guide')]).then(([d,t,g])=>{
+  if(fxExtrasKey!==key)return; // 期間已登出/換帳號，舊回應不覆蓋
+  let ok=true;
+  if(d.status==='fulfilled'){fxDaily=d.value;fxPendingReward=d.value.pendingReward||null;fxRenderDailyCard();fxRenderDailyModal();if(fxPendingReward)setTimeout(maybeShowNextNotice,700)}
+  else ok=false;
+  if(t.status==='fulfilled'){fxTasks=t.value;fxRenderTasks()}else ok=false;
+  if(g.status==='fulfilled'){fxGuide=g.value;fxRenderGuide()}else ok=false;
+  if(!ok)fxExtrasKey=''; // 部分失敗才允許下次 refreshHome 重試，成功後同日不再查
+ }).catch(()=>{fxExtrasKey=''});
+}
+/* --- 每日挑戰 --- */
+function fxDailyStatus(){const m=fxDaily&&fxDaily.mine;
+ if(!fxDaily)return'載入中…';
+ if(!m)return'未挑戰・點我開始';
+ if(m.state==='settled')return'已完成 '+fxRate(m.returnRate||0)+(m.rank?'・第 '+m.rank+' 名':'');
+ return'進行中・點我繼續'}
+function fxRenderDailyCard(){const el=$('fxDailyStock');if(!el)return;
+ el.textContent=fxDaily&&fxDaily.stock?fxDaily.stock.name+' '+fxDaily.stock.id:'今日股票載入中…';
+ $('fxDailyStatus').textContent=fxDailyStatus();
+ $('fxDailyPart').textContent=fxDaily?((fxDaily.participants||0)+'人完成'):'';
+ $('fxDailyCard').classList.toggle('fx-done',!!(fxDaily&&fxDaily.mine&&fxDaily.mine.state==='settled'))}
+function fxRenderDailyModal(){if(!$('fxDailyBoard'))return;const d=fxDaily;
+ $('fxDailySub').textContent=d&&d.stock?('今日股票：'+d.stock.name+' '+d.stock.id):'載入中…';
+ const board=(d&&d.board)||[];
+ $('fxDailyBoard').innerHTML=board.length?board.map(r=>'<div class="fx-board-row'+(r.me?' me':'')+'"><span class="fx-board-rank">'+r.rank+'</span><span class="fx-board-name">'+esc(r.name)+(r.me?'（你）':'')+'</span><b class="'+(r.returnRate>=0?'up':'down')+'">'+fxRate(r.returnRate)+'</b></div>').join(''):'<p class="fx-empty">今天還沒有人完成，搶第一名！</p>';
+ const m=d&&d.mine,btn=$('fxDailyStart');
+ if(m&&m.state==='settled'){btn.disabled=true;btn.textContent='今日已完成 '+fxRate(m.returnRate||0)+(m.rank?'・第 '+m.rank+' 名':'')}
+ else{btn.disabled=false;btn.textContent=m?'繼續挑戰':'開始挑戰'}
+ const pr=$('fxDailyPending');
+ if(fxPendingReward){pr.classList.remove('hidden');$('fxDailyPendingText').textContent='昨日第 '+fxPendingReward.rank+' 名獎勵 🪙 '+fxPendingReward.coins+' 待領取'}
+ else pr.classList.add('hidden')}
+async function fxStartDaily(){ // 比照 challenge 固定資金流程：後端給 seed 與 1,000 萬，本機交易、結算走既有 /session/finish
+ if(entryLoadingActive)return;
+ $('fxDailyModal').classList.add('hidden');entryLoadingStart('daily');show('tradePage');
+ try{
+  if(pendingClose)await pendingClose;
+  const pc0=localStorage.getItem('t4-pending-close');
+  if(pc0){try{await api("/session/close",{sessionId:pc0});localStorage.removeItem('t4-pending-close')}catch(e){}} // 已看過結算但關閉失敗時先重試關閉，避免被舊場次擋下
+  const{status,data:d}=await apiFull('/daily/start',{});
+  if(status===409&&d.mine){entryLoadingFail();show('homePage');
+   if(fxDaily)fxDaily.mine=d.mine;fxRenderDailyCard();fxRenderDailyModal();$('fxDailyModal').classList.remove('hidden');
+   toast('今日每日挑戰已完成，明天再來');return}
+  if(!d.ok)throw new Error(d.error||'連線失敗');
+  if(d.resumed&&(!d.session||d.session.mode!=='daily')){entryLoadingFail();show('homePage');
+   toast('你有進行中的場次，先結算完再來每日挑戰');return} // resumed 非 daily＝其他模式場次未處理，不默默把人丟進別的場
+  S=localFromView(d,storedLocal(d.session.id));S.pendingSync=false;
+  show('tradePage');setPctQty(50);renderTrade();await entryLoadingDone();
+  if(d.resumed)toast('已回到今日每日挑戰');
+ }catch(e){entryLoadingFail();show('homePage');toast('⚠️ '+e.message)}
+}
+function fxPendingDismissed(){try{return!!fxPendingReward&&localStorage.getItem('t4-fx-daily-reward-dismissed')===(localStorage.getItem('t4-name')+'|'+fxPendingReward.day)}catch(e){return false}}
+function maybeShowDailyChallengeReward(){ // 接進 maybeShowNextNotice 佇列，與既有彈窗不互相覆蓋
+ if(!fxPendingReward||fxPendingDismissed())return false;
+ if($('homePage').classList.contains('hidden'))return false;
+ if(['bankruptModal','dailyRewardModal','rallyRewardModal','tenghuiRewardModal','threadsShareRewardModal','engineUpdateModal','shareThreadsModal','fxDailyRewardModal','fxDailyModal','fxRebirthModal'].some(id=>$(id)&&!$(id).classList.contains('hidden')))return false;
+ $('fxDailyRewardText').textContent='昨日每日挑戰第 '+fxPendingReward.rank+' 名（'+fxRate(fxPendingReward.returnRate||0)+'）';
+ $('fxDailyRewardCoins').textContent='🪙 法人幣 +'+fxPendingReward.coins;
+ $('fxDailyRewardModal').classList.remove('hidden');return true}
+async function fxClaimDailyReward(btn){
+ if(btn)btn.disabled=true;
+ try{const d=await api('/daily/reward/claim',{});
+  syncCoins(d.balance);fxPendingReward=null;
+  $('fxDailyRewardModal').classList.add('hidden');fxRenderDailyModal();
+  toast(d.claimed?'🪙 已領取昨日獎勵 +'+d.coins+' 法人幣':'昨日獎勵已領過了');
+  maybeShowNextNotice();
+ }catch(e){toast('⚠️ '+e.message);if(btn)btn.disabled=false}}
+function fxCloseDailyReward(){ // 先不領：今日不再自動跳，改由每日挑戰彈窗內的領取列領
+ try{if(fxPendingReward)localStorage.setItem('t4-fx-daily-reward-dismissed',localStorage.getItem('t4-name')+'|'+fxPendingReward.day)}catch(e){}
+ $('fxDailyRewardModal').classList.add('hidden');maybeShowNextNotice()}
+/* --- 轉生 --- */
+function fxRenderRebirth(me){ // renderHome 呼叫；門檻用字面值，避免 script 尾端 const 尚未執行時的 TDZ
+ const n=(me&&me.rebirthCount)||0,title=(me&&me.rebirthTitle)||null,cash=(me&&me.cash)||0;
+ const badge=$('homeRebirth');
+ if(badge){badge.textContent=n>0?('⟳'+n+' '+(title||'')):'';badge.classList.toggle('hidden',n<=0)}
+ if(!$('fxRebirthInfo'))return;
+ $('fxRebirthInfo').textContent=n>0?('已轉生 '+n+' 次・'+(title||'')):'尚未轉生';
+ $('fxRebirthCash').textContent='現金 '+fmt(cash)+' / 1 兆';
+ $('fxRebirthBarFill').style.width=Math.min(100,cash/1000000000000*100)+'%';
+ const btn=$('fxRebirthBtn');btn.disabled=cash<1000000000000;
+ btn.textContent=cash<1000000000000?'現金達 1 兆才能轉生':'⟳ 轉生（現金重置回 100 萬）'}
+function fxOpenRebirth(){fxRebirthArmed=false;const b=$('fxRebirthConfirm');b.disabled=false;b.textContent='確認轉生';$('fxRebirthErr').classList.add('hidden');$('fxRebirthModal').classList.remove('hidden')}
+async function fxDoRebirth(){
+ const btn=$('fxRebirthConfirm');
+ if(!fxRebirthArmed){fxRebirthArmed=true;btn.textContent='再按一次，真的轉生';return} // 雙重確認：第一下武裝、第二下才送出
+ btn.disabled=true;btn.textContent='轉生中…';
+ try{const d=await api('/rebirth',{});
+  const me=cacheGet('home')||{};me.cash=d.cash;me.coins=d.coins;me.rebirthCount=d.rebirthCount;me.rebirthTitle=d.title;
+  me.totalAssets=d.cash+(me.landValue||0);noteHomeDataUpdated();cacheSet('home',me);renderHome(me);syncCoins(d.coins);
+  boardCache={};boardRows=[]; // 排行榜標記與資產榜重抓，不顯示轉生前快取
+  $('fxRebirthModal').classList.add('hidden');$('pModal').classList.add('hidden');
+  toast('⟳ 轉生成功！稱號「'+d.title+'」，現金重置回 100 萬');
+  refreshHome(true);
+ }catch(e){const err=$('fxRebirthErr');err.textContent=e.message;err.classList.remove('hidden');
+  fxRebirthArmed=false;btn.disabled=false;btn.textContent='確認轉生'}}
+/* --- 每日任務 --- */
+function fxRenderTasks(){const box=$('fxTaskList');if(!box)return;
+ if(!fxTasks){box.innerHTML='<p class="fx-empty">載入中…</p>';return}
+ box.innerHTML=fxTasks.tasks.map(t=>{
+  const pct=t.target?Math.min(100,t.progress/t.target*100):0;
+  const btn=t.claimed?'<span class="fx-claimed">✓</span>':t.done?'<button type="button" class="fx-claim" data-task="'+esc(t.id)+'">領'+t.reward+'</button>':'<span class="fx-prog-num">'+t.progress+'/'+t.target+'</span>';
+  return '<div class="fx-task-row"><span class="fx-task-name" title="'+esc(t.name)+'">'+esc(t.name)+'</span><span class="fx-bar"><i style="width:'+pct+'%"></i></span>'+btn+'</div>'}).join('');
+ const all=$('fxTaskAll');
+ if(fxTasks.allClaimed){all.disabled=true;all.textContent='全完成 ✓'}
+ else if(fxTasks.allDone){all.disabled=false;all.textContent='領全完成 +'+fxTasks.allReward}
+ else{all.disabled=true;all.textContent='全完成 +'+fxTasks.allReward}}
+async function fxClaimTask(taskId,btn){
+ if(btn)btn.disabled=true;
+ try{const d=await api('/tasks/claim',{taskId});syncCoins(d.balance);
+  if(fxTasks){if(taskId==='all')fxTasks.allClaimed=true;else{const t=fxTasks.tasks.find(x=>x.id===taskId);if(t)t.claimed=true}}
+  fxRenderTasks();toast(d.claimed?'🪙 任務獎勵 +'+d.coins+' 法人幣':'這個獎勵已領過了');
+ }catch(e){toast('⚠️ '+e.message);fxRenderTasks()}}
+/* --- 新手引導 --- */
+function fxRenderGuide(){const box=$('fxGuide');if(!box)return;
+ const mt=document.querySelector('#homePage .modetitle');
+ const homeActive=$('boardView').classList.contains('hidden')&&$('shopView').classList.contains('hidden')&&$('achView').classList.contains('hidden')&&$('mapView').classList.contains('hidden');
+ if(!fxGuide){box.classList.add('hidden');if(mt&&homeActive)mt.classList.remove('hidden');return}
+ const allClaimed=fxGuide.allClaimed&&fxGuide.modes.every(m=>m.claimed);
+ box.classList.toggle('hidden',allClaimed);
+ if(mt&&homeActive)mt.classList.toggle('hidden',!allClaimed); // 引導未領完時暫代「選擇交易模式」標題列省高度，領完恢復
+ if(allClaimed)return; // 全部領完卡片消失，空間還給模式格
+ $('fxGuideChips').innerHTML=fxGuide.modes.map(m=>{
+  if(m.claimed)return '<span class="fx-chip done">'+esc(m.name)+' ✓</span>';
+  if(m.done)return '<button type="button" class="fx-chip claim" data-guide="'+esc(m.mode)+'">'+esc(m.name)+' 領'+m.reward+'</button>';
+  return '<span class="fx-chip">'+esc(m.name)+'</span>'}).join('')
+  +(fxGuide.allClaimed?'<span class="fx-chip done">全完成 ✓</span>':fxGuide.allDone?'<button type="button" class="fx-chip claim" data-guide="all">全完成領'+fxGuide.allReward+'</button>':'<span class="fx-chip">全完成 +'+fxGuide.allReward+'</span>')}
+async function fxClaimGuide(mode,btn){
+ if(btn)btn.disabled=true;
+ try{const d=await api('/guide/claim',{mode});syncCoins(d.balance);
+  if(fxGuide){if(mode==='all')fxGuide.allClaimed=true;else{const m=fxGuide.modes.find(x=>x.mode===mode);if(m)m.claimed=true}}
+  fxRenderGuide();toast(d.claimed?'🪙 引導獎勵 +'+d.coins+' 法人幣':'這個獎勵已領過了');
+ }catch(e){toast('⚠️ '+e.message);fxRenderGuide()}}
+/* --- 結算分享卡 --- */
+function fxCaptureSettle(r){ // showSettle 呼叫：本機 result 無 mode/stockName，從 S 補；後端 result 欄位齊全直接用
+ const mode=r.mode||(S&&S.mode)||null;
+ fxLastSettle={...r,mode,stockName:r.stockName||(S&&S.stock&&S.stock.name)||null,stockId:r.stockId||(S&&S.stock&&S.stock.id)||null,playerName:r.playerName||localStorage.getItem('t4-name')||''};
+ $('stSub').textContent=fxLastSettle.playerName+(mode==='daily'?'・每日挑戰':mode==='challenge'?'・段位挑戰賽':'')}
+/*FX-SHARE-START*/
+function fxShareSpec(r){const modeNames={swing:'波段交易場',day:'當沖交易場',futures:'期貨交易場',us:'美股專區',crypto:'虛擬幣交易場',challenge:'段位挑戰賽',daily:'每日挑戰'};
+ const rate=r.returnRate||0,profit=r.profit||0;
+ return{w:1080,h:1350,game:'《第四法人》',url:'https://xiaojuji0112.github.io/THE-4TH-INSTITUTION/',
+  player:r.playerName||'第四法人',mode:modeNames[r.mode]||'交易場',
+  stock:(r.stockName||'')+(r.stockId?' '+r.stockId:''),
+  rateText:(rate>=0?'+':'')+(rate*100).toFixed(2)+'%',
+  profitText:(profit>0?'+':'')+fmt(profit),
+  cashText:fmt(r.initialCash||0)+' → '+fmt(r.finalCash||0),
+  color:profit>=0?'#ff5a5a':'#2ecc71',motto:r.motto||''}}
+function fxDrawShare(ctx,s){ // 1080x1350（4:5，Threads/IG 直式貼文尺寸）；只用 spec 欄位，方便本機抽出驗證
+ const g=ctx.createLinearGradient(0,0,0,s.h);g.addColorStop(0,'#0d1426');g.addColorStop(1,'#0a0f1c');
+ ctx.fillStyle=g;ctx.fillRect(0,0,s.w,s.h);
+ ctx.strokeStyle='#f5c542';ctx.lineWidth=6;ctx.strokeRect(36,36,s.w-72,s.h-72);
+ ctx.textAlign='center';
+ const fit=(text,maxW,size,weight)=>{let z=size;ctx.font=weight+' '+z+'px "Microsoft JhengHei","微軟正黑體",sans-serif';
+  while(ctx.measureText(text).width>maxW&&z>36){z-=8;ctx.font=weight+' '+z+'px "Microsoft JhengHei","微軟正黑體",sans-serif'}return z};
+ ctx.fillStyle='#f5c542';fit(s.game,920,84,'900');ctx.fillText(s.game,s.w/2,190);
+ ctx.fillStyle='#8fa0c2';fit(s.mode+(s.stock?'・'+s.stock:''),920,40,'700');ctx.fillText(s.mode+(s.stock?'・'+s.stock:''),s.w/2,270);
+ ctx.fillStyle='#ffffff';fit(s.player,920,64,'900');ctx.fillText(s.player,s.w/2,380);
+ ctx.fillStyle='#8fa0c2';ctx.font='700 38px "Microsoft JhengHei","微軟正黑體",sans-serif';ctx.fillText('本場報酬率',s.w/2,500);
+ ctx.fillStyle=s.color;fit(s.rateText,920,170,'900');ctx.fillText(s.rateText,s.w/2,660);
+ fit(s.profitText,920,76,'900');ctx.fillText(s.profitText,s.w/2,780);
+ ctx.fillStyle='#c7d2ea';fit(s.cashText,920,42,'700');ctx.fillText(s.cashText,s.w/2,870);
+ ctx.fillStyle='#f5c542';ctx.font='700 40px "Microsoft JhengHei","微軟正黑體",sans-serif';
+ const lines=[];let line='';
+ for(const ch of s.motto){if(line&&ctx.measureText(line+ch).width>880){lines.push(line);line=ch}else line+=ch}
+ if(line)lines.push(line);
+ lines.slice(0,3).forEach((l,i)=>ctx.fillText(l,s.w/2,990+i*58));
+ ctx.fillStyle='#8fa0c2';ctx.font='700 34px "Microsoft JhengHei","微軟正黑體",sans-serif';
+ ctx.fillText('三大法人決定方向，第四法人決定命運',s.w/2,1210);
+ ctx.fillStyle='#7aa2ff';ctx.font='700 32px sans-serif';ctx.fillText(s.url,s.w/2,1270);
+ return s}
+/*FX-SHARE-END*/
+async function fxShareResult(){
+ const r=fxLastSettle;if(!r)return toast('沒有結算資料可分享');
+ const spec=fxShareSpec({...r,motto:($('stMotto').textContent||'').replace(/^「|」$/g,'')});
+ const cv=document.createElement('canvas');cv.width=spec.w;cv.height=spec.h;
+ fxDrawShare(cv.getContext('2d'),spec);
+ const blob=await new Promise(res=>cv.toBlob?cv.toBlob(res,'image/png'):res(null));
+ if(!blob){const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='第四法人戰績.png';a.click();return}
+ const file=new File([blob],'第四法人戰績.png',{type:'image/png'});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){
+  try{await navigator.share({files:[file],title:'《第四法人》戰績',text:spec.player+' '+spec.mode+' 報酬率 '+spec.rateText+' '+spec.url});return}
+  catch(e){if(e&&e.name==='AbortError')return} // 使用者取消分享不改走下載
+ }
+ const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='第四法人戰績.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
+ toast('戰績圖已下載')}
+/* --- fx 接線 --- */
+$('fxDailyCard').onclick=()=>{fxRenderDailyModal();$('fxDailyModal').classList.remove('hidden');if(!fxDaily)loadHomeExtras()};
+$('fxDailyClose').onclick=()=>$('fxDailyModal').classList.add('hidden');
+$('fxDailyModal').onclick=e=>{if(e.target.id==='fxDailyModal')$('fxDailyModal').classList.add('hidden')};
+$('fxDailyStart').onclick=fxStartDaily;
+$('fxDailyPendingBtn').onclick=e=>fxClaimDailyReward(e.currentTarget);
+$('fxDailyRewardClaim').onclick=e=>fxClaimDailyReward(e.currentTarget);
+$('fxDailyRewardClose').onclick=fxCloseDailyReward;
+$('fxDailyRewardModal').onclick=e=>{if(e.target.id==='fxDailyRewardModal')fxCloseDailyReward()};
+$('fxRebirthBtn').onclick=fxOpenRebirth;
+$('fxRebirthCancel').onclick=()=>$('fxRebirthModal').classList.add('hidden');
+$('fxRebirthConfirm').onclick=fxDoRebirth;
+$('fxRebirthModal').onclick=e=>{if(e.target.id==='fxRebirthModal')$('fxRebirthModal').classList.add('hidden')};
+$('fxTaskList').onclick=e=>{const b=e.target.closest('[data-task]');if(b)fxClaimTask(b.dataset.task,b)};
+$('fxTaskAll').onclick=e=>fxClaimTask('all',e.currentTarget);
+$('fxGuideChips').onclick=e=>{const b=e.target.closest('[data-guide]');if(b)fxClaimGuide(b.dataset.guide,b)};
+$('shareResult').onclick=fxShareResult;

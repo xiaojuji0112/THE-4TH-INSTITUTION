@@ -297,7 +297,7 @@ function replaySession(stock,seed,startEquity,trades,finalIdx,mode,contract,ver,
  const filled=[];let ti=0;
  const liqAt=idx=>{const lq=checkLiquidation(st,bars[idx].close,mode,contract);if(lq.liquidated){st=normSt(lq);filled.push({...lq.liquidated,bar_idx:idx})}};
  for(let idx=Math.max(0,warm-1);idx<=finalIdx;idx++){
-  if((mode==="swing"||mode==="crypto"||mode==="challenge"||mode==="us")&&idx>warm-1)st=accrueDay(st,bars[idx].close);
+  if((mode==="swing"||mode==="crypto"||mode==="challenge"||mode==="daily"||mode==="us")&&idx>warm-1)st=accrueDay(st,bars[idx].close); // daily 波段規則同計息/借券費
   if(!legacyOrder)liqAt(idx); // 與即時一致：advanceBar 進新根先計息+強平檢查，玩家才在該根下單（舊重播先交易後強平，強平後反手單會誤擋結算）
   while(ti<trades.length&&trades[ti]&&trades[ti].bar_idx===idx){
    const t=trades[ti++];
