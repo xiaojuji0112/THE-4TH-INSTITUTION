@@ -494,9 +494,9 @@ const rebirthTitleOf=n=>n>=5?REBIRTH_TITLES[4]:n>=1?REBIRTH_TITLES[n-1]:null; //
 const TASK_POOL=[ // 每日任務池：settle1 保底每日必出，其餘 5 個依日期 hash 輪替選 2，全服同日同任務
  {id:"settle1",name:"完成 1 場結算",target:1},
  {id:"settle3",name:"完成 3 場結算",target:3},
- {id:"profit1",name:"任一模式獲利結算 1 場",target:1},
- {id:"land1",name:"買一塊地或領取地產租金",target:1},
- {id:"daily1",name:"完成今日每日挑戰",target:1},
+ {id:"profit1",name:"獲利結算 1 場",target:1},
+ {id:"land1",name:"買地或領租金",target:1},
+ {id:"daily1",name:"完成每日挑戰",target:1},
  {id:"challenge1",name:"完成 1 場挑戰賽",target:1}];
 const TASK_REWARD=40,TASK_ALL_REWARD=50;
 const tasksOfDay=day=>{const others=TASK_POOL.slice(1),h=hash32("t4-tasks:"+day),i=h%others.length,j=(i+1+((h>>>8)%(others.length-1)))%others.length;
@@ -631,7 +631,7 @@ export default{async fetch(req,env){
     if(up.meta.changes){bankruptReset=true;await env.DB.prepare("INSERT INTO asset_ledger(id,user_id,kind,delta,balance_after,ref,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(),user.id,"bankrupt_reset",1000000-user.cash,1000000,"me").run();user.cash=1000000}}
    const todayRows=(await env.DB.prepare("SELECT result_json FROM market_sessions WHERE user_id=? AND result_json IS NOT NULL AND mode NOT IN ('challenge','daily') AND settled_at>=datetime('now','+8 hours','start of day','-8 hours') AND settled_at<datetime('now','+8 hours','start of day','+16 hours')").bind(user.id).all()).results; // 台北今日結算範圍走 idx_sessions_user_settled，不掃本人全部場次
    let todayPnl=0;for(const r of todayRows){try{const j=JSON.parse(r.result_json);if(typeof j.profit==="number")todayPnl+=j.profit}catch(e){}}
-   return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash+landValue-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,nameColor:user.name_color||null,cash:user.cash,coins:user.coins,rebirthCount:user.rebirth_count||0,rebirthTitle:rebirthTitleOf(user.rebirth_count||0),selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,bestDay:recDay?recDay.best_return:null,bestFutures:recFut?recFut.best_return:null,landValue,totalAssets:user.cash+landValue,challenge,tier:challenge.tier,landCount,plays:rec?rec.plays:0,openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
+   return J({ok:true,bankruptReset,resetCash:bankruptReset?1000000:undefined,...xpInfo(user.xp),peakCash:Math.max(user.peak_cash||0,user.cash,1000000),todayPnl,cumReturn:(user.cash+landValue-1000000)/1000000,wins:rec?rec.wins:0,name:user.name,avatar:user.avatar||null,avatarFrame:user.avatar_frame||null,cardBg:user.card_bg||null,nameColor:user.name_color||null,cash:user.cash,coins:user.coins,rebirthCount:user.rebirth_count||0,rebirthTitle:rebirthTitleOf(user.rebirth_count||0),selectedTitle:user.custom_title||(ACH_DEFS.find(a=>a[0]===user.title_ach)||[])[5]||null,customTitle:user.custom_title||null,bestSwing:rec?rec.best_return:null,bestUs:recUs?recUs.best_return:null,bestCrypto:recCrypto?recCrypto.best_return:null,bestDay:recDay?recDay.best_return:null,bestFutures:recFut?recFut.best_return:null,landValue,totalAssets:user.cash+landValue,challenge,tier:challenge.tier,landCount,plays:rec?rec.plays:0,totalPlays:Object.values(recs).reduce((a,r)=>a+(r.plays||0),0),totalWins:Object.values(recs).reduce((a,r)=>a+(r.wins||0),0), /* 個人場次/勝場全模式合計；總資產/累積報酬只計現金+地產 */openSession:cur&&stateOf(cur)==="PLAYING"?cur.id:null,sessionState:cur?stateOf(cur):null,sessionId:cur?cur.id:null});
   }
 
   if(p==="/daily-login/claim"&&req.method==="POST")return J({ok:true,...await claimDailyLogin(env,user)}); // 專用領取接口，避免一般 /me 同步誤觸發

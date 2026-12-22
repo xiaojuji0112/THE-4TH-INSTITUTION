@@ -48,7 +48,7 @@ function renderHome(me){if(!me)return;
  fxRenderRebirth(me);
  const tp=me.todayPnl||0,cr=me.cumReturn!=null?me.cumReturn:(me.cash-1000000)/1000000;
  [['homeToday',(tp>=0?'+':'-')+fmt(Math.abs(tp)),tp],['homeCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr],['pCum',(cr>=0?'+':'')+(cr*100).toFixed(1)+'%',cr]].forEach(([id,t,v])=>{const el=$(id);if(el){el.textContent=t;el.className=v>0?'up':v<0?'down':''}});
- if($('pPlays'))$('pPlays').textContent=(me.plays||0)+' 場'+(me.wins!=null?'・勝 '+me.wins:'');
+ if($('pPlays'))$('pPlays').textContent=(me.totalPlays!=null?me.totalPlays:(me.plays||0))+' 場・勝 '+(me.totalWins!=null?me.totalWins:(me.wins||0)); // 全模式合計（含每日挑戰/挑戰賽）；總資產/累積報酬不計固定資金模式
  if(typeof applyFrame==='function')applyFrame(me.avatarFrame||null);if(typeof applyCardBg==='function')applyCardBg(me.cardBg||null);if(typeof applyNameColor==='function'&&me.nameColor!==undefined)applyNameColor(me.nameColor||null,true);
  [['bestSwing',me.bestSwing],['bestDay',me.bestDay],['bestFut',me.bestFutures],['bestUs',me.bestUs],['bestCrypto',me.bestCrypto]].forEach(([id,v])=>{if($(id))$(id).textContent=v==null?'最佳 -':'最佳 '+(v>=0?'+':'')+(v*100).toFixed(1)+'%'}); // 模式卡說明只放最佳（段位挑戰賽不變）
  fitAssetText();
@@ -637,7 +637,7 @@ $('finishBtn').onclick=()=>{if(!S||S.finishStarted)return;if(S.pendingSync)retur
    if(a.newlyUnlocked&&a.newlyUnlocked.length){achPreviewMark(a.newlyUnlocked.map(x=>x.name));sfx.ach();
     setTimeout(()=>toast('🏅 成就解鎖：'+a.newlyUnlocked.map(x=>x.name).join('、')),600)}}
   if(S&&S.session&&S.session.id===sid){S={...S,session:{...S.session,state:'SETTLED'},result:d.result}}if(d.result&&d.result.bankruptReset)queueBankrupt(bankruptKey(sid,localS.seedId));
-  syncAll(true);return true;
+  fxInvalidateExtras();syncAll(true);if(!$('homePage').classList.contains('hidden'))loadHomeExtras();return true; // 結算入帳後挑戰/任務/引導即時刷新，不等點卡片
  })().catch(e=>{localS.finishStarted=false;reportSettleFailure(localS.session&&localS.session.id,localS.mode,e,localS.trades.length,localS.idx);restoreHomeSnapshot(homeSnap);show('tradePage');toast('⚠️ 結算驗證未通過：'+e.message+'，請再按一次結算重試（已自動回報）');return false});
  pendingFinish=p;p.finally(()=>{if(pendingFinish===p)pendingFinish=null});};
 /* chart gestures: drag pan, pinch/wheel zoom, tap crosshair */
@@ -679,14 +679,14 @@ function showSettle(r,localPending){if(!r)return;
 $('settleHome').onclick=()=>{if(!S){show('homePage');maybeShowNextNotice();return}
  const localS=S,sid=S.session.id;settleReturning=true;
  if(sid&&sid!=='pending')try{localStorage.setItem('t4-pending-close',sid)}catch(e){}
- const wasBankrupt=localS.mode!=='challenge'&&localS.mode!=='daily'&&localS.result&&localS.result.bankruptReset;S=null;fxInvalidateExtras();show('homePage');if(wasBankrupt)queueBankrupt(bankruptKey(sid,localS.seedId));maybeShowNextNotice();if(!pendingFinish)syncAll(true); // 驗證未完成先顯示本機即時總資產，pendingClose 完成後強制校正
+ const wasBankrupt=localS.mode!=='challenge'&&localS.mode!=='daily'&&localS.result&&localS.result.bankruptReset;S=null;fxInvalidateExtras();show('homePage');loadHomeExtras();refreshHome(true); /* 回主頁立即刷新挑戰/任務/個人統計 */ if(wasBankrupt)queueBankrupt(bankruptKey(sid,localS.seedId));maybeShowNextNotice();if(!pendingFinish)syncAll(true); // 驗證未完成先顯示本機即時總資產，pendingClose 完成後強制校正
  pendingClose=(async()=>{try{
    if(pendingFinish&&!(await pendingFinish))return;
    const sid2=localS.session.id;if(!sid2||sid2==='pending')return;
    try{localStorage.setItem('t4-pending-close',sid2)}catch(e){}
    await api("/session/close",{sessionId:sid2});
    try{localStorage.removeItem('t4-pending-close')}catch(e){}
-   syncAll(true); // 結算完成後強制校正總資產，不受 2 分鐘節流擋下
+   fxInvalidateExtras();loadHomeExtras();syncAll(true); // 結算完成後強制校正總資產與挑戰/任務，不受 2 分鐘節流擋下
   }catch(e){/* 背景失敗保留 pending-close，下次進場前重試 */}})();
  pendingClose.finally(()=>{pendingClose=null;settleReturning=false})};
 async function restoreSession(){if(!localStorage.getItem('t4-token'))return;
@@ -1166,20 +1166,33 @@ function fxDrawShare(ctx,s){ // 1080x1350（4:5，Threads/IG 直式貼文尺寸�
  ctx.fillStyle='#7aa2ff';ctx.font='700 32px sans-serif';ctx.fillText(s.url,s.w/2,1270);
  return s}
 /*FX-SHARE-END*/
+let fxShareBlob=null,fxShareUrl=null,fxShareSpecCache=null;
+function fxDownloadShare(){if(!fxShareBlob)return toast('戰績圖尚未產生');
+ const url=URL.createObjectURL(fxShareBlob);const a=document.createElement('a');a.href=url;a.download='第四法人戰績.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+ toast('戰績圖已下載')}
 async function fxShareResult(){
  const r=fxLastSettle;if(!r)return toast('沒有結算資料可分享');
- const spec=fxShareSpec({...r,motto:($('stMotto').textContent||'').replace(/^「|」$/g,'')});
- const cv=document.createElement('canvas');cv.width=spec.w;cv.height=spec.h;
- fxDrawShare(cv.getContext('2d'),spec);
- const blob=await new Promise(res=>cv.toBlob?cv.toBlob(res,'image/png'):res(null));
- if(!blob){const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='第四法人戰績.png';a.click();return}
- const file=new File([blob],'第四法人戰績.png',{type:'image/png'});
+ const btn=$('shareResult');btn.disabled=true;btn.textContent='產生戰績圖中…';
+ try{
+  const spec=fxShareSpec({...r,motto:($('stMotto').textContent||'').replace(/^「|」$/g,'')});
+  const cv=document.createElement('canvas');cv.width=spec.w;cv.height=spec.h;
+  fxDrawShare(cv.getContext('2d'),spec);
+  const blob=await new Promise(res=>cv.toBlob?cv.toBlob(res,'image/png'):res(null));
+  if(!blob)throw new Error('產圖失敗');
+  fxShareBlob=blob;fxShareSpecCache=spec;
+  if(fxShareUrl)URL.revokeObjectURL(fxShareUrl);
+  fxShareUrl=URL.createObjectURL(blob);$('fxShareImg').src=fxShareUrl;
+  $('fxShareModal').classList.remove('hidden'); // 先給預覽，點擊一定有可見回饋
+ }catch(e){toast('⚠️ 戰績圖產生失敗：'+e.message)}
+ finally{btn.disabled=false;btn.textContent='📤 分享戰績'}}
+async function fxDoShare(){
+ if(!fxShareBlob)return toast('戰績圖尚未產生');
+ const file=new File([fxShareBlob],'第四法人戰績.png',{type:'image/png'});
  if(navigator.canShare&&navigator.canShare({files:[file]})){
-  try{await navigator.share({files:[file],title:'《第四法人》戰績',text:spec.player+' '+spec.mode+' 報酬率 '+spec.rateText+' '+spec.url});return}
-  catch(e){if(e&&e.name==='AbortError')return} // 使用者取消分享不改走下載
+  try{await navigator.share({files:[file],title:'《第四法人》戰績',text:fxShareSpecCache.player+' '+fxShareSpecCache.mode+' 報酬率 '+fxShareSpecCache.rateText+' '+fxShareSpecCache.url});toast('已開啟分享');return}
+  catch(e){if(e&&e.name==='AbortError'){toast('已取消分享，可改下載圖片');return}} // 取消不強迫下載，其餘失敗 fallback 下載
  }
- const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='第四法人戰績.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
- toast('戰績圖已下載')}
+ fxDownloadShare()} // 不支援 Web Share（如桌面瀏覽器）直接下載並提示
 /* --- fx 接線 --- */
 $('fxDailyCard').onclick=()=>{fxRenderDailyModal();$('fxDailyModal').classList.remove('hidden');if(!fxDaily)loadHomeExtras()};
 $('fxDailyClose').onclick=()=>$('fxDailyModal').classList.add('hidden');
@@ -1197,3 +1210,7 @@ $('fxTaskList').onclick=e=>{const b=e.target.closest('[data-task]');if(b)fxClaim
 $('fxTaskAll').onclick=e=>fxClaimTask('all',e.currentTarget);
 $('fxGuideChips').onclick=e=>{const b=e.target.closest('[data-guide]');if(b)fxClaimGuide(b.dataset.guide,b)};
 $('shareResult').onclick=fxShareResult;
+$('fxShareClose').onclick=()=>$('fxShareModal').classList.add('hidden');
+$('fxShareModal').onclick=e=>{if(e.target.id==='fxShareModal')$('fxShareModal').classList.add('hidden')};
+$('fxShareDo').onclick=fxDoShare;
+$('fxShareDl').onclick=fxDownloadShare;
