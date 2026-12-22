@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS stocks(id TEXT PRIMARY KEY,name TEXT NOT NULL,sector TEXT,base_price REAL NOT NULL,emerging INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,code_hash TEXT NOT NULL UNIQUE,token_hash TEXT,avatar TEXT,title_ach INTEGER,avatar_frame TEXT,card_bg TEXT,custom_title TEXT,name_color TEXT,created_at TEXT NOT NULL,last_seen TEXT);
-CREATE TABLE IF NOT EXISTS user_assets(user_id TEXT PRIMARY KEY,cash INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,peak_cash INTEGER,xp INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
+CREATE TABLE IF NOT EXISTS user_assets(user_id TEXT PRIMARY KEY,cash INTEGER NOT NULL,coins INTEGER NOT NULL DEFAULT 0,peak_cash INTEGER,xp INTEGER NOT NULL DEFAULT 0,rebirth_count INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
 CREATE TABLE IF NOT EXISTS market_sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,mode TEXT NOT NULL,stock_id TEXT NOT NULL,seed INTEGER NOT NULL,idx INTEGER NOT NULL,start_equity INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'open',state TEXT DEFAULT 'READY',result_json TEXT,settled_at TEXT,closed_at TEXT,created_at TEXT NOT NULL,finished_at TEXT,settle_claim TEXT);
 -- 結算瘦身：idx_sessions_user(user_id,status) 已移除（user_id 前綴由 idx_sessions_user_created/user_settled/one_active 涵蓋，無查詢以 status 為條件）；正式 DB 部署後 DROP INDEX IF EXISTS idx_sessions_user
 -- positions 為舊版遺留表（本機交易後後端不再維護持倉，結算以種子重算為準），既有 DB 保留不刪
@@ -42,3 +42,9 @@ CREATE TABLE IF NOT EXISTS weekly_profit(week_start TEXT NOT NULL,user_id TEXT N
 CREATE INDEX IF NOT EXISTS idx_weekly_profit_rank ON weekly_profit(week_start,profit DESC);
 CREATE TABLE IF NOT EXISTS landmark_rewards(user_id TEXT NOT NULL,plot_id INTEGER NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,plot_id)); -- 舊制地標領獎紀錄保留（v193 改榜首持有，已領不追回）
 CREATE TABLE IF NOT EXISTS landmark_transfers(id TEXT PRIMARY KEY,board TEXT NOT NULL,plot_id INTEGER NOT NULL,from_user TEXT,to_user TEXT,accrued_rent INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL); -- 地標榜首轉移紀錄
+
+-- v200 五功能：每日同種子挑戰（PK 一天一場）/ 每日任務領獎 / 新手引導領獎
+CREATE TABLE IF NOT EXISTS daily_challenge(day TEXT NOT NULL,user_id TEXT NOT NULL,session_id TEXT,stock_id TEXT,seed INTEGER,state TEXT NOT NULL DEFAULT 'playing',return_rate REAL,profit REAL,reward INTEGER,rewarded_at TEXT,created_at TEXT,settled_at TEXT,PRIMARY KEY(day,user_id));
+CREATE INDEX IF NOT EXISTS idx_daily_challenge_rank ON daily_challenge(day,return_rate DESC);
+CREATE TABLE IF NOT EXISTS daily_task_claims(day TEXT NOT NULL,user_id TEXT NOT NULL,task_id TEXT NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(day,user_id,task_id)); -- task_id='all' 全完成額外獎
+CREATE TABLE IF NOT EXISTS guide_claims(user_id TEXT NOT NULL,mode TEXT NOT NULL,coins INTEGER NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(user_id,mode)); -- mode='all' 全完成額外獎
